@@ -5,6 +5,7 @@ import { pinSrc } from '../images.js';
 import { esc, mark, safeUrl } from '../ui.js';
 import { api, uploadPicture } from '../api.js';
 import { currentUser, logIn, logOut } from '../auth.js';
+import { curatorsView, bindCurators } from './admin-curators.js';
 
 // Two modes: with the server (LIVE) every change is saved for everyone at once;
 // without it, changes are a draft in this browser until the content file is published.
@@ -150,7 +151,7 @@ async function refreshQueueCount() {
 
 // ------------------------------------------------------------ shell
 function render() {
-  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ...(LIVE ? [['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`]] : []), ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
+  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ...(LIVE ? [['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators']] : []), ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
   <header class="ad-top">
     <a href="/" class="ad-brand">${mark(24)}<span>${esc(data.site.name)} admin</span></a>
@@ -172,6 +173,8 @@ function render() {
 
 // ------------------------------------------------------------ views
 const views = {
+  curators: curatorsView,
+
   pins() {
     const f = pinFilter.toLowerCase();
     const list = data.pins.filter((p) => !f || `${p.title} ${p.category}`.toLowerCase().includes(f));
@@ -701,6 +704,7 @@ function bind() {
   });
   app.querySelectorAll('[data-qstatus]').forEach((b) => b.addEventListener('click', () => { queueStatus = b.dataset.qstatus; render(); }));
   if (tab === 'queue') loadQueue();
+  if (tab === 'curators') bindCurators(app);
   if (tab === 'site' && LIVE) loadMcp();
   document.getElementById('bu-files')?.addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];

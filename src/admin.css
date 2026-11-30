@@ -105,3 +105,4 @@ code { font-size: 12px; background: var(--soft); padding: 2px 4px; border-radius
 .ad-log li { padding: 6px 0; border-bottom: 1px solid #f0f0ec; }
 .ad-log span { color: var(--text-2); }
 .ad-log em { color: #b60c0c; font-style: normal; }
+.cu-admin-form { align-items: end; }

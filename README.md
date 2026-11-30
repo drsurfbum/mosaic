@@ -37,6 +37,33 @@ marked secure automatically when the host says the visit is HTTPS.
 - **Page sections, Feed rules, Site & settings**: headings, which sections show, topics in
   the home feed, blocked words, site name, password, backups.
 
+## Curators (at /curator/)
+
+Curators are trusted grown-ups who add the tiles kids see. The admin makes each curator a
+login under **Admin → Curators** (name and email); the page shows a starting password once,
+to pass on in person or by text. Curators choose their own password the first time they log in.
+
+On the curator page they can:
+
+- **Add tiles**: choose or drop many pictures at once (or paste picture web addresses), give
+  each a title and topic, optionally a board, description and link, then add them all.
+  Pictures are shrunk in the browser (which also removes GPS and camera data) and stored on
+  this server under `data/uploads/`; web pictures are copied here too, so nothing can change
+  after it was added.
+- **Tiles**: see their own tiles, every curator's, or all of them; hide, edit or delete their own.
+- **Topics & boards**: add topics and make boards; tiles added to a board appear on its page.
+- **What's not allowed**: the built-in content bans and the admin's extra blocked words.
+
+Every tile is checked by `server/content-bans.js` (drugs and smoking, alcohol, eating
+disorders and extreme dieting, sexual content, violence and weapons, self-harm, gambling,
+hate). The list is built in and can't be switched off; a match is refused with the reason,
+and the admin's **Feed rules → Blocked words** apply as well. Curator tiles that pass go live
+right away; the admin can hide or edit any of them. The filter reads words only, so curators
+are asked to look at every picture themselves. Refused attempts show up in the admin's
+**Recent curator activity** list. Who added a tile is kept on the server, never sent to visitors.
+
+`npm run test:curator` checks all of this against a throwaway database.
+
 ## AI assistant access (MCP)
 
 The server has a built-in Model Context Protocol endpoint at `/mcp` so an AI assistant can
