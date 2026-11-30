@@ -257,6 +257,11 @@ const views = {
       <textarea class="field ad-area" id="blocked" rows="5" placeholder="e.g. alcohol">${esc((data.settings.blockedWords || []).join('\n'))}</textarea>
     </section>
     <section class="ad-card">
+      <h3>Allowed link sites</h3>
+      <p class="ad-small">If you list any sites here, pins can only link to them (and their subdomains); other links are removed before kids see them. One site per line, e.g. pbskids.org. Leave empty to allow any link.</p>
+      <textarea class="field ad-area" id="link-domains" rows="4" placeholder="e.g. pbskids.org">${esc((data.settings.allowedLinkDomains || []).join('\n'))}</textarea>
+    </section>
+    <section class="ad-card">
       <h3>Sign-in prompt</h3>
       <label class="switch"><input type="checkbox" id="login-prompt" ${data.settings.showLoginPrompt ? 'checked' : ''}><span></span>Show the log-in box when visitors open Explore (they can close it)</label>
     </section>`;
@@ -661,6 +666,10 @@ function bind() {
   }));
   document.getElementById('blocked')?.addEventListener('change', (e) => {
     data.settings.blockedWords = e.target.value.split('\n').map((w) => w.trim()).filter(Boolean);
+    persist();
+  });
+  document.getElementById('link-domains')?.addEventListener('change', (e) => {
+    data.settings.allowedLinkDomains = e.target.value.split('\n').map((w) => w.trim()).filter(Boolean);
     persist();
   });
   document.getElementById('login-prompt')?.addEventListener('change', (e) => { data.settings.showLoginPrompt = e.target.checked; persist(); });

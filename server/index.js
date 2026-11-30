@@ -11,6 +11,7 @@ import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } f
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createMcp } from './mcp.js';
+import { filterForVisitors, normalizeDomain } from './safety.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -83,6 +84,7 @@ function cleanContent(c, prev) {
       showLoginPrompt: !!c.settings?.showLoginPrompt,
       homefeedCategories: strList(c.settings?.homefeedCategories, 60, 200),
       blockedWords: strList(c.settings?.blockedWords, 80, 500),
+      allowedLinkDomains: strList(c.settings?.allowedLinkDomains, 253, 500).map(normalizeDomain).filter(Boolean),
     },
     categories: strList(c.categories, 60, 100),
     // Page text is shown escaped by the site; keep its shape, cap its size.
@@ -190,7 +192,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const loginTries = new Map();
   const publicContent = () => {
     const c = S.content;
-    return { ...c, rev: S.rev, pins: (c.pins || []).filter((p) => p.visible !== false), boards: (c.boards || []).filter((b) => b.visible !== false) };
+    return { ...c, rev: S.rev, ...filterForVisitors(c) };
   };
   const userView = (u) => (u ? { email: u.email, role: u.role, saved: u.saved || [] } : null);
 

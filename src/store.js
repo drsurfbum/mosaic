@@ -78,8 +78,10 @@ export function emptyContent() {
 function blocked(content, text) {
   const words = (content.settings?.blockedWords || []).map((w) => w.trim().toLowerCase()).filter(Boolean);
   if (!words.length) return false;
-  const t = (text || '').toLowerCase();
-  return words.some((w) => t.includes(w));
+  // Whole words only, so "art" doesn't hide "party" (same rule as the server).
+  const t = text || '';
+  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return words.some((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}($|[^\\p{L}\\p{N}])`, 'iu').test(t));
 }
 
 export function approvedPins(content) {
@@ -94,7 +96,7 @@ export function feedPins(content) {
 
 export function approvedBoards(content, place) {
   return (content.boards || []).filter(
-    (b) => b.visible !== false && !blocked(content, b.title) && (!place || (b.places || []).includes(place)),
+    (b) => b.visible !== false && !blocked(content, `${b.title} ${b.category || ''} ${b.owner || ''}`) && (!place || (b.places || []).includes(place)),
   );
 }
 

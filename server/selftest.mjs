@@ -209,7 +209,7 @@ await step('MCP handshake and tool list', async () => {
   assert.ok(init.body.result.capabilities.tools);
   assert.equal((await mcp('notifications/initialized', null, { notify: true })).status, 202);
   const tools = (await mcp('tools/list')).body.result.tools.map((t) => t.name);
-  for (const t of ['get_overview', 'list_pins', 'add_pins', 'update_pin', 'set_pins_visibility', 'delete_pins', 'upload_image', 'list_boards', 'add_board', 'update_board', 'delete_board', 'get_pages', 'update_page', 'get_settings', 'update_settings', 'list_submissions', 'approve_submission', 'reject_submission', 'export_content', 'import_content']) {
+  for (const t of ['get_overview', 'list_pins', 'add_pins', 'update_pin', 'set_pins_visibility', 'delete_pins', 'upload_image', 'list_boards', 'add_board', 'update_board', 'delete_board', 'get_pages', 'update_page', 'get_settings', 'update_settings', 'list_submissions', 'approve_submission', 'reject_submission', 'export_content', 'import_content', 'safety_scan', 'apply_kid_safe_preset', 'get_activity_log']) {
     assert.ok(tools.includes(t), `has ${t}`);
   }
   assert.equal((await mcp('nope/method')).body.error.code, -32601);
@@ -267,6 +267,47 @@ await step('MCP backups: export, guarded import, delete', async () => {
   assert.equal((await tool('import_content', { content: backup, confirm: false })).isError, true);
   assert.equal((await tool('import_content', { content: backup, confirm: true })).structuredContent.replaced, true);
   assert.equal((await tool('delete_pins', { ids: [mcpPinId] })).structuredContent.deleted, 1);
+});
+await step('kid-safety rules are enforced for visitors', async () => {
+  const add = (await tool('add_pins', { pins: [
+    { title: 'Wine night', category: 'Food' },
+    { title: 'Party hats', category: 'Crafts', link: 'https://www.pbskids.org/crafts' },
+    { title: 'Paper boats', category: 'Crafts', link: 'https://elsewhere.example/boats' },
+  ] })).structuredContent.added;
+  const [wine, hats, boats] = add.map((p) => p.id);
+  assert.equal((await tool('update_settings', { allowed_link_domains: ['not a site'] })).isError, true);
+  const set = (await tool('update_settings', { blocked_words: ['wine', 'hat'], allowed_link_domains: ['https://pbskids.org/'] })).structuredContent;
+  assert.deepEqual(set.allowed_link_domains, ['pbskids.org']);
+  const seen = (await visitor('/api/content')).json.pins;
+  assert.ok(!seen.some((p) => p.id === wine), 'blocked word hides the pin');
+  assert.ok(seen.some((p) => p.id === hats), 'whole words only: "hat" does not hide "hats"');
+  assert.equal(seen.find((p) => p.id === hats).link, 'https://www.pbskids.org/crafts', 'allowed subdomain link kept');
+  assert.equal(seen.find((p) => p.id === boats).link, '', 'other link removed');
+  const scan = (await tool('safety_scan', { scope: 'all', topics: [] })).structuredContent;
+  assert.ok(scan.flagged.some((f) => f.id === wine && /wine/.test(f.reasons[0])));
+  assert.ok(scan.flagged.some((f) => f.id === boats && /elsewhere\.example/.test(f.reasons[0])));
+  assert.ok(!scan.flagged.some((f) => f.id === hats));
+});
+await step('kid-safe preset previews, then applies', async () => {
+  const sub = (await member('/api/submissions', { method: 'POST', body: { title: 'Beer can robot', image: 'https://example.com/b.jpg', category: 'Crafts' } })).json.submission;
+  const before = (await tool('get_settings')).structuredContent;
+  const preview = (await tool('apply_kid_safe_preset', {})).structuredContent;
+  assert.equal(preview.applied, false);
+  assert.ok(preview.blockedWordsAdded.includes('beer'));
+  assert.ok(!preview.blockedWordsAdded.includes('wine'), 'existing words not repeated');
+  assert.deepEqual((await tool('get_settings')).structuredContent, before, 'preview changes nothing');
+  const done = (await tool('apply_kid_safe_preset', { apply: true })).structuredContent;
+  assert.equal(done.applied, true);
+  const after = (await tool('get_settings')).structuredContent;
+  assert.equal(after.explore_topics[0], 'All');
+  assert.ok(after.blocked_words.includes('beer') && after.blocked_words.includes('wine'));
+  const shown = (await tool('list_pins', { visibility: 'shown', limit: 200 })).structuredContent.pins;
+  assert.ok(shown.every((p) => after.homefeed_topics.includes(p.category)), 'only kid topics stay shown');
+  const q = (await tool('list_submissions', {})).structuredContent.submissions.find((x) => x.id === sub.id);
+  assert.ok(q.safety_flags.some((r) => /beer/.test(r)), 'pending idea is flagged');
+  const log = (await tool('get_activity_log', { limit: 50 })).structuredContent;
+  assert.ok(log.assistantActions.some((l) => l.tool === 'apply_kid_safe_preset' && l.detail === 'applied'));
+  assert.ok(log.recentReviews.length >= 2);
 });
 await step('assistant actions are logged; revoking a key stops it', async () => {
   const t = (await admin('/api/admin/tokens')).json;

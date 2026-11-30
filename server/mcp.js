@@ -6,9 +6,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { writeFileSync } from 'node:fs';
+import { KID_SAFE_PRESET, boardIssues, normalizeDomain, pinIssues } from './safety.js';
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'mosaic-admin', title: 'Mosaic admin', version: '1.0.0' };
+const SERVER_INFO = { name: 'mosaic-admin', title: 'Mosaic admin', version: '1.1.0' };
 
 const PLACES = ['home', 'ideas-festive', 'ideas-featured'];
 const PAGE_TEXT = {
@@ -177,14 +178,14 @@ const TOOLS = [
   {
     name: 'get_settings',
     title: 'Site settings and feed rules',
-    description: 'Site name and description, the Explore topic tabs, which topics the home feed shows, blocked words, and whether Explore shows the log-in prompt.',
+    description: 'Site name and description, the Explore topic tabs, which topics the home feed shows, blocked words, allowed link sites, and whether Explore shows the log-in prompt.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'update_settings',
     title: 'Change settings and feed rules',
-    description: 'Change any of: site_name, tagline, explore_topics (tab labels), homefeed_topics (empty = all topics), blocked_words (pins/boards containing them are never shown), show_login_prompt.',
+    description: 'Change any of: site_name, tagline, explore_topics (tab labels), homefeed_topics (empty = all topics), blocked_words (pins/boards containing them as whole words are never shown), allowed_link_domains (when not empty, pin links to other sites are removed for visitors), show_login_prompt.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -192,6 +193,7 @@ const TOOLS = [
         explore_topics: { type: 'array', items: { type: 'string' } },
         homefeed_topics: { type: 'array', items: { type: 'string' } },
         blocked_words: { type: 'array', items: { type: 'string' } },
+        allowed_link_domains: { type: 'array', items: { type: 'string' }, description: 'Sites pins may link to, e.g. ["pbskids.org"]. Subdomains count. Empty = any site.' },
         show_login_prompt: { type: 'boolean' },
       },
     },
@@ -199,11 +201,46 @@ const TOOLS = [
   {
     name: 'list_submissions',
     title: 'Review queue',
-    description: 'Ideas shared by visitors. status: pending (default), approved, rejected or all.',
+    description: 'Ideas shared by visitors. status: pending (default), approved, rejected or all. Each one lists safety_flags: reasons it breaks the site rules (blocked words, link site, topic outside the kid topics).',
     inputSchema: {
       type: 'object',
       properties: { status: { type: 'string', enum: ['pending', 'approved', 'rejected', 'all'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } },
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'safety_scan',
+    title: 'Kid-safety check',
+    description: 'Check content against the site rules and list what needs a parent\'s look: pins and boards with blocked words, pin links to sites not on the allowed list, pins whose topic is not one of the kid topics (the Explore tabs, or the topics you pass), and flagged ideas waiting for review. Read-only: nothing is changed. Items with blocked words are already hidden from visitors; the rest are not until you act.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['shown', 'all'], description: 'shown (default): only what is switched on. all: hidden items too.' },
+        topics: { type: 'array', items: { type: 'string' }, description: 'Kid topics to check against. Default: the Explore topic tabs (ignoring "All"). Pass [] to skip the topic check.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'apply_kid_safe_preset',
+    title: 'Kid-safe starter rules',
+    description: 'Set up kid-safe starter rules: add a starter list of blocked words (kept alongside existing ones), make the Explore tabs and home feed use kid topics, and hide (not delete) shown pins whose topic is not a kid topic. Preview by default; pass apply: true to make the changes. Show the preview to the parent before applying.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        apply: { type: 'boolean', description: 'false (default) only shows what would change.' },
+        topics: { type: 'array', items: { type: 'string' }, description: `Kid topics. Default: ${KID_SAFE_PRESET.topics.join(', ')}.` },
+        extra_blocked_words: { type: 'array', items: { type: 'string' } },
+        allowed_link_domains: { type: 'array', items: { type: 'string' }, description: 'Optional: also limit pin links to these sites.' },
+      },
+    },
+  },
+  {
+    name: 'get_activity_log',
+    title: 'Recent activity',
+    description: 'What changed recently: actions taken by assistant keys (newest first) and recently reviewed shared ideas, so a parent can see who approved or declined what.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 200 } } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -249,6 +286,13 @@ export function createMcp(ctx) {
   const pinView = (p) => ({ id: p.id, title: p.title, category: p.category, visible: p.visible !== false, image: p.image || null, link: p.link || null, ...(p.submittedBy ? { submittedBy: p.submittedBy } : {}) });
   const needPin = (id) => pins().find((p) => p.id === id) || fail(`No pin with id "${id}".`);
   const needBoard = (id) => boards().find((b) => b.id === id) || fail(`No board with id "${id}".`);
+  const kidTopics = () => (S.content.categories || []).filter((t) => t.toLowerCase() !== 'all');
+  const domains = (a) => {
+    const list = strings(a, 'allowed_link_domains');
+    const bad = list.filter((d) => !normalizeDomain(d));
+    if (bad.length) fail(`Not a site name: ${bad.join(', ')}. Use names like pbskids.org.`);
+    return [...new Set(list.map(normalizeDomain))];
+  };
   const strings = (a, field) => {
     if (!Array.isArray(a) || a.some((x) => typeof x !== 'string')) fail(`${field} must be a list of text.`);
     return a.map((x) => x.trim()).filter(Boolean);
@@ -388,6 +432,7 @@ export function createMcp(ctx) {
         explore_topics: c.categories || [],
         homefeed_topics: c.settings?.homefeedCategories || [],
         blocked_words: c.settings?.blockedWords || [],
+        allowed_link_domains: c.settings?.allowedLinkDomains || [],
         show_login_prompt: !!c.settings?.showLoginPrompt,
       };
     },
@@ -400,6 +445,7 @@ export function createMcp(ctx) {
       if (b.explore_topics !== undefined) c.categories = strings(b.explore_topics, 'explore_topics').slice(0, 100);
       if (b.homefeed_topics !== undefined) c.settings.homefeedCategories = strings(b.homefeed_topics, 'homefeed_topics').slice(0, 200);
       if (b.blocked_words !== undefined) c.settings.blockedWords = strings(b.blocked_words, 'blocked_words').slice(0, 500);
+      if (b.allowed_link_domains !== undefined) c.settings.allowedLinkDomains = domains(b.allowed_link_domains);
       if (b.show_login_prompt !== undefined) c.settings.showLoginPrompt = !!b.show_login_prompt;
       changed();
       return run.get_settings();
@@ -409,7 +455,80 @@ export function createMcp(ctx) {
       const lim = Math.min(200, Math.max(1, Number(limit) || 50));
       return {
         total: list.length,
-        submissions: list.slice(0, lim).map((s) => ({ id: s.id, status: s.status, sharedBy: s.email, created: new Date(s.created).toISOString(), note: s.note || undefined, pin: pinView(s.pin), description: s.pin.description })),
+        submissions: list.slice(0, lim).map((s) => ({ id: s.id, status: s.status, sharedBy: s.email, created: new Date(s.created).toISOString(), note: s.note || undefined, pin: pinView(s.pin), description: s.pin.description, safety_flags: pinIssues(s.pin, S.content.settings, { topics: kidTopics() }) })),
+      };
+    },
+    safety_scan({ scope = 'shown', topics, limit = 100 }) {
+      const kid = topics === undefined ? kidTopics() : strings(topics, 'topics');
+      const settings = S.content.settings || {};
+      const inScope = (x) => scope === 'all' || x.visible !== false;
+      const flagged = [];
+      let checked = 0;
+      for (const p of pins().filter(inScope)) {
+        checked += 1;
+        const reasons = pinIssues(p, settings, { topics: kid });
+        if (reasons.length) flagged.push({ kind: 'pin', id: p.id, title: p.title, category: p.category, visible: p.visible !== false, reasons });
+      }
+      for (const b of boards().filter(inScope)) {
+        checked += 1;
+        const reasons = boardIssues(b, settings);
+        if (reasons.length) flagged.push({ kind: 'board', id: b.id, title: b.title, visible: b.visible !== false, reasons });
+      }
+      for (const sub of S.submissions.filter((x) => x.status === 'pending')) {
+        checked += 1;
+        const reasons = pinIssues(sub.pin, settings, { topics: kid });
+        if (reasons.length) flagged.push({ kind: 'submission', id: sub.id, title: sub.pin.title, sharedBy: sub.email, reasons });
+      }
+      const lim = Math.min(500, Math.max(1, Number(limit) || 100));
+      return {
+        checked,
+        flaggedCount: flagged.length,
+        kidTopics: kid,
+        blockedWordCount: (settings.blockedWords || []).length,
+        linkRule: (settings.allowedLinkDomains || []).length ? `only ${settings.allowedLinkDomains.join(', ')}` : 'any site (no allowed list set)',
+        flagged: flagged.slice(0, lim),
+      };
+    },
+    apply_kid_safe_preset({ apply = false, topics, extra_blocked_words = [], allowed_link_domains }) {
+      const kid = topics === undefined ? KID_SAFE_PRESET.topics : strings(topics, 'topics');
+      if (!kid.length) fail('Give at least one kid topic.');
+      const c = S.content;
+      const current = c.settings?.blockedWords || [];
+      const have = new Set(current.map((w) => w.toLowerCase()));
+      const addWords = [...KID_SAFE_PRESET.blockedWords, ...strings(extra_blocked_words, 'extra_blocked_words')].filter((w) => {
+        const k = w.toLowerCase();
+        if (have.has(k)) return false;
+        have.add(k);
+        return true;
+      });
+      const kidSet = new Set(kid.map((t) => t.toLowerCase()));
+      const toHide = pins().filter((p) => p.visible !== false && !kidSet.has(String(p.category).toLowerCase()));
+      const links = allowed_link_domains === undefined ? undefined : domains(allowed_link_domains);
+      const plan = {
+        applied: !!apply,
+        blockedWordsAdded: addWords,
+        exploreTopics: ['All', ...kid],
+        homefeedTopics: kid,
+        pinsToHide: toHide.length,
+        pinsToHideByTopic: toHide.reduce((m, p) => ({ ...m, [p.category]: (m[p.category] || 0) + 1 }), {}),
+        ...(links ? { allowedLinkDomains: links } : {}),
+      };
+      if (apply !== true) return { ...plan, note: 'Preview only. Call again with apply: true to make these changes.' };
+      c.settings ||= {};
+      c.settings.blockedWords = [...current, ...addWords].slice(0, 500);
+      c.categories = ['All', ...kid];
+      c.settings.homefeedCategories = kid;
+      if (links) c.settings.allowedLinkDomains = links;
+      for (const p of toHide) p.visible = false;
+      changed();
+      return plan;
+    },
+    get_activity_log({ limit = 30 }) {
+      const lim = Math.min(200, Math.max(1, Number(limit) || 30));
+      return {
+        assistantActions: S.mcpLog.slice(0, lim).map((l) => ({ time: new Date(l.time).toISOString(), key: l.key, tool: l.tool, ok: l.ok, detail: l.detail || undefined })),
+        recentReviews: S.submissions.filter((x) => x.reviewed).sort((a, b) => b.reviewed - a.reviewed).slice(0, lim)
+          .map((x) => ({ time: new Date(x.reviewed).toISOString(), id: x.id, title: x.pin.title, sharedBy: x.email, status: x.status, note: x.note || undefined })),
       };
     },
     approve_submission({ id, title, category }) {
@@ -459,7 +578,7 @@ export function createMcp(ctx) {
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
-          instructions: 'Tools for running this Mosaic site as its admin: pins, boards, page text, feed rules, the visitor review queue and backups. Changes are live for every visitor at once. Prefer hiding pins over deleting them, and check get_overview first.',
+          instructions: 'Tools for running this Mosaic site as its admin. Mosaic is a parent-curated idea board for children, so treat every change as something kids will see. Changes are live for every visitor at once. Check get_overview first, run safety_scan before and after bulk changes, prefer hiding pins over deleting them, and show a parent the preview of apply_kid_safe_preset before applying it. Only approve shared ideas that are clearly fine for children; when unsure, leave them pending for a parent.',
         });
       }
       case 'notifications/initialized':
@@ -499,6 +618,7 @@ export function createMcp(ctx) {
     if (name === 'add_pins') return `${a.pins?.length || 0} pins`;
     if (name === 'set_pins_visibility') return `${a.visible ? 'show' : 'hide'} ${a.ids ? `${a.ids.length} pins` : `topic ${a.category}`}`;
     if (name === 'delete_pins') return `${a.ids?.length || 0} pins`;
+    if (name === 'apply_kid_safe_preset') return a.apply ? 'applied' : 'preview';
     if (a.id) return String(a.id);
     if (a.page) return String(a.page);
     return '';

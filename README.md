@@ -59,6 +59,22 @@ the admin password or manage its own keys.
      { "mosaic-admin": { "command": "node", "args": ["/path/to/app/server/mcp-stdio.mjs"],
        "env": { "MOSAIC_URL": "https://YOUR-SITE", "MOSAIC_KEY": "YOUR-KEY" } } }
      ```
+### Kid-safety tools
+
+Mosaic is meant for children, so the assistant also has:
+
+- `safety_scan`: read-only check that lists pins, boards and waiting ideas with blocked
+  words, links to sites not on the allowed list, or topics outside the kid topics.
+- `apply_kid_safe_preset`: starter blocked words, kid topics for Explore and the home feed,
+  and hides (never deletes) pins outside those topics. It previews by default; it only
+  changes anything with `apply: true`.
+- `get_activity_log`: recent assistant actions and recently reviewed ideas.
+- `list_submissions` marks each waiting idea with `safety_flags`.
+
+The rules are enforced by the server for everything visitors receive: blocked words match
+whole words ("hat" does not hide "hats"), and when **Feed rules → Allowed link sites** has
+entries, pin links to any other site are removed.
+
 3. Every action the assistant takes appears under **Recent assistant actions**. Revoke a
    key there to cut it off immediately. Keys are stored only as fingerprints (hashes).
 

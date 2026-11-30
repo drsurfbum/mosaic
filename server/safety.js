@@ -1,0 +1,83 @@
+// Kid-safety rules shared by the public site and the admin assistant (MCP).
+//   - blocked words: whole-word, case-insensitive ("art" does not match "party")
+//   - allowed link domains: when the list is not empty, a pin may only link to those
+//     sites (or their subdomains); other links are removed before visitors see them
+// The server applies these to everything it sends visitors, so a rule works even if a
+// browser runs old or modified page code.
+
+// A gentle starting point for a site used by children. Parents should review and extend it.
+export const KID_SAFE_PRESET = {
+  topics: ['Animals', 'Art', 'Crafts', 'Food', 'Garden', 'Nature', 'Science', 'Space', 'Sports', 'Books', 'Games', 'Travel', 'Holidays'],
+  blockedWords: [
+    'alcohol', 'beer', 'wine', 'cocktail', 'cocktails', 'vodka', 'whiskey', 'tequila', 'champagne', 'hangover',
+    'cigarette', 'cigarettes', 'vape', 'vaping', 'smoking', 'cannabis', 'weed', 'drugs',
+    'gambling', 'casino', 'betting', 'lottery',
+    'gun', 'guns', 'rifle', 'weapon', 'weapons', 'knife fight',
+    'gore', 'horror', 'blood', 'murder', 'kill', 'killing',
+    'sexy', 'lingerie', 'nude', 'naked', 'dating', 'hookup',
+    'tattoo', 'tattoos', 'diet pills', 'weight loss',
+  ],
+};
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function blockedMatcher(words) {
+  const list = (words || []).map((w) => String(w).trim().toLowerCase()).filter(Boolean);
+  if (!list.length) return () => [];
+  const res = list.map((w) => [w, new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(w)}($|[^\\p{L}\\p{N}])`, 'iu')]);
+  return (text) => {
+    const t = String(text || '');
+    return res.filter(([, re]) => re.test(t)).map(([w]) => w);
+  };
+}
+
+export function normalizeDomain(d) {
+  let s = String(d || '').trim().toLowerCase();
+  if (!s) return '';
+  try { if (/^https?:\/\//.test(s)) s = new URL(s).hostname; } catch { return ''; }
+  s = s.replace(/^\*?\./, '').replace(/\/.*$/, '');
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
+}
+
+export function linkAllowed(url, domains) {
+  if (!url) return true;
+  const list = (domains || []).map(normalizeDomain).filter(Boolean);
+  if (!list.length) return true;
+  let host;
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
+  return list.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+const pinText = (p) => `${p.title || ''} ${p.description || ''} ${p.category || ''}`;
+const boardText = (b) => `${b.title || ''} ${b.category || ''} ${b.owner || ''}`;
+
+// Reasons one pin breaks the site's rules (empty list = fine).
+export function pinIssues(p, settings, { topics } = {}) {
+  const match = blockedMatcher(settings?.blockedWords);
+  const reasons = [];
+  const words = match(pinText(p));
+  if (words.length) reasons.push(`blocked words: ${words.join(', ')}`);
+  if (p.link && !linkAllowed(p.link, settings?.allowedLinkDomains)) reasons.push(`link to a site not on the allowed list (${safeHost(p.link)})`);
+  if (topics && topics.length && !topics.some((t) => t.toLowerCase() === String(p.category || '').toLowerCase())) reasons.push(`topic "${p.category}" is not a kid topic`);
+  return reasons;
+}
+
+export function boardIssues(b, settings) {
+  const words = blockedMatcher(settings?.blockedWords)(boardText(b));
+  return words.length ? [`blocked words: ${words.join(', ')}`] : [];
+}
+
+function safeHost(u) {
+  try { return new URL(u).hostname; } catch { return 'unreadable address'; }
+}
+
+// What visitors receive: visible items that pass the rules, with disallowed links removed.
+export function filterForVisitors(content) {
+  const settings = content.settings || {};
+  const match = blockedMatcher(settings.blockedWords);
+  const pins = (content.pins || [])
+    .filter((p) => p.visible !== false && !match(pinText(p)).length)
+    .map((p) => (p.link && !linkAllowed(p.link, settings.allowedLinkDomains) ? { ...p, link: '' } : p));
+  const boards = (content.boards || []).filter((b) => b.visible !== false && !match(boardText(b)).length);
+  return { pins, boards };
+}
