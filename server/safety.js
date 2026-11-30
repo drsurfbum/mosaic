@@ -1,7 +1,10 @@
 // Kid-safety rules shared by the public site and the admin assistant (MCP).
 //   - blocked words: whole-word, case-insensitive ("art" does not match "party")
-//   - allowed link domains: when the list is not empty, a pin may only link to those
-//     sites (or their subdomains); other links are removed before visitors see them
+//   - allowed link domains: a tile may only link to those sites (or their subdomains);
+//     other links are removed before kids see them. An empty list means no links at all.
+//   - pictures: kids are only sent pictures stored on this server (/uploads/…), so a
+//     picture can't be swapped on another website after it was approved
+//   - who shared a tile is never sent to visitors
 // The server applies these to everything it sends visitors, so a rule works even if a
 // browser runs old or modified page code.
 
@@ -42,7 +45,7 @@ export function normalizeDomain(d) {
 export function linkAllowed(url, domains) {
   if (!url) return true;
   const list = (domains || []).map(normalizeDomain).filter(Boolean);
-  if (!list.length) return true;
+  if (!list.length) return false;
   let host;
   try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
   return list.some((d) => host === d || host.endsWith(`.${d}`));
@@ -71,13 +74,20 @@ function safeHost(u) {
   try { return new URL(u).hostname; } catch { return 'unreadable address'; }
 }
 
-// What visitors receive: visible items that pass the rules, with disallowed links removed.
+const LOCAL_IMAGE = /^\/uploads\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/;
+
+// What visitors receive: visible items that pass the rules, with disallowed links removed,
+// pictures from other websites left out, and no trace of who shared each tile.
 export function filterForVisitors(content) {
   const settings = content.settings || {};
   const match = blockedMatcher(settings.blockedWords);
   const pins = (content.pins || [])
     .filter((p) => p.visible !== false && !match(pinText(p)).length)
-    .map((p) => (p.link && !linkAllowed(p.link, settings.allowedLinkDomains) ? { ...p, link: '' } : p));
+    .map(({ submittedBy, originalImage, ...p }) => ({
+      ...p,
+      image: LOCAL_IMAGE.test(p.image || '') ? p.image : '',
+      link: p.link && linkAllowed(p.link, settings.allowedLinkDomains) ? p.link : '',
+    }));
   const boards = (content.boards || []).filter((b) => b.visible !== false && !match(boardText(b)).length);
   return { pins, boards };
 }
