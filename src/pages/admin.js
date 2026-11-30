@@ -1,18 +1,19 @@
 import '../styles.css';
 import '../admin.css';
-import { loadPublished, readDraft, saveDraft, clearDraft, hasBackend } from '../store.js';
+import { emptyContent } from '../store.js';
 import { pinSrc } from '../images.js';
 import { esc, mark, safeUrl } from '../ui.js';
 import { api, uploadPicture } from '../api.js';
-import { currentUser, logIn, logOut } from '../auth.js';
+import { initAuth, currentUser, logIn, logOut } from '../auth.js';
+import { familiesView, loadFamilies } from './admin-families.js';
 
-// Two modes: with the server (LIVE) every change is saved for everyone at once;
-// without it, changes are a draft in this browser until the content file is published.
-let published = await loadPublished();
-const LIVE = hasBackend();
-let data = structuredClone(LIVE ? published : readDraft() || published);
+// Every change is saved on the server and is live for everyone at once. (The old
+// no-server mode, with its password in a public file, is gone.)
+await initAuth();
+const LIVE = true;
+let published = emptyContent();
+let data = structuredClone(published);
 const app = document.getElementById('app');
-const SESSION = 'mosaic.admin.ok';
 let queueCounts = { pending: 0 };
 let queueStatus = 'pending';
 
@@ -81,34 +82,6 @@ const nextId = (prefix, list) => {
   return `${prefix}${n}`;
 };
 
-// ------------------------------------------------------------ gate
-function gate() {
-  if (LIVE) return liveGate();
-  app.innerHTML = `
-  <main class="ad-gate">
-    <form class="ad-gate-card" id="gate">
-      ${mark(40)}
-      <h1>Admin</h1>
-      <p>Enter the admin password to choose what visitors see.</p>
-      <input class="field" type="password" id="pw" placeholder="Password" autocomplete="current-password" aria-label="Password">
-      <button class="btn btn-red btn-block" type="submit">Open admin</button>
-      <p class="ad-err" id="gate-err" role="alert"></p>
-      <p class="ad-small">The starting password is <b>admin</b>. Change it under Site &amp; publish.</p>
-      <a class="ad-small" href="/">← Back to the site</a>
-    </form>
-  </main>`;
-  document.getElementById('gate').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const pw = document.getElementById('pw').value;
-    if (pw === (data.settings?.adminPassword || 'admin')) {
-      sessionStorage.setItem(SESSION, '1');
-      render();
-    } else {
-      document.getElementById('gate-err').textContent = 'That password isn’t right.';
-    }
-  });
-}
-
 // The server version: a real admin account.
 function liveGate(error = '') {
   app.innerHTML = `
@@ -117,7 +90,7 @@ function liveGate(error = '') {
       ${mark(40)}
       <h1>Admin</h1>
       <p>Log in with the admin account to choose what visitors see.</p>
-      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email">
+      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email" autocapitalize="none">
       <input class="field" type="password" id="pw" placeholder="Password" autocomplete="current-password" aria-label="Password">
       <button class="btn btn-red btn-block" type="submit">Log in</button>
       <p class="ad-err" id="gate-err" role="alert">${esc(error)}</p>
@@ -150,7 +123,7 @@ async function refreshQueueCount() {
 
 // ------------------------------------------------------------ shell
 function render() {
-  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ...(LIVE ? [['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`]] : []), ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
+  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['families', 'Families'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
   <header class="ad-top">
     <a href="/" class="ad-brand">${mark(24)}<span>${esc(data.site.name)} admin</span></a>
@@ -258,12 +231,8 @@ const views = {
     </section>
     <section class="ad-card">
       <h3>Allowed link sites</h3>
-      <p class="ad-small">If you list any sites here, pins can only link to them (and their subdomains); other links are removed before kids see them. One site per line, e.g. pbskids.org. Leave empty to allow any link.</p>
+      <p class="ad-small">If you list any sites here, pins can only link to them (and their subdomains); other links are removed before kids see them. One site per line, e.g. pbskids.org. While this is empty, no links are shown at all.</p>
       <textarea class="field ad-area" id="link-domains" rows="4" placeholder="e.g. pbskids.org">${esc((data.settings.allowedLinkDomains || []).join('\n'))}</textarea>
-    </section>
-    <section class="ad-card">
-      <h3>Sign-in prompt</h3>
-      <label class="switch"><input type="checkbox" id="login-prompt" ${data.settings.showLoginPrompt ? 'checked' : ''}><span></span>Show the log-in box when visitors open Explore (they can close it)</label>
     </section>`;
   },
 
@@ -292,13 +261,15 @@ const views = {
 
   queue() {
     return `
-    <div class="ad-head"><div><h2>Review queue</h2><p>Ideas shared by visitors. Nothing appears on the site until you approve it.</p></div></div>
+    <div class="ad-head"><div><h2>Review queue</h2><p>Tiles shared by kids and parents. Only the person who shared a tile (and their parent) can see it until you approve it. Tiles the content filter turned down are under “Not approved”.</p></div></div>
     <div class="ad-bar">${[['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Not approved']].map(([k, l]) => `<button class="btn ${queueStatus === k ? 'btn-red' : 'btn-gray'}" data-qstatus="${k}">${l}${queueCounts[k] ? ` (${queueCounts[k]})` : ''}</button>`).join('')}</div>
     <div id="queue-list" class="ad-queue"><p class="ad-empty">Loading…</p></div>`;
   },
 
+  families: familiesView,
+
   site() {
-    if (LIVE) {
+    {
       return `
     <div class="ad-head"><div><h2>Site &amp; settings</h2><p>Changes save automatically and are live for everyone.</p></div></div>
     <section class="ad-card">
@@ -330,32 +301,6 @@ const views = {
       <div id="mcp-body" style="margin-top:12px"><p class="ad-empty">Loading…</p></div>
     </section>`;
     }
-    return `
-    <div class="ad-head"><div><h2>Site &amp; publish</h2><p>Your changes save automatically as a draft in this browser and preview on every page here. Visitors only see them after you publish.</p></div></div>
-    <section class="ad-card">
-      <h3>Site</h3>
-      <div class="ad-fields">
-        <label class="ad-field"><span>Site name</span><input class="field" id="site-name" value="${esc(data.site.name)}"></label>
-        <label class="ad-field"><span>Short description</span><input class="field" id="site-tag" value="${esc(data.site.tagline || '')}"></label>
-        <label class="ad-field"><span>Admin password</span><input class="field" id="site-pw" type="text" value="${esc(data.settings.adminPassword || '')}"></label>
-      </div>
-      <p class="ad-small">This password keeps casual visitors out of this page. It is not strong security, because the site has no server.</p>
-    </section>
-    <section class="ad-card">
-      <h3>Publish</h3>
-      <ol class="ad-steps">
-        <li>Download the content file below.</li>
-        <li>Replace the file named <b>content.json</b> at the top of your published site with it (no rebuild needed).</li>
-        <li>Reload the site: every visitor now sees exactly this content.</li>
-      </ol>
-      <div class="ad-bar"><button class="btn btn-red" data-act="download">Download content file</button>
-        <label class="btn btn-gray ad-upload">Load a content file<input type="file" id="import" accept="application/json,.json" hidden></label></div>
-    </section>
-    <section class="ad-card">
-      <h3>Undo</h3>
-      <div class="ad-bar"><button class="btn btn-gray" data-act="discard">Discard draft (go back to published)</button>
-        <button class="btn btn-gray" data-act="logout">Lock admin</button></div>
-    </section>`;
   },
 };
 
@@ -478,15 +423,6 @@ function boardDialog(board) {
   });
 }
 
-function publishDialog() {
-  const host = dialog(`
-    <h2>Publish your changes</h2>
-    <p class="ad-p">This site has no server, so publishing is one file swap:</p>
-    <ol class="ad-steps"><li>Download the content file.</li><li>Replace <b>content.json</b> at the top of your published site with it.</li><li>Reload: every visitor now sees exactly what you chose.</li></ol>
-    <div class="ad-dlg-actions"><span style="flex:1"></span><button class="btn btn-gray" data-close>Close</button><button class="btn btn-red" id="dl">Download content file</button></div>`);
-  host.querySelector('#dl').addEventListener('click', download);
-}
-
 function download() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -498,6 +434,13 @@ function download() {
 }
 
 // ------------------------------------------------------------ review queue
+// "alcohol (wine); drugs or smoking (vape)"
+function filterReasons(reasons) {
+  const by = new Map();
+  for (const r of reasons || []) by.set(r.label, [...(by.get(r.label) || []), r.word]);
+  return [...by].map(([label, words]) => `${label} (${words.join(', ')})`).join('; ');
+}
+
 async function loadQueue() {
   const el = document.getElementById('queue-list');
   if (!el) return;
@@ -515,10 +458,12 @@ async function loadQueue() {
               : `<h3>${esc(s.pin.title)}</h3><span class="ad-tag">${esc(s.pin.category)}</span>`}
             ${s.pin.description ? `<p class="ad-q-desc">${esc(s.pin.description)}</p>` : ''}
             ${s.pin.link ? `<p class="ad-small">Link: <a href="${esc(safeUrl(s.pin.link))}" target="_blank" rel="noopener noreferrer">${esc(s.pin.link)}</a></p>` : ''}
-            <p class="ad-small">Shared by ${esc(s.email)} on ${new Date(s.created).toLocaleString()}</p>
+            <p class="ad-small">Shared by ${esc(s.sharedBy || 'someone')} on ${new Date(s.created).toLocaleString()}</p>
+            ${s.auto?.blocked ? `<p class="ad-filter">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
             ${s.status === 'pending'
               ? `<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-red" data-approve>Approve</button><button class="btn btn-gray" data-reject>Don’t approve</button></div>`
-              : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>`}
+              : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>
+                 ${s.status === 'rejected' && s.auto?.blocked ? '<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-gray" data-approve>The filter got it wrong: approve</button></div>' : ''}`}
           </div>
         </article>`).join('') + `<datalist id="q-cats">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`
       : `<p class="ad-empty">${queueStatus === 'pending' ? 'Nothing waiting for review.' : 'Nothing here yet.'}</p>`;
@@ -527,9 +472,9 @@ async function loadQueue() {
       card.querySelector('[data-approve]')?.addEventListener('click', async () => {
         try {
           await saving;
-          await api(`/api/admin/submissions/${id}/approve`, { method: 'POST', body: { title: card.querySelector('[data-q-title]').value, category: card.querySelector('[data-q-cat]').value } });
+          await api(`/api/admin/submissions/${id}/approve`, { method: 'POST', body: { title: card.querySelector('[data-q-title]')?.value, category: card.querySelector('[data-q-cat]')?.value } });
           await reloadFromServer();
-          status('Idea approved: it’s on the site');
+          status('Tile approved: it’s on the site');
           await refreshQueueCount();
           render();
         } catch (err) { status(err.message); }
@@ -539,7 +484,7 @@ async function loadQueue() {
         if (note === null) return;
         try {
           await api(`/api/admin/submissions/${id}/reject`, { method: 'POST', body: { note } });
-          status('Idea not approved');
+          status('Tile not approved');
           await refreshQueueCount();
           render();
         } catch (err) { status(err.message); }
@@ -672,10 +617,8 @@ function bind() {
     data.settings.allowedLinkDomains = e.target.value.split('\n').map((w) => w.trim()).filter(Boolean);
     persist();
   });
-  document.getElementById('login-prompt')?.addEventListener('change', (e) => { data.settings.showLoginPrompt = e.target.checked; persist(); });
   document.getElementById('site-name')?.addEventListener('change', (e) => { data.site.name = e.target.value.trim() || 'Mosaic'; persist(); render(); });
   document.getElementById('site-tag')?.addEventListener('change', (e) => { data.site.tagline = e.target.value; persist(); });
-  document.getElementById('site-pw')?.addEventListener('change', (e) => { data.settings.adminPassword = e.target.value || 'admin'; persist('Password changed (publish to apply it everywhere)'); });
   document.getElementById('import')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -702,6 +645,7 @@ function bind() {
   app.querySelectorAll('[data-qstatus]').forEach((b) => b.addEventListener('click', () => { queueStatus = b.dataset.qstatus; render(); }));
   if (tab === 'queue') loadQueue();
   if (tab === 'site' && LIVE) loadMcp();
+  if (tab === 'families') loadFamilies();
   document.getElementById('bu-files')?.addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
     const prog = document.getElementById('bu-progress');
@@ -731,13 +675,11 @@ const actions = {
   'add-board': () => boardDialog({ id: nextId('b', data.boards), title: '', category: cats()[0] || 'General', owner: data.site.name, pinCount: 0, age: 'new', cover: data.pins.slice(0, 3).map((p) => p.id), places: ['home'], visible: true }),
   'show-all': () => { data.pins.forEach((p) => { p.visible = true; }); persist('All pins shown'); render(); },
   'hide-all': () => { if (confirm('Hide every pin? Visitors will see empty spaces until you show some again.')) { data.pins.forEach((p) => { p.visible = false; }); persist('All pins hidden'); render(); } },
-  publish: publishDialog,
   download,
-  discard: () => { if (confirm('Throw away all unpublished changes?')) { clearDraft(); data = structuredClone(published); render(); status('Draft discarded'); } },
   logout: async () => {
-    if (LIVE) { await saving; await logOut(); liveGate(); return; }
-    sessionStorage.removeItem(SESSION);
-    gate();
+    await saving;
+    await logOut();
+    liveGate();
   },
   'paste-import': async () => {
     const box = document.getElementById('bu-list');
@@ -753,7 +695,5 @@ const actions = {
   },
 };
 
-if (LIVE) {
-  if (currentUser()?.role === 'admin') startLive().catch((err) => liveGate(err.message));
-  else liveGate();
-} else if (sessionStorage.getItem(SESSION)) render(); else gate();
+if (currentUser()?.role === 'admin') startLive().catch((err) => liveGate(err.message));
+else liveGate();

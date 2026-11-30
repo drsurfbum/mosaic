@@ -3,7 +3,6 @@ import { loadContent, feedPins, approvedBoards } from '../store.js';
 import {
   esc, icon, appShell, masonry, bindOpeners, bindForms, bindSearch, bindPinDetails, setTitle,
 } from '../ui.js';
-import { draftBanner } from './common.js';
 import { currentUser } from '../auth.js';
 
 const content = await loadContent();
@@ -38,24 +37,23 @@ const cats = ['All', ...new Set(basePins().map((p) => p.category))];
 if (!cats.includes(cat)) cat = 'All';
 const filtered = () => basePins().filter((p) => cat === 'All' || p.category === cat);
 
-setTitle(content, board ? board.title : q ? `${q} ideas` : 'Home feed');
+setTitle(content, board ? board.title : q ? `${q} tiles` : 'Home feed');
 
 const heading = savedView
-  ? `<h1>${user ? 'Your saved ideas' : 'Log in to see your saved ideas'}</h1>${user ? `<span class="feed-chip">${esc(user.email)}</span>` : '<button class="feed-chip" data-open="login">Log in</button>'}<a class="feed-chip" href="/homefeed/">Back to feed</a>`
+  ? `<h1>Your saved tiles</h1><a class="feed-chip" href="/homefeed/">Back to feed</a>`
   : board
-  ? `<h1>${esc(board.title)}</h1><span class="feed-chip">${esc(board.pinCount)} Pins · ${esc(board.owner)} ${icon.verified}</span><a class="feed-chip" href="/homefeed/">${icon.close} Clear</a>`
+  ? `<h1>${esc(board.title)}</h1><span class="feed-chip">${esc(board.pinCount)} tiles${board.owner ? ` · ${esc(board.owner)}` : ''}</span><a class="feed-chip" href="/homefeed/">${icon.close} Clear</a>`
   : q
     ? `<h1>Results for “${esc(q)}”</h1><a class="feed-chip" href="/homefeed/">${icon.close} Clear search</a>`
     : '';
 
 document.getElementById('app').innerHTML = `
   <a class="skip" href="#main">Skip to content</a>
-  ${draftBanner()}
   ${appShell(content, 'home')}
   <main id="main" class="app-main feed-wrap" role="main">
     ${heading ? `<div class="feed-head">${heading}</div>` : ''}
     ${cats.length > 2 ? `<div class="chips" role="tablist" aria-label="Filter by topic">${cats.map((c) => `<button class="chip ${c === cat ? 'is-active' : ''}" role="tab" aria-selected="${c === cat}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-    <div class="masonry" id="feed" aria-label="Pins"></div>
+    <div class="masonry" id="feed" aria-label="Tiles"></div>
   </main>
 `;
 
@@ -63,7 +61,7 @@ const searchInput = document.querySelector('.top-search input');
 if (q && searchInput) searchInput.value = q;
 
 const grid = masonry(document.getElementById('feed'), filtered(), {
-  onEmpty: () => `<div class="empty-note"><h2>Nothing here yet</h2><p>${savedView ? 'Press Save on any pin and it will appear here.' : q ?'No approved ideas match this search.' : 'The admin hasn’t added any ideas to the feed yet.'}</p></div>`,
+  onEmpty: () => `<div class="empty-note"><h2>Nothing here yet</h2><p>${savedView ? 'Press Save on any tile and it will appear here.' : q ? 'No tiles match this search.' : 'No tiles here yet. Check back soon!'}</p></div>`,
 });
 
 document.querySelectorAll('.chip').forEach((b) =>

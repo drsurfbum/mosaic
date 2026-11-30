@@ -1,91 +1,43 @@
-// Content store.
-// With the server running (npm start), content comes live from /api/content and the
-// admin's changes are saved there for everyone at once.
-// Without it (plain static hosting), content comes from /content.json and the admin's
-// unpublished draft is kept in this browser's localStorage until they publish the file.
-import { initAuth } from './auth.js';
+// Content store. Content comes live from the server and is only sent to signed-in people,
+// so a page that needs it sends anyone who isn't signed in to the welcome page.
+import { initAuth, currentUser } from './auth.js';
 
-const DRAFT_KEY = 'mosaic.contentDraft.v1';
 let cached = null;
-let backend = null;
 
-export function hasBackend() {
-  return backend === true;
-}
-
-async function detectBackend() {
-  if (backend !== null) return backend;
-  try {
-    const res = await fetch('/api/health', { cache: 'no-store' });
-    backend = res.ok && (res.headers.get('content-type') || '').includes('json');
-  } catch (_) {
-    backend = false;
+export async function loadContent({ fresh = false, signedOutOk = false } = {}) {
+  if (cached && !fresh) return cached;
+  await initAuth();
+  if (!currentUser()) {
+    if (!signedOutOk) {
+      location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
+      await new Promise(() => {}); // stop this page while the browser leaves
+    }
+    return emptyContent();
   }
-  return backend;
-}
-
-export async function loadContent({ ignoreDraft = false } = {}) {
-  if (cached && !ignoreDraft) return cached;
-  const live = await detectBackend();
-  await initAuth(live);
-  let published = null;
+  let content = null;
   try {
-    const res = await fetch(live ? '/api/content' : '/content.json', { cache: 'no-store' });
-    if (res.ok) published = await res.json();
-  } catch (_) { /* offline or missing */ }
-  const draft = ignoreDraft || live ? null : readDraft();
-  const content = draft || published || emptyContent();
-  if (!ignoreDraft) cached = content;
-  return content;
-}
-
-export async function loadPublished() {
-  return loadContent({ ignoreDraft: true });
-}
-
-export function readDraft() {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-export function saveDraft(content) {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(content));
-  cached = content;
-}
-
-export function clearDraft() {
-  localStorage.removeItem(DRAFT_KEY);
-  cached = null;
+    const res = await fetch('/api/content', { cache: 'no-store', credentials: 'same-origin' });
+    if (res.ok) content = await res.json();
+  } catch (_) { /* offline */ }
+  cached = content || emptyContent();
+  return cached;
 }
 
 export function emptyContent() {
   return {
     version: 1,
     site: { name: 'Mosaic', tagline: '' },
-    settings: { showLoginPrompt: false, homefeedCategories: [], blockedWords: [], adminPassword: 'admin' },
+    settings: { homefeedCategories: [] },
     categories: ['All'],
-    pages: { home: { sections: {} }, ideas: { sections: {} }, shopping: { sections: {} } },
+    pages: { home: { sections: {} }, ideas: { sections: {} } },
     pins: [],
     boards: [],
   };
 }
 
-// Only what the admin allows: visible, not matching a blocked word.
-function blocked(content, text) {
-  const words = (content.settings?.blockedWords || []).map((w) => w.trim().toLowerCase()).filter(Boolean);
-  if (!words.length) return false;
-  // Whole words only, so "art" doesn't hide "party" (same rule as the server).
-  const t = text || '';
-  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return words.some((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}($|[^\\p{L}\\p{N}])`, 'iu').test(t));
-}
-
+// The server already removed anything hidden or blocked; these only pick and order.
 export function approvedPins(content) {
-  return (content.pins || []).filter((p) => p.visible !== false && !blocked(content, `${p.title} ${p.description} ${p.category}`));
+  return (content.pins || []).filter((p) => p.visible !== false);
 }
 
 export function feedPins(content) {
@@ -95,9 +47,7 @@ export function feedPins(content) {
 }
 
 export function approvedBoards(content, place) {
-  return (content.boards || []).filter(
-    (b) => b.visible !== false && !blocked(content, `${b.title} ${b.category || ''} ${b.owner || ''}`) && (!place || (b.places || []).includes(place)),
-  );
+  return (content.boards || []).filter((b) => b.visible !== false && (!place || (b.places || []).includes(place)));
 }
 
 export function pinById(content, id) {

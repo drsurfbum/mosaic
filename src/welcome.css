@@ -1,0 +1,16 @@
+/* Welcome / log-in and join pages */
+.wl { position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 16px; overflow: hidden; background: #f6f3ff; }
+.wl-bg { position: absolute; inset: -40px; columns: 6 160px; column-gap: 16px; opacity: 0.55; filter: saturate(0.9); pointer-events: none; }
+.wl-bg img { width: 100%; border-radius: 16px; margin-bottom: 16px; display: block; break-inside: avoid; }
+.wl::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(246, 243, 255, 0.92) 0, rgba(246, 243, 255, 0.6) 45%, rgba(246, 243, 255, 0.2) 100%); pointer-events: none; }
+.wl-in { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 450px; }
+.wl-brand { display: flex; align-items: center; gap: 10px; font-size: 32px; font-weight: 800; letter-spacing: -1px; color: #1f1546; }
+.wl-tag { text-align: center; font-size: 16px; line-height: 22px; color: #3b3355; max-width: 380px; }
+.wl .lg-card { width: 100%; box-shadow: 0 10px 40px rgba(50, 30, 120, 0.18); }
+.lg-help { font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 14px; }
+.lg-new { font-size: 15px; margin-top: 10px; }
+.lg-new a { color: var(--red); font-weight: 600; text-decoration: underline; }
+.wl-form { display: flex; flex-direction: column; gap: 10px; }
+.wl-form .ad-field span { font-size: 14px; font-weight: 600; }
+.wl-note { font-size: 13px; line-height: 18px; color: var(--text-2); }
+@media (max-width: 480px) { .wl-brand { font-size: 26px; } .wl .lg-card { padding: 20px 18px; border-radius: 24px; } }
