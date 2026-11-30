@@ -27,7 +27,7 @@ export function userView(u) {
   };
 }
 
-export const displayName = (u) => (u ? u.displayName || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
+export const displayName = (u) => (u ? u.displayName || u.name || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
 
 export function createAccounts(ctx) {
   const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin } = ctx;
@@ -157,6 +157,7 @@ export function createAccounts(ctx) {
       const b = await readJson(req);
       if (!checkPassword(String(b.current || ''), u.hash)) throw failedLogin(req, 'Your current password isn’t right.');
       u.hash = hashPassword(checkNewPassword(b.next));
+      delete u.mustChangePassword;
       endSessionsFor(u.id);
       startSession(res, req, u);
       return send(res, 200, { ok: true });
