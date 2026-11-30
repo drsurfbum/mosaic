@@ -1,7 +1,32 @@
 # Mosaic
 
-A visual ideas site where the admin decides what appears, visitors can save ideas and
-share their own, and every shared idea waits in a review queue until the admin approves it.
+A kid-safe, invite-only place for kids to collect and share picture ideas ("tiles").
+Grown-ups decide what appears: every tile a kid adds is checked by a content filter and
+then by a person before anyone else can see it, and parents can see everything their
+kids do.
+
+## Accounts
+
+- **Admin**: runs the site at `/admin/`.
+- **Parents** can only join with an invite code from the admin (Admin → **Families** →
+  Make invite, then send the link). Each parent has their own email + password login.
+- **Kids** get their accounts from their parent at `/family/`: a username and password,
+  no email. A parent can see every tile their kid saved or shared (including ones that
+  weren't approved) and a log of their activity, change their password, or pause them.
+- Nothing is shown to anyone who isn't logged in; there is no open sign-up.
+
+## How a kid's tile gets approved
+
+1. The kid uploads a picture (web addresses aren't accepted from kids) and gives it a title.
+2. The content filter (`server/content-bans.js` plus the admin's blocked words) turns down
+   tiles about drugs, alcohol, eating disorders, sexual content, violence, self-harm,
+   gambling or hate at once, and tells the kid why in kid-friendly words.
+3. Everything else waits in **Review queue**. Only the kid, their parent and the admin can
+   see it until a person approves it. The admin can also approve a tile the filter got wrong.
+
+Kids are only ever sent pictures stored on this server (pictures from other websites are
+copied here first), and links only show if their site is on **Feed rules → Allowed link
+sites**.
 
 ## Running it with the server (all features)
 
@@ -29,11 +54,12 @@ marked secure automatically when the host says the visit is HTTPS.
 
 ## What the admin can do (at /admin/)
 
+- **Families**: invite parents, see every family, pause an account.
 - **Pins / Boards**: show or hide anything, edit it, upload pictures, delete.
 - **Add many**: upload many pictures at once (each becomes a pin), or paste a list
   (`Title | picture address | topic | link | description`, one per line).
-- **Review queue**: approve (optionally fixing the title or topic) or decline ideas shared
-  by visitors, with an optional reason they will see.
+- **Review queue**: approve (optionally fixing the title or topic) or decline tiles shared
+  by kids, with an optional reason they will see.
 - **Page sections, Feed rules, Site & settings**: headings, which sections show, topics in
   the home feed, blocked words, site name, password, backups.
 
@@ -78,15 +104,9 @@ entries, pin links to any other site are removed.
 3. Every action the assistant takes appears under **Recent assistant actions**. Revoke a
    key there to cut it off immediately. Keys are stored only as fingerprints (hashes).
 
-## Without the server
-
-`npm run build` alone makes plain pages in `dist/` that work on any static host, using
-`public/content.json`. In that mode accounts are kept only in each visitor's browser,
-sharing ideas is off, and the admin publishes by downloading the content file and
-replacing `content.json`.
-
 ## Checks
 
-`npm run test:server` starts the server with a throwaway database, tests sign-up, log-in,
-saving, uploads, submissions, approval, rejection, admin saving, bulk import and password
-changes, then stops.
+`npm run test:server` starts the server with a throwaway database and tests invites,
+parent and kid accounts, the parent's view, sign-in-only content, saving, uploads, the
+content filter, review, picture copying, link rules, admin saving and the MCP tools,
+then stops.
