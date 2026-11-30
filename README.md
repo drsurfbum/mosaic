@@ -1,2 +1,76 @@
-# mosaic
-Kid Safe Pinterest alternative
+# Mosaic
+
+A visual ideas site where the admin decides what appears, visitors can save ideas and
+share their own, and every shared idea waits in a review queue until the admin approves it.
+
+## Running it with the server (all features)
+
+Needs Node.js 20 or newer.
+
+```
+npm install
+npm run build
+npm start
+```
+
+Then open http://localhost:8080. The first time it starts, the server creates the admin
+account and writes its login to `data/admin-login.txt`. Log in at `/admin/`, change the
+password under **Site & settings**, then delete that file.
+
+Optional settings when starting: `PORT` (default 8080), `DATA_DIR` (default `data/`),
+and `ADMIN_EMAIL` / `ADMIN_PASSWORD` to choose the first admin login yourself.
+
+Everything the site stores lives in the `data/` folder: `db.json` (content, accounts,
+submissions) and `uploads/` (pictures). Back up that folder to back up the site. The admin
+page can also download a backup of the content.
+
+For a public site, run it behind HTTPS (most hosts do this for you); session cookies are
+marked secure automatically when the host says the visit is HTTPS.
+
+## What the admin can do (at /admin/)
+
+- **Pins / Boards**: show or hide anything, edit it, upload pictures, delete.
+- **Add many**: upload many pictures at once (each becomes a pin), or paste a list
+  (`Title | picture address | topic | link | description`, one per line).
+- **Review queue**: approve (optionally fixing the title or topic) or decline ideas shared
+  by visitors, with an optional reason they will see.
+- **Page sections, Feed rules, Site & settings**: headings, which sections show, topics in
+  the home feed, blocked words, site name, password, backups.
+
+## AI assistant access (MCP)
+
+The server has a built-in Model Context Protocol endpoint at `/mcp` so an AI assistant can
+run the site as its admin: list, add, edit, show/hide and delete pins (including many at
+once), upload pictures, manage boards, edit page headings and sections, change settings and
+feed rules, approve or decline shared ideas, and export or load backups. It cannot change
+the admin password or manage its own keys.
+
+1. On the admin page, open **Site & settings → AI assistant access**, name a key and
+   create it. Copy it: it is shown once.
+2. Connect your assistant:
+   - Claude Code:
+     `claude mcp add --transport http mosaic-admin https://YOUR-SITE/mcp --header "Authorization: Bearer YOUR-KEY"`
+   - Any app that supports remote MCP servers: address `https://YOUR-SITE/mcp`, header
+     `Authorization: Bearer YOUR-KEY`.
+   - Apps that only start local programs (stdio): run `node server/mcp-stdio.mjs` with
+     `MOSAIC_URL=https://YOUR-SITE` and `MOSAIC_KEY=YOUR-KEY` set. For example, in a
+     desktop app's MCP settings:
+     ```json
+     { "mosaic-admin": { "command": "node", "args": ["/path/to/app/server/mcp-stdio.mjs"],
+       "env": { "MOSAIC_URL": "https://YOUR-SITE", "MOSAIC_KEY": "YOUR-KEY" } } }
+     ```
+3. Every action the assistant takes appears under **Recent assistant actions**. Revoke a
+   key there to cut it off immediately. Keys are stored only as fingerprints (hashes).
+
+## Without the server
+
+`npm run build` alone makes plain pages in `dist/` that work on any static host, using
+`public/content.json`. In that mode accounts are kept only in each visitor's browser,
+sharing ideas is off, and the admin publishes by downloading the content file and
+replacing `content.json`.
+
+## Checks
+
+`npm run test:server` starts the server with a throwaway database, tests sign-up, log-in,
+saving, uploads, submissions, approval, rejection, admin saving, bulk import and password
+changes, then stops.

@@ -1,0 +1,1016 @@
+{
+  "version": 1,
+  "site": {
+    "name": "Mosaic",
+    "tagline": "Discover recipes, home ideas, style inspiration and other ideas to try."
+  },
+  "settings": {
+    "showLoginPrompt": true,
+    "homefeedCategories": [],
+    "blockedWords": [],
+    "adminPassword": "admin"
+  },
+  "categories": [
+    "All",
+    "Art",
+    "Womens Fashion",
+    "Beauty",
+    "Home Decor",
+    "Food And Drink",
+    "Quotes",
+    "Diy And Crafts",
+    "Animals",
+    "Design",
+    "Weddings",
+    "Travel",
+    "Mens Fashion",
+    "Tattoos"
+  ],
+  "pages": {
+    "home": {
+      "heroTitle": "Create the life you love on Mosaic",
+      "heroPrimary": "Join Mosaic for free",
+      "heroSecondary": "I already have an account",
+      "heroPins": [
+        "p18",
+        "p17",
+        "p12",
+        "p6",
+        "p37",
+        "p42"
+      ],
+      "spotlightTitle": "Make holiday magic happen",
+      "spotlightText": "Discover handpicked inspiration for an extra special season",
+      "spotlightSlides": [
+        {
+          "title": "Holiday party looks",
+          "pins": 17,
+          "pin": "p5"
+        },
+        {
+          "title": "Cookie season",
+          "pins": 32,
+          "pin": "p4"
+        },
+        {
+          "title": "DIY decorations",
+          "pins": 24,
+          "pin": "p6"
+        }
+      ],
+      "boardsTitle": "More festive finds",
+      "featuresTitle": "Bring your favorite ideas to life",
+      "featuresText": "With Mosaic, you can unlock tools that spark your creativity and help you find more inspiration",
+      "features": [
+        {
+          "title": "Glow all season long",
+          "text": "Search by skin tone to find beauty ideas made for you",
+          "button": "Join Mosaic",
+          "pins": [
+            "p16",
+            "p5",
+            "p26",
+            "p34"
+          ]
+        },
+        {
+          "title": "Make a shared wishlist",
+          "text": "Try group boards to share wishlists with others",
+          "button": "Join Mosaic",
+          "pins": [
+            "p42",
+            "p31",
+            "p22"
+          ]
+        },
+        {
+          "title": "Unwrap more holiday looks",
+          "text": "Search within an image to find festive looks you’ll love",
+          "button": "Join Mosaic",
+          "pins": [
+            "p17"
+          ]
+        }
+      ],
+      "signupTitle": "Sign up to get your ideas",
+      "sections": {
+        "hero": true,
+        "spotlight": true,
+        "boards": true,
+        "features": true,
+        "signup": true
+      }
+    },
+    "ideas": {
+      "title": "Make holiday magic happen",
+      "text": "Discover handpicked inspiration for an extra special season",
+      "spotlight": {
+        "title": "Holiday hosting",
+        "pins": 26,
+        "pin": "p18"
+      },
+      "festiveTitle": "More festive finds",
+      "featuredTitle": "Explore featured boards",
+      "newTitle": "What’s new",
+      "sections": {
+        "spotlight": true,
+        "festive": true,
+        "featured": true,
+        "whatsNew": true
+      }
+    },
+    "shopping": {
+      "title": "Get shopping inspiration",
+      "collections": [
+        {
+          "kicker": "Polished finds for less",
+          "title": "Gifts for her on sale",
+          "pin": "p22"
+        },
+        {
+          "kicker": "Current picks, now marked down",
+          "title": "Trending fashion gifts on sale",
+          "pin": "p17"
+        },
+        {
+          "kicker": "Pantry picks and kitchen gems",
+          "title": "Foodie finds on sale this week",
+          "pin": "p33"
+        }
+      ],
+      "trendsTitle": "Shop trends",
+      "trends": [
+        {
+          "title": "Party Dress",
+          "pin": "p3"
+        },
+        {
+          "title": "Wool Coats",
+          "pin": "p17"
+        },
+        {
+          "title": "Knit Sets",
+          "pin": "p38"
+        },
+        {
+          "title": "Table Linens",
+          "pin": "p18"
+        },
+        {
+          "title": "Red Lipstick",
+          "pin": "p16"
+        },
+        {
+          "title": "Candle Holders",
+          "pin": "p40"
+        },
+        {
+          "title": "Formal Looks",
+          "pin": "p22"
+        },
+        {
+          "title": "Plate Wall",
+          "pin": "p10"
+        }
+      ],
+      "exploreTitle": "Explore what people are shopping",
+      "interestsTitle": "Shop your interests",
+      "interests": [
+        {
+          "title": "Home",
+          "pin": "p12"
+        },
+        {
+          "title": "Beauty",
+          "pin": "p26"
+        },
+        {
+          "title": "Fashion",
+          "pin": "p30"
+        },
+        {
+          "title": "Kitchen",
+          "pin": "p33"
+        },
+        {
+          "title": "Garden",
+          "pin": "p21"
+        }
+      ],
+      "sections": {
+        "collections": true,
+        "trends": true,
+        "explore": true,
+        "interests": true
+      }
+    }
+  },
+  "pins": [
+    {
+      "id": "p1",
+      "title": "Sparkling cranberry spritz",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about sparkling cranberry spritz. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p2",
+      "title": "Cozy reading nook ideas",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#efe6d8",
+        "#8a6f4b",
+        "#fbf6ee"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "A sample idea about cozy reading nook ideas. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p3",
+      "title": "Winter layering outfit",
+      "category": "Fashion",
+      "image": "",
+      "palette": [
+        "#d6dcea",
+        "#2e3f6b",
+        "#eef1f8"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "A sample idea about winter layering outfit. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p4",
+      "title": "Brown butter sugar cookies",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#dfe7c6",
+        "#5c7a2d",
+        "#f4f8e6"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "A sample idea about brown butter sugar cookies. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p5",
+      "title": "Soft glam evening look",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#e8cdbf",
+        "#7b3f2e",
+        "#f9e6dc"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "A sample idea about soft glam evening look. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p6",
+      "title": "Paper star garland DIY",
+      "category": "Crafts",
+      "image": "",
+      "palette": [
+        "#f8ecc8",
+        "#c99a1e",
+        "#fffaea"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "A sample idea about paper star garland diy. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p7",
+      "title": "Mountain cabin weekend",
+      "category": "Travel",
+      "image": "",
+      "palette": [
+        "#cfe6f2",
+        "#1f6f9c",
+        "#eef7fb"
+      ],
+      "ratio": 1.2,
+      "link": "",
+      "description": "A sample idea about mountain cabin weekend. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p8",
+      "title": "Herb windowsill garden",
+      "category": "Garden",
+      "image": "",
+      "palette": [
+        "#e9f0d6",
+        "#76902f",
+        "#f8fbef"
+      ],
+      "ratio": 1.9,
+      "link": "",
+      "description": "A sample idea about herb windowsill garden. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p9",
+      "title": "Citrus and rosemary tart",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.33,
+      "link": "",
+      "description": "A sample idea about citrus and rosemary tart. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p10",
+      "title": "Minimal gallery wall",
+      "category": "Art",
+      "image": "",
+      "palette": [
+        "#dde3f0",
+        "#3b4f8f",
+        "#f1f4fa"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about minimal gallery wall. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p11",
+      "title": "Velvet hair bow styles",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#e8cdbf",
+        "#7b3f2e",
+        "#f9e6dc"
+      ],
+      "ratio": 1.1,
+      "link": "",
+      "description": "A sample idea about velvet hair bow styles. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p12",
+      "title": "Warm neutral living room",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#d9e4d6",
+        "#4f6b48",
+        "#f1f6ef"
+      ],
+      "ratio": 1.7,
+      "link": "",
+      "description": "A sample idea about warm neutral living room. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p13",
+      "title": "Roasted veggie grain bowl",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about roasted veggie grain bowl. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p14",
+      "title": "Knit scarf pattern",
+      "category": "Crafts",
+      "image": "",
+      "palette": [
+        "#e4e0f2",
+        "#5b4a9e",
+        "#f4f2fb"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "A sample idea about knit scarf pattern. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p15",
+      "title": "Coastal town itinerary",
+      "category": "Travel",
+      "image": "",
+      "palette": [
+        "#d8ecdf",
+        "#2f7a52",
+        "#eff8f2"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "A sample idea about coastal town itinerary. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p16",
+      "title": "Red lip classic",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#f2d1d1",
+        "#9e3b4a",
+        "#fff0f0"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "A sample idea about red lip classic. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p17",
+      "title": "Wool coat street style",
+      "category": "Fashion",
+      "image": "",
+      "palette": [
+        "#f0d6c6",
+        "#b24a2a",
+        "#fbeee6"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "A sample idea about wool coat street style. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p18",
+      "title": "Holiday table setting",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#d9e4d6",
+        "#4f6b48",
+        "#f1f6ef"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "A sample idea about holiday table setting. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p19",
+      "title": "Gingerbread house tips",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f6d8c8",
+        "#c2412d",
+        "#ffe9e1"
+      ],
+      "ratio": 1.2,
+      "link": "",
+      "description": "A sample idea about gingerbread house tips. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p20",
+      "title": "Watercolor botanicals",
+      "category": "Art",
+      "image": "",
+      "palette": [
+        "#dde3f0",
+        "#3b4f8f",
+        "#f1f4fa"
+      ],
+      "ratio": 1.9,
+      "link": "",
+      "description": "A sample idea about watercolor botanicals. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p21",
+      "title": "Indoor plant shelf",
+      "category": "Garden",
+      "image": "",
+      "palette": [
+        "#dcebd2",
+        "#3f7a2f",
+        "#f2f8ee"
+      ],
+      "ratio": 1.33,
+      "link": "",
+      "description": "A sample idea about indoor plant shelf. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p22",
+      "title": "Pleated skirt outfit",
+      "category": "Fashion",
+      "image": "",
+      "palette": [
+        "#e3dcd2",
+        "#3d3a36",
+        "#f7f3ee"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about pleated skirt outfit. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p23",
+      "title": "Snowy village lights",
+      "category": "Travel",
+      "image": "",
+      "palette": [
+        "#f5e1c0",
+        "#c27a2c",
+        "#fdf4e4"
+      ],
+      "ratio": 1.1,
+      "link": "",
+      "description": "A sample idea about snowy village lights. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p24",
+      "title": "Pomegranate salad",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#dfe7c6",
+        "#5c7a2d",
+        "#f4f8e6"
+      ],
+      "ratio": 1.7,
+      "link": "",
+      "description": "A sample idea about pomegranate salad. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p25",
+      "title": "Clay ornament ideas",
+      "category": "Crafts",
+      "image": "",
+      "palette": [
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about clay ornament ideas. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p26",
+      "title": "Glossy nail colors",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#e8cdbf",
+        "#7b3f2e",
+        "#f9e6dc"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "A sample idea about glossy nail colors. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p27",
+      "title": "Bedroom refresh on a budget",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#d9e4d6",
+        "#4f6b48",
+        "#f1f6ef"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "A sample idea about bedroom refresh on a budget. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p28",
+      "title": "Hot cocoa bar",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#dfe7c6",
+        "#5c7a2d",
+        "#f4f8e6"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "A sample idea about hot cocoa bar. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p29",
+      "title": "Abstract color study",
+      "category": "Art",
+      "image": "",
+      "palette": [
+        "#f2e2cf",
+        "#a3542c",
+        "#fbf3ea"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "A sample idea about abstract color study. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p30",
+      "title": "Weekend market haul",
+      "category": "Fashion",
+      "image": "",
+      "palette": [
+        "#d6dcea",
+        "#2e3f6b",
+        "#eef1f8"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "A sample idea about weekend market haul. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p31",
+      "title": "Wreath of dried oranges",
+      "category": "Crafts",
+      "image": "",
+      "palette": [
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
+      ],
+      "ratio": 1.2,
+      "link": "",
+      "description": "A sample idea about wreath of dried oranges. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p32",
+      "title": "Lakeside sunrise hike",
+      "category": "Travel",
+      "image": "",
+      "palette": [
+        "#f5e1c0",
+        "#c27a2c",
+        "#fdf4e4"
+      ],
+      "ratio": 1.9,
+      "link": "",
+      "description": "A sample idea about lakeside sunrise hike. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p33",
+      "title": "Cheese board basics",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.33,
+      "link": "",
+      "description": "A sample idea about cheese board basics. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p34",
+      "title": "Winter skin routine",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#f2d1d1",
+        "#9e3b4a",
+        "#fff0f0"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about winter skin routine. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p35",
+      "title": "Entryway organization",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#efe6d8",
+        "#8a6f4b",
+        "#fbf6ee"
+      ],
+      "ratio": 1.1,
+      "link": "",
+      "description": "A sample idea about entryway organization. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p36",
+      "title": "Succulent arrangement",
+      "category": "Garden",
+      "image": "",
+      "palette": [
+        "#e9f0d6",
+        "#76902f",
+        "#f8fbef"
+      ],
+      "ratio": 1.7,
+      "link": "",
+      "description": "A sample idea about succulent arrangement. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p37",
+      "title": "Cinnamon swirl buns",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "A sample idea about cinnamon swirl buns. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p38",
+      "title": "Monochrome knit set",
+      "category": "Fashion",
+      "image": "",
+      "palette": [
+        "#f0d6c6",
+        "#b24a2a",
+        "#fbeee6"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "A sample idea about monochrome knit set. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p39",
+      "title": "Linocut prints",
+      "category": "Art",
+      "image": "",
+      "palette": [
+        "#f2e2cf",
+        "#a3542c",
+        "#fbf3ea"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "A sample idea about linocut prints. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p40",
+      "title": "Candlelit dinner ideas",
+      "category": "Home",
+      "image": "",
+      "palette": [
+        "#dfe6e9",
+        "#46607a",
+        "#f4f7f9"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "A sample idea about candlelit dinner ideas. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p41",
+      "title": "Braided updo tutorial",
+      "category": "Beauty",
+      "image": "",
+      "palette": [
+        "#e8cdbf",
+        "#7b3f2e",
+        "#f9e6dc"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "A sample idea about braided updo tutorial. Replace this from the admin page.",
+      "visible": true
+    },
+    {
+      "id": "p42",
+      "title": "Holiday mocktail trio",
+      "category": "Food",
+      "image": "",
+      "palette": [
+        "#e9d3b0",
+        "#8a5a2b",
+        "#f8e9c9"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "A sample idea about holiday mocktail trio. Replace this from the admin page.",
+      "visible": true
+    }
+  ],
+  "boards": [
+    {
+      "id": "b1",
+      "title": "Holiday mocktails everyone will love",
+      "category": "Food",
+      "owner": "Food",
+      "pinCount": 65,
+      "age": "2mo",
+      "cover": [
+        "p42",
+        "p1",
+        "p28"
+      ],
+      "places": [
+        "home",
+        "ideas-festive"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b2",
+      "title": "Cookies to bake this holiday season",
+      "category": "Food",
+      "owner": "Food",
+      "pinCount": 59,
+      "age": "1mo",
+      "cover": [
+        "p4",
+        "p19",
+        "p37"
+      ],
+      "places": [
+        "home",
+        "ideas-festive"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b3",
+      "title": "Easy appetizers and snacks for holiday hosting",
+      "category": "Food",
+      "owner": "Food",
+      "pinCount": 65,
+      "age": "1mo",
+      "cover": [
+        "p33",
+        "p24",
+        "p13"
+      ],
+      "places": [
+        "home",
+        "ideas-festive"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b4",
+      "title": "Sleek holiday hair and makeup inspo",
+      "category": "Beauty",
+      "owner": "Beauty",
+      "pinCount": 66,
+      "age": "2mo",
+      "cover": [
+        "p5",
+        "p16",
+        "p11"
+      ],
+      "places": [
+        "home",
+        "ideas-festive"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b5",
+      "title": "The cozy guide to winter dressing",
+      "category": "Fashion",
+      "owner": "Style",
+      "pinCount": 65,
+      "age": "2mo",
+      "cover": [
+        "p3",
+        "p17",
+        "p38"
+      ],
+      "places": [
+        "ideas-festive"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b6",
+      "title": "Kitchen helpers under $50",
+      "category": "Home",
+      "owner": "Editors",
+      "pinCount": 65,
+      "age": "3d",
+      "cover": [
+        "p40",
+        "p18",
+        "p35"
+      ],
+      "places": [
+        "ideas-featured"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b7",
+      "title": "Gifts for her on sale",
+      "category": "Fashion",
+      "owner": "Editors",
+      "pinCount": 85,
+      "age": "3h",
+      "cover": [
+        "p22",
+        "p26",
+        "p30"
+      ],
+      "places": [
+        "ideas-featured"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b8",
+      "title": "Everything people are saving this year",
+      "category": "Fashion",
+      "owner": "Editors",
+      "pinCount": 72,
+      "age": "3h",
+      "cover": [
+        "p17",
+        "p2",
+        "p12"
+      ],
+      "places": [
+        "ideas-featured"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b9",
+      "title": "Original and affordable gifts for hosts",
+      "category": "Home",
+      "owner": "Editors",
+      "pinCount": 47,
+      "age": "4h",
+      "cover": [
+        "p31",
+        "p25",
+        "p6"
+      ],
+      "places": [
+        "ideas-featured"
+      ],
+      "visible": true
+    },
+    {
+      "id": "b10",
+      "title": "Gifts for him on sale",
+      "category": "Fashion",
+      "owner": "Editors",
+      "pinCount": 82,
+      "age": "1d",
+      "cover": [
+        "p29",
+        "p39",
+        "p10"
+      ],
+      "places": [
+        "ideas-featured"
+      ],
+      "visible": true
+    }
+  ]
+}

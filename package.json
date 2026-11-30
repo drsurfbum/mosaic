@@ -1,0 +1,14 @@
+{
+  "name": "mosaic-curated-boards",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test:server": "node server/selftest.mjs"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

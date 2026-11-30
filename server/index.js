@@ -1,0 +1,501 @@
+// Mosaic back end: serves the built site and a small JSON API.
+//   - content the admin controls (pins, boards, page text, rules)
+//   - real accounts (scrypt-hashed passwords, HttpOnly session cookies)
+//   - picture uploads (PNG, JPEG, GIF, WebP; checked by their bytes)
+//   - visitor submissions that wait in an admin review queue
+// Run with `npm start` (PORT, DATA_DIR, ADMIN_EMAIL, ADMIN_PASSWORD are optional).
+import http from 'node:http';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { openDb } from './db.js';
+import { createMcp } from './mcp.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+const LIMITS = { json: 2 * 1024 * 1024, upload: 8 * 1024 * 1024, submissionsPerDay: 30, loginTries: 10 };
+const SESSION_DAYS = 30;
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+};
+
+// ------------------------------------------------------------------ helpers
+const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const isHttp = (u) => /^https?:\/\/[^\s"'<>]+$/i.test(u);
+const imageUrl = (u) => {
+  const s = str(u, 2000);
+  return isHttp(s) || /^\/uploads\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(s) ? s : '';
+};
+const linkUrl = (u) => (isHttp(str(u, 2000)) ? str(u, 2000) : '');
+const hex = /^#[0-9a-f]{6}$/i;
+const PALETTES = [
+  ['#f3c9a0', '#b5452b', '#fff1dc'], ['#dfe6e9', '#46607a', '#f4f7f9'], ['#f2d1d1', '#9e3b4a', '#fff0f0'],
+  ['#dcebd2', '#3f7a2f', '#f2f8ee'], ['#e3dcd2', '#3d3a36', '#f7f3ee'], ['#cfe6f2', '#1f6f9c', '#eef7fb'],
+];
+const newId = (prefix) => `${prefix}${crypto.randomBytes(5).toString('hex')}`;
+
+export function cleanPin(p, i = 0) {
+  if (!p || typeof p !== 'object') return null;
+  const title = str(p.title, 200);
+  if (!title) return null;
+  const ratio = Number(p.ratio);
+  return {
+    id: /^[a-z0-9_-]{1,40}$/i.test(p.id || '') ? p.id : newId('p'),
+    title,
+    category: str(p.category, 60) || 'General',
+    image: imageUrl(p.image),
+    palette: Array.isArray(p.palette) && p.palette.length === 3 && p.palette.every((c) => hex.test(c)) ? p.palette : PALETTES[i % PALETTES.length],
+    ratio: ratio >= 0.5 && ratio <= 3 ? ratio : 1.5,
+    link: linkUrl(p.link),
+    description: str(p.description, 2000),
+    visible: p.visible !== false,
+    ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 200) } : {}),
+  };
+}
+
+function cleanBoard(b) {
+  if (!b || typeof b !== 'object' || !str(b.title, 200)) return null;
+  const places = ['home', 'ideas-festive', 'ideas-featured'];
+  return {
+    id: /^[a-z0-9_-]{1,40}$/i.test(b.id || '') ? b.id : newId('b'),
+    title: str(b.title, 200),
+    category: str(b.category, 60),
+    owner: str(b.owner, 80),
+    pinCount: Math.max(0, Math.min(1e6, Number(b.pinCount) || 0)),
+    age: str(b.age, 20),
+    cover: (Array.isArray(b.cover) ? b.cover : []).slice(0, 3).map((x) => str(x, 40)),
+    places: (Array.isArray(b.places) ? b.places : []).filter((x) => places.includes(x)),
+    visible: b.visible !== false,
+  };
+}
+
+const strList = (a, max, n) => (Array.isArray(a) ? a.map((x) => str(x, max)).filter(Boolean).slice(0, n) : []);
+
+function cleanContent(c, prev) {
+  if (!c || typeof c !== 'object' || !Array.isArray(c.pins) || !Array.isArray(c.boards)) throw httpError(400, 'Content needs pins and boards lists.');
+  return {
+    version: 1,
+    site: { name: str(c.site?.name, 60) || 'Mosaic', tagline: str(c.site?.tagline, 300) },
+    settings: {
+      showLoginPrompt: !!c.settings?.showLoginPrompt,
+      homefeedCategories: strList(c.settings?.homefeedCategories, 60, 200),
+      blockedWords: strList(c.settings?.blockedWords, 80, 500),
+    },
+    categories: strList(c.categories, 60, 100),
+    // Page text is shown escaped by the site; keep its shape, cap its size.
+    pages: c.pages && typeof c.pages === 'object' && JSON.stringify(c.pages).length < 200000 ? c.pages : prev.pages,
+    pins: c.pins.map(cleanPin).filter(Boolean).slice(0, 50000),
+    boards: c.boards.map(cleanBoard).filter(Boolean).slice(0, 5000),
+  };
+}
+
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(pw, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+function checkPassword(pw, stored) {
+  const [, saltHex, hashHex] = String(stored).split('$');
+  if (!saltHex || !hashHex) return false;
+  const want = Buffer.from(hashHex, 'hex');
+  const got = crypto.scryptSync(pw, Buffer.from(saltHex, 'hex'), want.length);
+  return crypto.timingSafeEqual(want, got);
+}
+const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+
+function sniffImage(buf) {
+  if (buf.length > 8 && buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return 'png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 6 && buf.toString('ascii', 0, 4) === 'GIF8') return 'gif';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(httpError(413, 'That is too large.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function readJson(req) {
+  const buf = await readBody(req, LIMITS.json);
+  if (!buf.length) return {};
+  try { return JSON.parse(buf.toString('utf8')); } catch { throw httpError(400, 'The request was not valid JSON.'); }
+}
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function send(res, status, body, headers = {}) {
+  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': typeof body === 'object' && !Buffer.isBuffer(body) ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...headers,
+  });
+  res.end(data);
+}
+
+// ------------------------------------------------------------------ server
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log } = {}) {
+  const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
+  const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
+  const db = openDb(dataDir, seed);
+  const S = db.state;
+  const uploadsDir = path.join(dataDir, 'uploads');
+
+  // Make sure an admin account exists.
+  if (!S.users.some((u) => u.role === 'admin')) {
+    const email = (adminEmail || 'admin@example.com').toLowerCase();
+    const pw = adminPassword || crypto.randomBytes(9).toString('base64url');
+    const existing = S.users.find((u) => u.email === email);
+    if (existing) { existing.role = 'admin'; existing.hash = hashPassword(pw); }
+    else S.users.push({ id: newId('u'), email, hash: hashPassword(pw), role: 'admin', saved: [], created: Date.now() });
+    db.save();
+    if (!adminPassword) {
+      const note = path.join(dataDir, 'admin-login.txt');
+      writeFileSync(note, `Admin login for your site\nEmail: ${email}\nPassword: ${pw}\n\nLog in at /admin/, then change this password under "Site & settings" and delete this file.\n`, { mode: 0o600 });
+      log(`Admin account created. Login details are in ${note}`);
+    }
+  }
+
+  const loginTries = new Map();
+  const publicContent = () => {
+    const c = S.content;
+    return { ...c, rev: S.rev, pins: (c.pins || []).filter((p) => p.visible !== false), boards: (c.boards || []).filter((b) => b.visible !== false) };
+  };
+  const userView = (u) => (u ? { email: u.email, role: u.role, saved: u.saved || [] } : null);
+
+  function sessionUser(req) {
+    const t = parseCookies(req).sid;
+    if (!t) return null;
+    const s = S.sessions[tokenHash(t)];
+    if (!s || s.expires < Date.now()) return null;
+    return S.users.find((u) => u.id === s.userId) || null;
+  }
+  function startSession(res, req, user) {
+    const token = crypto.randomBytes(32).toString('hex');
+    S.sessions[tokenHash(token)] = { userId: user.id, expires: Date.now() + SESSION_DAYS * 864e5 };
+    // drop expired sessions now and then
+    for (const [k, v] of Object.entries(S.sessions)) if (v.expires < Date.now()) delete S.sessions[k];
+    db.save();
+    const secure = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
+  }
+  const needUser = (req) => {
+    const u = sessionUser(req);
+    if (!u) throw httpError(401, 'Please log in first.');
+    return u;
+  };
+  const needAdmin = (req) => {
+    const u = needUser(req);
+    if (u.role !== 'admin') throw httpError(403, 'Only the admin can do that.');
+    return u;
+  };
+  // Counts failed password attempts per address; too many in 15 minutes pauses logins from it.
+  function tries(req) {
+    const ip = req.socket.remoteAddress || 'x';
+    const now = Date.now();
+    const t = loginTries.get(ip) || { n: 0, reset: now + 15 * 60e3 };
+    if (now > t.reset) { t.n = 0; t.reset = now + 15 * 60e3; }
+    loginTries.set(ip, t);
+    return t;
+  }
+  function throttleLogin(req) {
+    if (tries(req).n >= LIMITS.loginTries) throw httpError(429, 'Too many tries. Please wait a few minutes.');
+  }
+  function failedLogin(req, message) {
+    tries(req).n += 1;
+    return httpError(401, message);
+  }
+
+  async function api(req, res, url) {
+    const p = url.pathname;
+    const m = req.method;
+    // Simple cross-site guard: changes must come from this site's own script.
+    if (m !== 'GET' && req.headers['x-requested-with'] !== 'mosaic') throw httpError(403, 'Request refused.');
+
+    if (m === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
+    if (m === 'GET' && p === '/api/content') return send(res, 200, publicContent());
+    if (m === 'GET' && p === '/api/me') return send(res, 200, { user: userView(sessionUser(req)) });
+
+    if (m === 'POST' && p === '/api/signup') {
+      throttleLogin(req);
+      const b = await readJson(req);
+      const email = str(b.email, 200).toLowerCase();
+      const pw = typeof b.password === 'string' ? b.password : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'Enter a valid email address.');
+      if (pw.length < 8 || pw.length > 200) throw httpError(400, 'Use 8 or more letters, numbers and symbols for your password.');
+      const bday = str(b.birthday, 10);
+      if (bday && !/^\d{2}\/\d{2}\/\d{4}$/.test(bday)) throw httpError(400, 'Enter your birthday as mm/dd/yyyy.');
+      if (S.users.some((u) => u.email === email)) throw httpError(409, 'That email already has an account. Log in instead.');
+      const user = { id: newId('u'), email, hash: hashPassword(pw), role: 'member', birthday: bday, saved: [], created: Date.now() };
+      S.users.push(user);
+      startSession(res, req, user);
+      return send(res, 200, { user: userView(user) });
+    }
+    if (m === 'POST' && p === '/api/login') {
+      throttleLogin(req);
+      const b = await readJson(req);
+      const email = str(b.email, 200).toLowerCase();
+      const user = S.users.find((u) => u.email === email);
+      if (!user || !checkPassword(String(b.password || ''), user.hash)) throw failedLogin(req, 'That email and password don’t match an account.');
+      startSession(res, req, user);
+      return send(res, 200, { user: userView(user) });
+    }
+    if (m === 'POST' && p === '/api/logout') {
+      const t = parseCookies(req).sid;
+      if (t) { delete S.sessions[tokenHash(t)]; db.save(); }
+      res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+      return send(res, 200, { ok: true });
+    }
+
+    if (m === 'POST' && p === '/api/password') {
+      const u = needUser(req);
+      throttleLogin(req);
+      const b = await readJson(req);
+      if (!checkPassword(String(b.current || ''), u.hash)) throw failedLogin(req, 'Your current password isn’t right.');
+      const next = typeof b.next === 'string' ? b.next : '';
+      if (next.length < 8 || next.length > 200) throw httpError(400, 'Use 8 or more letters, numbers and symbols for the new password.');
+      u.hash = hashPassword(next);
+      for (const [k, v] of Object.entries(S.sessions)) if (v.userId === u.id) delete S.sessions[k];
+      startSession(res, req, u);
+      return send(res, 200, { ok: true });
+    }
+
+    let mm;
+    if (m === 'POST' && (mm = p.match(/^\/api\/saves\/([A-Za-z0-9_-]{1,40})$/))) {
+      const u = needUser(req);
+      u.saved ||= [];
+      const i = u.saved.indexOf(mm[1]);
+      if (i >= 0) u.saved.splice(i, 1); else u.saved.unshift(mm[1]);
+      db.save();
+      return send(res, 200, { saved: i < 0, user: userView(u) });
+    }
+
+    if (m === 'POST' && p === '/api/uploads') {
+      needUser(req);
+      const buf = await readBody(req, LIMITS.upload);
+      const ext = sniffImage(buf);
+      if (!ext) throw httpError(415, 'Please upload a PNG, JPEG, GIF or WebP picture.');
+      const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+      writeFileSync(path.join(uploadsDir, name), buf);
+      return send(res, 200, { url: `/uploads/${name}` });
+    }
+
+    if (m === 'POST' && p === '/api/submissions') {
+      const u = needUser(req);
+      const today = S.submissions.filter((s) => s.userId === u.id && s.created > Date.now() - 864e5).length;
+      if (today >= LIMITS.submissionsPerDay && u.role !== 'admin') throw httpError(429, 'You’ve shared a lot today. Please try again tomorrow.');
+      const b = await readJson(req);
+      const pin = cleanPin({ ...b, id: undefined, visible: true });
+      if (!pin) throw httpError(400, 'Give your idea a title.');
+      if (!pin.image) throw httpError(400, 'Add a picture (upload one, or paste an https:// address).');
+      const sub = { id: newId('s'), userId: u.id, email: u.email, status: 'pending', note: '', created: Date.now(), pin };
+      S.submissions.unshift(sub);
+      db.save();
+      return send(res, 200, { submission: sub });
+    }
+    if (m === 'GET' && p === '/api/submissions/mine') {
+      const u = needUser(req);
+      return send(res, 200, { submissions: S.submissions.filter((s) => s.userId === u.id) });
+    }
+
+    // ---------------- admin
+    if (p.startsWith('/api/admin/')) {
+      needAdmin(req);
+      if (m === 'GET' && p === '/api/admin/content') return send(res, 200, { ...S.content, rev: S.rev });
+      if (m === 'PUT' && p === '/api/admin/content') {
+        const b = await readJson(req);
+        if (Number(b.rev) !== S.rev) throw httpError(409, 'The content changed somewhere else (for example an approved idea). Reloading the latest version.');
+        S.content = cleanContent(b, S.content);
+        S.rev += 1;
+        db.save();
+        return send(res, 200, { ...S.content, rev: S.rev });
+      }
+      if (m === 'POST' && p === '/api/admin/import') {
+        const b = await readJson(req);
+        const list = Array.isArray(b.pins) ? b.pins : [];
+        const offset = S.content.pins.length;
+        const pins = list.map((x, i) => cleanPin({ ...x, id: undefined }, offset + i)).filter(Boolean);
+        if (!pins.length) throw httpError(400, 'Nothing to add: each idea needs at least a title.');
+        S.content.pins = [...pins, ...S.content.pins];
+        S.rev += 1;
+        db.save();
+        return send(res, 200, { added: pins.length, skipped: list.length - pins.length, rev: S.rev });
+      }
+      if (m === 'GET' && p === '/api/admin/submissions') {
+        const status = url.searchParams.get('status') || 'pending';
+        const list = S.submissions.filter((s) => status === 'all' || s.status === status);
+        const counts = { pending: 0, approved: 0, rejected: 0 };
+        for (const s of S.submissions) counts[s.status] = (counts[s.status] || 0) + 1;
+        return send(res, 200, { submissions: list.slice(0, 500), counts });
+      }
+      if (m === 'POST' && (mm = p.match(/^\/api\/admin\/submissions\/([a-z0-9]+)\/(approve|reject)$/))) {
+        const b = await readJson(req);
+        const sub = reviewSubmission(mm[1], mm[2], b);
+        return send(res, 200, { submission: sub, rev: S.rev });
+      }
+      // Keys for the admin assistant connection (MCP). The key itself is shown once.
+      if (m === 'GET' && p === '/api/admin/tokens') {
+        return send(res, 200, {
+          tokens: S.tokens.map(({ id, name, created, lastUsed }) => ({ id, name, created, lastUsed })),
+          log: S.mcpLog.slice(0, 50),
+        });
+      }
+      if (m === 'POST' && p === '/api/admin/tokens') {
+        const b = await readJson(req);
+        const name = str(b.name, 60) || 'Assistant';
+        const token = `msc_${crypto.randomBytes(32).toString('hex')}`;
+        const entry = { id: newId('t'), name, hash: tokenHash(token), created: Date.now(), lastUsed: null };
+        S.tokens.unshift(entry);
+        db.save();
+        return send(res, 200, { token, id: entry.id, name });
+      }
+      if (m === 'DELETE' && (mm = p.match(/^\/api\/admin\/tokens\/([a-z0-9]+)$/))) {
+        S.tokens = S.tokens.filter((t) => t.id !== mm[1]);
+        db.save();
+        return send(res, 200, { ok: true });
+      }
+    }
+    throw httpError(404, 'Not found.');
+  }
+
+  function reviewSubmission(id, action, { title, category, note } = {}) {
+    const sub = S.submissions.find((s) => s.id === id);
+    if (!sub) throw httpError(404, 'That submission no longer exists.');
+    if (sub.status !== 'pending') throw httpError(409, 'That submission was already reviewed.');
+    if (action === 'approve') {
+      const pin = cleanPin({ ...sub.pin, ...(title ? { title } : {}), ...(category ? { category } : {}), submittedBy: sub.email, visible: true }, S.content.pins.length);
+      S.content.pins.unshift(pin);
+      sub.status = 'approved';
+      sub.pinId = pin.id;
+      S.rev += 1;
+    } else if (action === 'reject') {
+      sub.status = 'rejected';
+      sub.note = str(note, 500);
+    } else {
+      throw httpError(400, 'Unknown review action.');
+    }
+    sub.reviewed = Date.now();
+    db.save();
+    return sub;
+  }
+
+  function tokenFor(req) {
+    const m = String(req.headers.authorization || '').match(/^Bearer\s+(msc_[a-f0-9]{64})$/);
+    if (!m) return null;
+    const h = tokenHash(m[1]);
+    return S.tokens.find((t) => t.hash.length === h.length && crypto.timingSafeEqual(Buffer.from(t.hash), Buffer.from(h))) || null;
+  }
+
+  const mcp = createMcp({
+    S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, httpError, str, reviewSubmission, publicContent,
+  });
+
+  async function mcpEndpoint(req, res) {
+    // DNS-rebinding guard from the MCP spec: browsers must come from this same site.
+    const origin = req.headers.origin;
+    if (origin) {
+      let ok = false;
+      try { ok = new URL(origin).host === req.headers.host; } catch { ok = false; }
+      if (!ok) return send(res, 403, { error: 'Origin not allowed.' });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'Use POST for MCP messages.' }, { Allow: 'POST' });
+    const token = tokenFor(req);
+    if (!token) return send(res, 401, { error: 'An admin assistant key is required. Create one on the admin page.' }, { 'WWW-Authenticate': 'Bearer' });
+    token.lastUsed = Date.now();
+    let msg;
+    try { msg = JSON.parse((await readBody(req, LIMITS.upload * 1.4)).toString('utf8')); } catch (e) {
+      if (e.status) throw e;
+      return send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+    }
+    const reply = await mcp.handle(msg, { tokenName: token.name, protocolHeader: req.headers['mcp-protocol-version'] });
+    if (reply === null) { db.save(); res.writeHead(202); return res.end(); }
+    return send(res, 200, reply);
+  }
+
+  function serveFile(res, file, cache) {
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': cache,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    createReadStream(file).pipe(res);
+  }
+
+  function staticFiles(req, res, url) {
+    let p;
+    try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Bad address'); }
+    if (p.includes('\0')) return send(res, 400, 'Bad address');
+    if (p === '/content.json') return send(res, 200, publicContent());
+    if (p.startsWith('/uploads/')) {
+      const name = path.basename(p);
+      const file = path.join(uploadsDir, name);
+      if (/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name) && existsSync(file)) return serveFile(res, file, 'public, max-age=31536000, immutable');
+      return send(res, 404, 'Not found');
+    }
+    const root = path.resolve(distDir);
+    let file = path.resolve(root, `.${p}`);
+    if (!file.startsWith(root)) return send(res, 403, 'Forbidden');
+    if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    else if (!existsSync(file) && existsSync(path.join(file, 'index.html'))) file = path.join(file, 'index.html');
+    if (!existsSync(file)) return send(res, 404, 'Not found');
+    return serveFile(res, file, file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    try {
+      if (url.pathname === '/mcp') await mcpEndpoint(req, res);
+      else if (url.pathname.startsWith('/api/')) await api(req, res, url);
+      else if (req.method === 'GET' || req.method === 'HEAD') staticFiles(req, res, url);
+      else send(res, 405, 'Method not allowed');
+    } catch (err) {
+      const status = err.status || 500;
+      if (status === 500) log(err);
+      if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong on the server.' : err.message });
+    }
+  });
+  return { server, db };
+}
+
+// Started directly: `node server/index.js`
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 8080;
+  const { server } = createApp({
+    dataDir: process.env.DATA_DIR || undefined,
+    adminEmail: process.env.ADMIN_EMAIL,
+    adminPassword: process.env.ADMIN_PASSWORD,
+  });
+  server.listen(port, () => console.log(`Mosaic is running at http://localhost:${port}`));
+}
