@@ -62,7 +62,7 @@ export function createScreener({ apiKey = process.env.ANTHROPIC_API_KEY, uploads
         max_tokens: 2000,
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
         system: INSTRUCTIONS,
         messages: [{
           role: 'user',
