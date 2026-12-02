@@ -12,6 +12,7 @@ export default defineConfig({
         home: r('index.html'),
         notFound: r('404.html'),
         join: r('join/index.html'),
+        reset: r('reset/index.html'),
         family: r('family/index.html'),
         homefeed: r('homefeed/index.html'),
         ideas: r('ideas/index.html'),
