@@ -1,37 +1,78 @@
-// One-off helper: writes public/content.json with neutral sample content.
+// One-off helper: writes public/content.json with kid-friendly starter content.
 // The admin page edits this same structure; run `node scripts/make-content.mjs` only to reset it.
 import { writeFileSync } from 'node:fs';
 
 const palettes = {
-  Food: [['#f3c9a0', '#b5452b', '#fff1dc'], ['#e9d3b0', '#8a5a2b', '#f8e9c9'], ['#f6d8c8', '#c2412d', '#ffe9e1'], ['#dfe7c6', '#5c7a2d', '#f4f8e6']],
-  Beauty: [['#f2d1d1', '#9e3b4a', '#fff0f0'], ['#e8cdbf', '#7b3f2e', '#f9e6dc'], ['#efd6e4', '#8b3a6b', '#fbeef6']],
-  Home: [['#dfe6e9', '#46607a', '#f4f7f9'], ['#efe6d8', '#8a6f4b', '#fbf6ee'], ['#d9e4d6', '#4f6b48', '#f1f6ef']],
-  Fashion: [['#e3dcd2', '#3d3a36', '#f7f3ee'], ['#f0d6c6', '#b24a2a', '#fbeee6'], ['#d6dcea', '#2e3f6b', '#eef1f8']],
-  Travel: [['#cfe6f2', '#1f6f9c', '#eef7fb'], ['#f5e1c0', '#c27a2c', '#fdf4e4'], ['#d8ecdf', '#2f7a52', '#eff8f2']],
-  Crafts: [['#f6dede', '#c0392b', '#fff4f4'], ['#e4e0f2', '#5b4a9e', '#f4f2fb'], ['#f8ecc8', '#c99a1e', '#fffaea']],
-  Garden: [['#dcebd2', '#3f7a2f', '#f2f8ee'], ['#e9f0d6', '#76902f', '#f8fbef']],
+  Animals: [['#f3dcc0', '#9a5b2a', '#fff4e6'], ['#e3ead2', '#5d7a2f', '#f5f9ec']],
   Art: [['#f2e2cf', '#a3542c', '#fbf3ea'], ['#dde3f0', '#3b4f8f', '#f1f4fa']],
+  Crafts: [['#f6dede', '#c0392b', '#fff4f4'], ['#e4e0f2', '#5b4a9e', '#f4f2fb'], ['#f8ecc8', '#c99a1e', '#fffaea']],
+  Baking: [['#f3c9a0', '#b5452b', '#fff1dc'], ['#e9d3b0', '#8a5a2b', '#f8e9c9'], ['#f6d8c8', '#c2412d', '#ffe9e1']],
+  Science: [['#cfe6f2', '#1f6f9c', '#eef7fb'], ['#d8ecdf', '#2f7a52', '#eff8f2']],
+  Space: [['#d6dcea', '#2e3f6b', '#eef1f8'], ['#e4e0f2', '#4a3a8e', '#f4f2fb']],
+  Nature: [['#dcebd2', '#3f7a2f', '#f2f8ee'], ['#cfe6f2', '#2d6f8c', '#eef7fb']],
+  Garden: [['#dcebd2', '#3f7a2f', '#f2f8ee'], ['#e9f0d6', '#76902f', '#f8fbef']],
+  Books: [['#efe6d8', '#8a6f4b', '#fbf6ee'], ['#f2d1d1', '#9e3b4a', '#fff0f0']],
+  Games: [['#f8ecc8', '#c99a1e', '#fffaea'], ['#e4e0f2', '#5b4a9e', '#f4f2fb']],
+  Sports: [['#d8ecdf', '#2f7a52', '#eff8f2'], ['#f5e1c0', '#c27a2c', '#fdf4e4']],
+  'Room Ideas': [['#dfe6e9', '#46607a', '#f4f7f9'], ['#efe6d8', '#8a6f4b', '#fbf6ee']],
+  Holidays: [['#f6dede', '#c0392b', '#fff4f4'], ['#dcebd2', '#2f6b3a', '#f2f8ee']],
 };
 
+// [title, topic, description]
 const pinSeeds = [
-  ['Sparkling cranberry spritz', 'Food'], ['Cozy reading nook ideas', 'Home'], ['Winter layering outfit', 'Fashion'],
-  ['Brown butter sugar cookies', 'Food'], ['Soft glam evening look', 'Beauty'], ['Paper star garland DIY', 'Crafts'],
-  ['Mountain cabin weekend', 'Travel'], ['Herb windowsill garden', 'Garden'], ['Citrus and rosemary tart', 'Food'],
-  ['Minimal gallery wall', 'Art'], ['Velvet hair bow styles', 'Beauty'], ['Warm neutral living room', 'Home'],
-  ['Roasted veggie grain bowl', 'Food'], ['Knit scarf pattern', 'Crafts'], ['Coastal town itinerary', 'Travel'],
-  ['Red lip classic', 'Beauty'], ['Wool coat street style', 'Fashion'], ['Holiday table setting', 'Home'],
-  ['Gingerbread house tips', 'Food'], ['Watercolor botanicals', 'Art'], ['Indoor plant shelf', 'Garden'],
-  ['Pleated skirt outfit', 'Fashion'], ['Snowy village lights', 'Travel'], ['Pomegranate salad', 'Food'],
-  ['Clay ornament ideas', 'Crafts'], ['Glossy nail colors', 'Beauty'], ['Bedroom refresh on a budget', 'Home'],
-  ['Hot cocoa bar', 'Food'], ['Abstract color study', 'Art'], ['Weekend market haul', 'Fashion'],
-  ['Wreath of dried oranges', 'Crafts'], ['Lakeside sunrise hike', 'Travel'], ['Cheese board basics', 'Food'],
-  ['Winter skin routine', 'Beauty'], ['Entryway organization', 'Home'], ['Succulent arrangement', 'Garden'],
-  ['Cinnamon swirl buns', 'Food'], ['Monochrome knit set', 'Fashion'], ['Linocut prints', 'Art'],
-  ['Candlelit dinner ideas', 'Home'], ['Braided updo tutorial', 'Beauty'], ['Holiday mocktail trio', 'Food'],
+  ['Paper plate jellyfish', 'Crafts', 'Paint a paper plate, then add ribbon and yarn tentacles.'],
+  ['Fluffy slime (no borax)', 'Crafts', 'Glue, shaving cream and contact lens solution. Ask a grown-up to help.'],
+  ['Hedgehog pinecone friends', 'Crafts', 'Pinecones, felt and googly eyes make a whole family.'],
+  ['Friendship bracelet patterns', 'Crafts', 'Chevron, candy stripe and fishtail, step by step.'],
+  ['Origami jumping frogs', 'Crafts', 'Fold a frog, then race it across the table.'],
+  ['Painted kindness rocks', 'Art', 'Paint happy messages on rocks and hide them for others to find.'],
+  ['Watercolor galaxy painting', 'Art', 'Wet paper, dark blues and purples, then splatter white stars.'],
+  ['How to draw a cartoon cat', 'Art', 'Start with a bean shape and build from there.'],
+  ['Chalk art sidewalk ideas', 'Art', 'Hopscotch mazes, giant flowers and 3D holes.'],
+  ['Funny animal faces', 'Animals', 'Sea otters, quokkas and other animals that look like they are smiling.'],
+  ['How to care for a hamster', 'Animals', 'Bedding, wheels, snacks and quiet time.'],
+  ['Baby farm animals', 'Animals', 'Lambs, chicks, calves and piglets.'],
+  ['Horse breeds to know', 'Animals', 'From tiny Shetland ponies to tall Clydesdales.'],
+  ['Ocean animals A to Z', 'Animals', 'Angelfish to zebra shark, one for every letter.'],
+  ['Rainbow cupcakes', 'Baking', 'Six colors of batter swirled into one cupcake.'],
+  ['Easy banana muffins', 'Baking', 'Mash, stir, bake. A great first recipe.'],
+  ['Cookie decorating ideas', 'Baking', 'Sprinkles, icing dots and candy eyes.'],
+  ['Mini fruit pizzas', 'Baking', 'Sugar cookie crust, cream cheese and fresh fruit.'],
+  ['No-bake energy bites', 'Baking', 'Oats, honey and chocolate chips rolled into balls.'],
+  ['Baking soda volcano', 'Science', 'The classic fizzing eruption, with a little dish soap for extra foam.'],
+  ['Grow your own crystals', 'Science', 'Salt or sugar crystals on a string, over a week.'],
+  ['Walking water rainbow', 'Science', 'Paper towels carry colored water from cup to cup.'],
+  ['Make a rain cloud in a jar', 'Science', 'Shaving cream clouds and food-coloring rain.'],
+  ['Build a paper airplane that flies far', 'Science', 'Three designs and how to test them.'],
+  ['Phases of the moon cookies', 'Space', 'Twist sandwich cookies to show each moon phase.'],
+  ['Planets in order', 'Space', 'A simple way to remember all eight.'],
+  ['Glow-in-the-dark star ceiling', 'Space', 'Map real constellations above your bed.'],
+  ['Backyard bug hotel', 'Nature', 'Sticks, pinecones and bamboo make a cozy home for bugs.'],
+  ['Leaf rubbing art', 'Nature', 'Crayons and paper turn fall leaves into prints.'],
+  ['Bird feeder from an orange', 'Nature', 'Half an orange, string and birdseed.'],
+  ['Cloud shapes guide', 'Nature', 'Cumulus, stratus and cirrus, and what they mean.'],
+  ['Grow a bean in a jar', 'Garden', 'Watch roots and shoots appear in a few days.'],
+  ['Fairy garden in a pot', 'Garden', 'Moss, pebbles and tiny houses.'],
+  ['Easy flowers to grow', 'Garden', 'Sunflowers, marigolds and zinnias.'],
+  ['Cozy reading nook', 'Room Ideas', 'Pillows, a little tent and fairy lights.'],
+  ['Desk organization with cups and jars', 'Room Ideas', 'Keep pencils, markers and clips in reach.'],
+  ['Photo string wall', 'Room Ideas', 'Clothespins and string for favorite pictures.'],
+  ['Books about brave girls', 'Books', 'Adventures with heroines you will cheer for.'],
+  ['Make a bookmark', 'Books', 'Corner bookmarks shaped like monsters and animals.'],
+  ['Summer reading bingo', 'Books', 'A bingo card of book challenges.'],
+  ['Board games for rainy days', 'Games', 'Games for two, four or the whole family.'],
+  ['Clapping games', 'Games', 'Rhymes and patterns to learn with a friend.'],
+  ['Scavenger hunt clues', 'Games', 'Printable clues for inside or outside.'],
+  ['Soccer skills to practice', 'Sports', 'Toe taps, dribbling cones and juggling.'],
+  ['Cartwheel step by step', 'Sports', 'How to learn a cartwheel safely.'],
+  ['Hula hoop tricks', 'Sports', 'Waist, arm and leg spins.'],
+  ['Snowflake paper cutting', 'Holidays', 'Fold, snip and unfold six-sided snowflakes.'],
+  ['Gingerbread house tips', 'Holidays', 'Sturdy walls, icing glue and candy roofs.'],
+  ['Handmade holiday cards', 'Holidays', 'Stamps, glitter and thumbprint reindeer.'],
 ];
 
 const ratios = [1.5, 1.25, 1.78, 1.0, 1.4, 1.6, 1.2, 1.9, 1.33, 1.5, 1.1, 1.7];
-const pins = pinSeeds.map(([title, category], i) => {
+const pins = pinSeeds.map(([title, category, description], i) => {
   const pals = palettes[category];
   return {
     id: `p${i + 1}`,
@@ -41,93 +82,73 @@ const pins = pinSeeds.map(([title, category], i) => {
     palette: pals[i % pals.length],
     ratio: ratios[i % ratios.length],
     link: '',
-    description: `A sample idea about ${title.toLowerCase()}. Replace this from the admin page.`,
+    description,
     visible: true,
   };
 });
 
-const byCat = (c) => pins.filter((p) => p.category === c).map((p) => p.id);
-const board = (id, title, category, owner, count, age, cover, places) => ({ id, title, category, owner, pinCount: count, age, cover, places, visible: true });
+const idOf = (title) => pins.find((p) => p.title === title).id;
+const ids = (...titles) => titles.map(idOf);
+const board = (id, title, category, list, places) => ({
+  id, title, category, owner: 'Mosaic', pinCount: list.length, age: '', cover: list.slice(0, 3), places, visible: true, pins: list,
+});
 
 const boards = [
-  board('b1', 'Holiday mocktails everyone will love', 'Food', 'Food', 65, '2mo', ['p42', 'p1', 'p28'], ['home', 'ideas-festive']),
-  board('b2', 'Cookies to bake this holiday season', 'Food', 'Food', 59, '1mo', ['p4', 'p19', 'p37'], ['home', 'ideas-festive']),
-  board('b3', 'Easy appetizers and snacks for holiday hosting', 'Food', 'Food', 65, '1mo', ['p33', 'p24', 'p13'], ['home', 'ideas-festive']),
-  board('b4', 'Sleek holiday hair and makeup inspo', 'Beauty', 'Beauty', 66, '2mo', ['p5', 'p16', 'p11'], ['home', 'ideas-festive']),
-  board('b5', 'The cozy guide to winter dressing', 'Fashion', 'Style', 65, '2mo', ['p3', 'p17', 'p38'], ['ideas-festive']),
-  board('b6', 'Kitchen helpers under $50', 'Home', 'Editors', 65, '3d', ['p40', 'p18', 'p35'], ['ideas-featured']),
-  board('b7', 'Gifts for her on sale', 'Fashion', 'Editors', 85, '3h', ['p22', 'p26', 'p30'], ['ideas-featured']),
-  board('b8', 'Everything people are saving this year', 'Fashion', 'Editors', 72, '3h', ['p17', 'p2', 'p12'], ['ideas-featured']),
-  board('b9', 'Original and affordable gifts for hosts', 'Home', 'Editors', 47, '4h', ['p31', 'p25', 'p6'], ['ideas-featured']),
-  board('b10', 'Gifts for him on sale', 'Fashion', 'Editors', 82, '1d', ['p29', 'p39', 'p10'], ['ideas-featured']),
+  board('b1', 'Rainy day crafts', 'Crafts', ids('Paper plate jellyfish', 'Hedgehog pinecone friends', 'Origami jumping frogs', 'Fluffy slime (no borax)', 'Friendship bracelet patterns', 'Make a bookmark'), ['home', 'ideas-festive']),
+  board('b2', 'Kitchen science', 'Science', ids('Baking soda volcano', 'Walking water rainbow', 'Grow your own crystals', 'Make a rain cloud in a jar'), ['home', 'ideas-festive']),
+  board('b3', 'Baking with a grown-up', 'Baking', ids('Rainbow cupcakes', 'Easy banana muffins', 'Mini fruit pizzas', 'No-bake energy bites', 'Cookie decorating ideas'), ['home', 'ideas-festive']),
+  board('b4', 'Animals we love', 'Animals', ids('Funny animal faces', 'Baby farm animals', 'Horse breeds to know', 'Ocean animals A to Z', 'How to care for a hamster'), ['home', 'ideas-festive']),
+  board('b5', 'Outside adventures', 'Nature', ids('Backyard bug hotel', 'Bird feeder from an orange', 'Leaf rubbing art', 'Cloud shapes guide', 'Chalk art sidewalk ideas'), ['ideas-festive']),
+  board('b6', 'Out of this world', 'Space', ids('Phases of the moon cookies', 'Planets in order', 'Glow-in-the-dark star ceiling', 'Watercolor galaxy painting'), ['ideas-featured']),
+  board('b7', 'My dream room', 'Room Ideas', ids('Cozy reading nook', 'Photo string wall', 'Desk organization with cups and jars', 'Fairy garden in a pot'), ['ideas-featured']),
+  board('b8', 'Snow day fun', 'Holidays', ids('Snowflake paper cutting', 'Gingerbread house tips', 'Handmade holiday cards', 'Board games for rainy days'), ['ideas-featured']),
+  board('b9', 'Get moving', 'Sports', ids('Cartwheel step by step', 'Soccer skills to practice', 'Hula hoop tricks', 'Clapping games'), ['ideas-featured']),
 ];
 
 const content = {
   version: 1,
   site: {
     name: 'Mosaic',
-    tagline: 'Discover recipes, home ideas, style inspiration and other ideas to try.',
+    tagline: 'Crafts, animals, baking, science and other ideas to try, picked by grown-ups who care.',
   },
   settings: {
     showLoginPrompt: true,
     homefeedCategories: [],
     blockedWords: [],
-    adminPassword: 'admin',
   },
-  categories: ['All', 'Art', 'Womens Fashion', 'Beauty', 'Home Decor', 'Food And Drink', 'Quotes', 'Diy And Crafts', 'Animals', 'Design', 'Weddings', 'Travel', 'Mens Fashion', 'Tattoos'],
+  categories: ['All', 'Animals', 'Art', 'Crafts', 'Baking', 'Science', 'Space', 'Nature', 'Garden', 'Books', 'Games', 'Sports', 'Room Ideas', 'Holidays'],
   pages: {
     home: {
-      heroTitle: 'Create the life you love on Mosaic',
-      heroPrimary: 'Join Mosaic for free',
+      heroTitle: 'Find your next idea on Mosaic',
+      heroPrimary: 'Log in',
       heroSecondary: 'I already have an account',
-      heroPins: ['p18', 'p17', 'p12', 'p6', 'p37', 'p42'],
-      spotlightTitle: 'Make holiday magic happen',
-      spotlightText: 'Discover handpicked inspiration for an extra special season',
+      heroPins: ids('Paper plate jellyfish', 'Rainbow cupcakes', 'Funny animal faces', 'Watercolor galaxy painting', 'Backyard bug hotel', 'Cozy reading nook'),
+      spotlightTitle: 'Make something today',
+      spotlightText: 'Ideas picked by grown-ups who care, for kids who love to create',
       spotlightSlides: [
-        { title: 'Holiday party looks', pins: 17, pin: 'p5' },
-        { title: 'Cookie season', pins: 32, pin: 'p4' },
-        { title: 'DIY decorations', pins: 24, pin: 'p6' },
+        { title: 'Rainy day crafts', pins: 6, pin: idOf('Hedgehog pinecone friends') },
+        { title: 'Kitchen science', pins: 4, pin: idOf('Baking soda volcano') },
+        { title: 'Baking with a grown-up', pins: 5, pin: idOf('Rainbow cupcakes') },
       ],
-      boardsTitle: 'More festive finds',
-      featuresTitle: 'Bring your favorite ideas to life',
-      featuresText: 'With Mosaic, you can unlock tools that spark your creativity and help you find more inspiration',
+      boardsTitle: 'Boards to explore',
+      featuresTitle: 'Make Mosaic your own',
+      featuresText: 'Save the ideas you love, make boards with friends, and share your own creations',
       features: [
-        { title: 'Glow all season long', text: 'Search by skin tone to find beauty ideas made for you', button: 'Join Mosaic', pins: ['p16', 'p5', 'p26', 'p34'] },
-        { title: 'Make a shared wishlist', text: 'Try group boards to share wishlists with others', button: 'Join Mosaic', pins: ['p42', 'p31', 'p22'] },
-        { title: 'Unwrap more holiday looks', text: 'Search within an image to find festive looks you’ll love', button: 'Join Mosaic', pins: ['p17'] },
+        { title: 'Save your favorites', text: 'Tap save on any tile to keep it for later', button: 'Log in', pins: ids('Fluffy slime (no borax)', 'Cookie decorating ideas', 'Origami jumping frogs', 'Painted kindness rocks') },
+        { title: 'Make boards together', text: 'Collect ideas with your friends on shared boards', button: 'Log in', pins: ids('Friendship bracelet patterns', 'Clapping games', 'Scavenger hunt clues') },
+        { title: 'Share what you made', text: 'Add your own tiles for a grown-up to check', button: 'Log in', pins: ids('Chalk art sidewalk ideas') },
       ],
-      signupTitle: 'Sign up to get your ideas',
+      signupTitle: 'Ready to create?',
       sections: { hero: true, spotlight: true, boards: true, features: true, signup: true },
     },
     ideas: {
-      title: 'Make holiday magic happen',
-      text: 'Discover handpicked inspiration for an extra special season',
-      spotlight: { title: 'Holiday hosting', pins: 26, pin: 'p18' },
-      festiveTitle: 'More festive finds',
-      featuredTitle: 'Explore featured boards',
-      newTitle: 'What’s new',
+      title: 'Make something today',
+      text: 'Ideas picked by grown-ups who care, for kids who love to create',
+      spotlight: { title: 'Kitchen science', pins: 4, pin: idOf('Walking water rainbow') },
+      festiveTitle: 'Boards to explore',
+      featuredTitle: 'More boards',
+      newTitle: 'New tiles',
       sections: { spotlight: true, festive: true, featured: true, whatsNew: true },
-    },
-    shopping: {
-      title: 'Get shopping inspiration',
-      collections: [
-        { kicker: 'Polished finds for less', title: 'Gifts for her on sale', pin: 'p22' },
-        { kicker: 'Current picks, now marked down', title: 'Trending fashion gifts on sale', pin: 'p17' },
-        { kicker: 'Pantry picks and kitchen gems', title: 'Foodie finds on sale this week', pin: 'p33' },
-      ],
-      trendsTitle: 'Shop trends',
-      trends: [
-        { title: 'Party Dress', pin: 'p3' }, { title: 'Wool Coats', pin: 'p17' }, { title: 'Knit Sets', pin: 'p38' },
-        { title: 'Table Linens', pin: 'p18' }, { title: 'Red Lipstick', pin: 'p16' }, { title: 'Candle Holders', pin: 'p40' },
-        { title: 'Formal Looks', pin: 'p22' }, { title: 'Plate Wall', pin: 'p10' },
-      ],
-      exploreTitle: 'Explore what people are shopping',
-      interestsTitle: 'Shop your interests',
-      interests: [
-        { title: 'Home', pin: 'p12' }, { title: 'Beauty', pin: 'p26' }, { title: 'Fashion', pin: 'p30' },
-        { title: 'Kitchen', pin: 'p33' }, { title: 'Garden', pin: 'p21' },
-      ],
-      sections: { collections: true, trends: true, explore: true, interests: true },
     },
   },
   pins,
@@ -135,4 +156,4 @@ const content = {
 };
 
 writeFileSync(new URL('../public/content.json', import.meta.url), JSON.stringify(content, null, 2));
-console.log('wrote', pins.length, 'pins,', boards.length, 'boards');
+console.log('wrote', pins.length, 'tiles,', boards.length, 'boards');

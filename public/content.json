@@ -2,97 +2,96 @@
   "version": 1,
   "site": {
     "name": "Mosaic",
-    "tagline": "Discover recipes, home ideas, style inspiration and other ideas to try."
+    "tagline": "Crafts, animals, baking, science and other ideas to try, picked by grown-ups who care."
   },
   "settings": {
     "showLoginPrompt": true,
     "homefeedCategories": [],
-    "blockedWords": [],
-    "adminPassword": "admin"
+    "blockedWords": []
   },
   "categories": [
     "All",
-    "Art",
-    "Womens Fashion",
-    "Beauty",
-    "Home Decor",
-    "Food And Drink",
-    "Quotes",
-    "Diy And Crafts",
     "Animals",
-    "Design",
-    "Weddings",
-    "Travel",
-    "Mens Fashion",
-    "Tattoos"
+    "Art",
+    "Crafts",
+    "Baking",
+    "Science",
+    "Space",
+    "Nature",
+    "Garden",
+    "Books",
+    "Games",
+    "Sports",
+    "Room Ideas",
+    "Holidays"
   ],
   "pages": {
     "home": {
-      "heroTitle": "Create the life you love on Mosaic",
-      "heroPrimary": "Join Mosaic for free",
+      "heroTitle": "Find your next idea on Mosaic",
+      "heroPrimary": "Log in",
       "heroSecondary": "I already have an account",
       "heroPins": [
-        "p18",
-        "p17",
-        "p12",
-        "p6",
-        "p37",
-        "p42"
+        "p1",
+        "p15",
+        "p10",
+        "p7",
+        "p28",
+        "p35"
       ],
-      "spotlightTitle": "Make holiday magic happen",
-      "spotlightText": "Discover handpicked inspiration for an extra special season",
+      "spotlightTitle": "Make something today",
+      "spotlightText": "Ideas picked by grown-ups who care, for kids who love to create",
       "spotlightSlides": [
         {
-          "title": "Holiday party looks",
-          "pins": 17,
-          "pin": "p5"
+          "title": "Rainy day crafts",
+          "pins": 6,
+          "pin": "p3"
         },
         {
-          "title": "Cookie season",
-          "pins": 32,
-          "pin": "p4"
+          "title": "Kitchen science",
+          "pins": 4,
+          "pin": "p20"
         },
         {
-          "title": "DIY decorations",
-          "pins": 24,
-          "pin": "p6"
+          "title": "Baking with a grown-up",
+          "pins": 5,
+          "pin": "p15"
         }
       ],
-      "boardsTitle": "More festive finds",
-      "featuresTitle": "Bring your favorite ideas to life",
-      "featuresText": "With Mosaic, you can unlock tools that spark your creativity and help you find more inspiration",
+      "boardsTitle": "Boards to explore",
+      "featuresTitle": "Make Mosaic your own",
+      "featuresText": "Save the ideas you love, make boards with friends, and share your own creations",
       "features": [
         {
-          "title": "Glow all season long",
-          "text": "Search by skin tone to find beauty ideas made for you",
-          "button": "Join Mosaic",
+          "title": "Save your favorites",
+          "text": "Tap save on any tile to keep it for later",
+          "button": "Log in",
           "pins": [
-            "p16",
+            "p2",
+            "p17",
             "p5",
-            "p26",
-            "p34"
+            "p6"
           ]
         },
         {
-          "title": "Make a shared wishlist",
-          "text": "Try group boards to share wishlists with others",
-          "button": "Join Mosaic",
+          "title": "Make boards together",
+          "text": "Collect ideas with your friends on shared boards",
+          "button": "Log in",
           "pins": [
+            "p4",
             "p42",
-            "p31",
-            "p22"
+            "p43"
           ]
         },
         {
-          "title": "Unwrap more holiday looks",
-          "text": "Search within an image to find festive looks you’ll love",
-          "button": "Join Mosaic",
+          "title": "Share what you made",
+          "text": "Add your own tiles for a grown-up to check",
+          "button": "Log in",
           "pins": [
-            "p17"
+            "p9"
           ]
         }
       ],
-      "signupTitle": "Sign up to get your ideas",
+      "signupTitle": "Ready to create?",
       "sections": {
         "hero": true,
         "spotlight": true,
@@ -102,308 +101,43 @@
       }
     },
     "ideas": {
-      "title": "Make holiday magic happen",
-      "text": "Discover handpicked inspiration for an extra special season",
+      "title": "Make something today",
+      "text": "Ideas picked by grown-ups who care, for kids who love to create",
       "spotlight": {
-        "title": "Holiday hosting",
-        "pins": 26,
-        "pin": "p18"
+        "title": "Kitchen science",
+        "pins": 4,
+        "pin": "p22"
       },
-      "festiveTitle": "More festive finds",
-      "featuredTitle": "Explore featured boards",
-      "newTitle": "What’s new",
+      "festiveTitle": "Boards to explore",
+      "featuredTitle": "More boards",
+      "newTitle": "New tiles",
       "sections": {
         "spotlight": true,
         "festive": true,
         "featured": true,
         "whatsNew": true
       }
-    },
-    "shopping": {
-      "title": "Get shopping inspiration",
-      "collections": [
-        {
-          "kicker": "Polished finds for less",
-          "title": "Gifts for her on sale",
-          "pin": "p22"
-        },
-        {
-          "kicker": "Current picks, now marked down",
-          "title": "Trending fashion gifts on sale",
-          "pin": "p17"
-        },
-        {
-          "kicker": "Pantry picks and kitchen gems",
-          "title": "Foodie finds on sale this week",
-          "pin": "p33"
-        }
-      ],
-      "trendsTitle": "Shop trends",
-      "trends": [
-        {
-          "title": "Party Dress",
-          "pin": "p3"
-        },
-        {
-          "title": "Wool Coats",
-          "pin": "p17"
-        },
-        {
-          "title": "Knit Sets",
-          "pin": "p38"
-        },
-        {
-          "title": "Table Linens",
-          "pin": "p18"
-        },
-        {
-          "title": "Red Lipstick",
-          "pin": "p16"
-        },
-        {
-          "title": "Candle Holders",
-          "pin": "p40"
-        },
-        {
-          "title": "Formal Looks",
-          "pin": "p22"
-        },
-        {
-          "title": "Plate Wall",
-          "pin": "p10"
-        }
-      ],
-      "exploreTitle": "Explore what people are shopping",
-      "interestsTitle": "Shop your interests",
-      "interests": [
-        {
-          "title": "Home",
-          "pin": "p12"
-        },
-        {
-          "title": "Beauty",
-          "pin": "p26"
-        },
-        {
-          "title": "Fashion",
-          "pin": "p30"
-        },
-        {
-          "title": "Kitchen",
-          "pin": "p33"
-        },
-        {
-          "title": "Garden",
-          "pin": "p21"
-        }
-      ],
-      "sections": {
-        "collections": true,
-        "trends": true,
-        "explore": true,
-        "interests": true
-      }
     }
   },
   "pins": [
     {
       "id": "p1",
-      "title": "Sparkling cranberry spritz",
-      "category": "Food",
+      "title": "Paper plate jellyfish",
+      "category": "Crafts",
       "image": "",
       "palette": [
-        "#f3c9a0",
-        "#b5452b",
-        "#fff1dc"
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
       ],
       "ratio": 1.5,
       "link": "",
-      "description": "A sample idea about sparkling cranberry spritz. Replace this from the admin page.",
+      "description": "Paint a paper plate, then add ribbon and yarn tentacles.",
       "visible": true
     },
     {
       "id": "p2",
-      "title": "Cozy reading nook ideas",
-      "category": "Home",
-      "image": "",
-      "palette": [
-        "#efe6d8",
-        "#8a6f4b",
-        "#fbf6ee"
-      ],
-      "ratio": 1.25,
-      "link": "",
-      "description": "A sample idea about cozy reading nook ideas. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p3",
-      "title": "Winter layering outfit",
-      "category": "Fashion",
-      "image": "",
-      "palette": [
-        "#d6dcea",
-        "#2e3f6b",
-        "#eef1f8"
-      ],
-      "ratio": 1.78,
-      "link": "",
-      "description": "A sample idea about winter layering outfit. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p4",
-      "title": "Brown butter sugar cookies",
-      "category": "Food",
-      "image": "",
-      "palette": [
-        "#dfe7c6",
-        "#5c7a2d",
-        "#f4f8e6"
-      ],
-      "ratio": 1,
-      "link": "",
-      "description": "A sample idea about brown butter sugar cookies. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p5",
-      "title": "Soft glam evening look",
-      "category": "Beauty",
-      "image": "",
-      "palette": [
-        "#e8cdbf",
-        "#7b3f2e",
-        "#f9e6dc"
-      ],
-      "ratio": 1.4,
-      "link": "",
-      "description": "A sample idea about soft glam evening look. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p6",
-      "title": "Paper star garland DIY",
-      "category": "Crafts",
-      "image": "",
-      "palette": [
-        "#f8ecc8",
-        "#c99a1e",
-        "#fffaea"
-      ],
-      "ratio": 1.6,
-      "link": "",
-      "description": "A sample idea about paper star garland diy. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p7",
-      "title": "Mountain cabin weekend",
-      "category": "Travel",
-      "image": "",
-      "palette": [
-        "#cfe6f2",
-        "#1f6f9c",
-        "#eef7fb"
-      ],
-      "ratio": 1.2,
-      "link": "",
-      "description": "A sample idea about mountain cabin weekend. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p8",
-      "title": "Herb windowsill garden",
-      "category": "Garden",
-      "image": "",
-      "palette": [
-        "#e9f0d6",
-        "#76902f",
-        "#f8fbef"
-      ],
-      "ratio": 1.9,
-      "link": "",
-      "description": "A sample idea about herb windowsill garden. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p9",
-      "title": "Citrus and rosemary tart",
-      "category": "Food",
-      "image": "",
-      "palette": [
-        "#f3c9a0",
-        "#b5452b",
-        "#fff1dc"
-      ],
-      "ratio": 1.33,
-      "link": "",
-      "description": "A sample idea about citrus and rosemary tart. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p10",
-      "title": "Minimal gallery wall",
-      "category": "Art",
-      "image": "",
-      "palette": [
-        "#dde3f0",
-        "#3b4f8f",
-        "#f1f4fa"
-      ],
-      "ratio": 1.5,
-      "link": "",
-      "description": "A sample idea about minimal gallery wall. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p11",
-      "title": "Velvet hair bow styles",
-      "category": "Beauty",
-      "image": "",
-      "palette": [
-        "#e8cdbf",
-        "#7b3f2e",
-        "#f9e6dc"
-      ],
-      "ratio": 1.1,
-      "link": "",
-      "description": "A sample idea about velvet hair bow styles. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p12",
-      "title": "Warm neutral living room",
-      "category": "Home",
-      "image": "",
-      "palette": [
-        "#d9e4d6",
-        "#4f6b48",
-        "#f1f6ef"
-      ],
-      "ratio": 1.7,
-      "link": "",
-      "description": "A sample idea about warm neutral living room. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p13",
-      "title": "Roasted veggie grain bowl",
-      "category": "Food",
-      "image": "",
-      "palette": [
-        "#f3c9a0",
-        "#b5452b",
-        "#fff1dc"
-      ],
-      "ratio": 1.5,
-      "link": "",
-      "description": "A sample idea about roasted veggie grain bowl. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p14",
-      "title": "Knit scarf pattern",
+      "title": "Fluffy slime (no borax)",
       "category": "Crafts",
       "image": "",
       "palette": [
@@ -413,87 +147,87 @@
       ],
       "ratio": 1.25,
       "link": "",
-      "description": "A sample idea about knit scarf pattern. Replace this from the admin page.",
+      "description": "Glue, shaving cream and contact lens solution. Ask a grown-up to help.",
       "visible": true
     },
     {
-      "id": "p15",
-      "title": "Coastal town itinerary",
-      "category": "Travel",
+      "id": "p3",
+      "title": "Hedgehog pinecone friends",
+      "category": "Crafts",
       "image": "",
       "palette": [
-        "#d8ecdf",
-        "#2f7a52",
-        "#eff8f2"
+        "#f8ecc8",
+        "#c99a1e",
+        "#fffaea"
       ],
       "ratio": 1.78,
       "link": "",
-      "description": "A sample idea about coastal town itinerary. Replace this from the admin page.",
+      "description": "Pinecones, felt and googly eyes make a whole family.",
       "visible": true
     },
     {
-      "id": "p16",
-      "title": "Red lip classic",
-      "category": "Beauty",
+      "id": "p4",
+      "title": "Friendship bracelet patterns",
+      "category": "Crafts",
       "image": "",
       "palette": [
-        "#f2d1d1",
-        "#9e3b4a",
-        "#fff0f0"
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
       ],
       "ratio": 1,
       "link": "",
-      "description": "A sample idea about red lip classic. Replace this from the admin page.",
+      "description": "Chevron, candy stripe and fishtail, step by step.",
       "visible": true
     },
     {
-      "id": "p17",
-      "title": "Wool coat street style",
-      "category": "Fashion",
+      "id": "p5",
+      "title": "Origami jumping frogs",
+      "category": "Crafts",
       "image": "",
       "palette": [
-        "#f0d6c6",
-        "#b24a2a",
-        "#fbeee6"
+        "#e4e0f2",
+        "#5b4a9e",
+        "#f4f2fb"
       ],
       "ratio": 1.4,
       "link": "",
-      "description": "A sample idea about wool coat street style. Replace this from the admin page.",
+      "description": "Fold a frog, then race it across the table.",
       "visible": true
     },
     {
-      "id": "p18",
-      "title": "Holiday table setting",
-      "category": "Home",
+      "id": "p6",
+      "title": "Painted kindness rocks",
+      "category": "Art",
       "image": "",
       "palette": [
-        "#d9e4d6",
-        "#4f6b48",
-        "#f1f6ef"
+        "#dde3f0",
+        "#3b4f8f",
+        "#f1f4fa"
       ],
       "ratio": 1.6,
       "link": "",
-      "description": "A sample idea about holiday table setting. Replace this from the admin page.",
+      "description": "Paint happy messages on rocks and hide them for others to find.",
       "visible": true
     },
     {
-      "id": "p19",
-      "title": "Gingerbread house tips",
-      "category": "Food",
+      "id": "p7",
+      "title": "Watercolor galaxy painting",
+      "category": "Art",
       "image": "",
       "palette": [
-        "#f6d8c8",
-        "#c2412d",
-        "#ffe9e1"
+        "#f2e2cf",
+        "#a3542c",
+        "#fbf3ea"
       ],
       "ratio": 1.2,
       "link": "",
-      "description": "A sample idea about gingerbread house tips. Replace this from the admin page.",
+      "description": "Wet paper, dark blues and purples, then splatter white stars.",
       "visible": true
     },
     {
-      "id": "p20",
-      "title": "Watercolor botanicals",
+      "id": "p8",
+      "title": "How to draw a cartoon cat",
       "category": "Art",
       "image": "",
       "palette": [
@@ -503,12 +237,372 @@
       ],
       "ratio": 1.9,
       "link": "",
-      "description": "A sample idea about watercolor botanicals. Replace this from the admin page.",
+      "description": "Start with a bean shape and build from there.",
+      "visible": true
+    },
+    {
+      "id": "p9",
+      "title": "Chalk art sidewalk ideas",
+      "category": "Art",
+      "image": "",
+      "palette": [
+        "#f2e2cf",
+        "#a3542c",
+        "#fbf3ea"
+      ],
+      "ratio": 1.33,
+      "link": "",
+      "description": "Hopscotch mazes, giant flowers and 3D holes.",
+      "visible": true
+    },
+    {
+      "id": "p10",
+      "title": "Funny animal faces",
+      "category": "Animals",
+      "image": "",
+      "palette": [
+        "#e3ead2",
+        "#5d7a2f",
+        "#f5f9ec"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "Sea otters, quokkas and other animals that look like they are smiling.",
+      "visible": true
+    },
+    {
+      "id": "p11",
+      "title": "How to care for a hamster",
+      "category": "Animals",
+      "image": "",
+      "palette": [
+        "#f3dcc0",
+        "#9a5b2a",
+        "#fff4e6"
+      ],
+      "ratio": 1.1,
+      "link": "",
+      "description": "Bedding, wheels, snacks and quiet time.",
+      "visible": true
+    },
+    {
+      "id": "p12",
+      "title": "Baby farm animals",
+      "category": "Animals",
+      "image": "",
+      "palette": [
+        "#e3ead2",
+        "#5d7a2f",
+        "#f5f9ec"
+      ],
+      "ratio": 1.7,
+      "link": "",
+      "description": "Lambs, chicks, calves and piglets.",
+      "visible": true
+    },
+    {
+      "id": "p13",
+      "title": "Horse breeds to know",
+      "category": "Animals",
+      "image": "",
+      "palette": [
+        "#f3dcc0",
+        "#9a5b2a",
+        "#fff4e6"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "From tiny Shetland ponies to tall Clydesdales.",
+      "visible": true
+    },
+    {
+      "id": "p14",
+      "title": "Ocean animals A to Z",
+      "category": "Animals",
+      "image": "",
+      "palette": [
+        "#e3ead2",
+        "#5d7a2f",
+        "#f5f9ec"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "Angelfish to zebra shark, one for every letter.",
+      "visible": true
+    },
+    {
+      "id": "p15",
+      "title": "Rainbow cupcakes",
+      "category": "Baking",
+      "image": "",
+      "palette": [
+        "#f6d8c8",
+        "#c2412d",
+        "#ffe9e1"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "Six colors of batter swirled into one cupcake.",
+      "visible": true
+    },
+    {
+      "id": "p16",
+      "title": "Easy banana muffins",
+      "category": "Baking",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "Mash, stir, bake. A great first recipe.",
+      "visible": true
+    },
+    {
+      "id": "p17",
+      "title": "Cookie decorating ideas",
+      "category": "Baking",
+      "image": "",
+      "palette": [
+        "#e9d3b0",
+        "#8a5a2b",
+        "#f8e9c9"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "Sprinkles, icing dots and candy eyes.",
+      "visible": true
+    },
+    {
+      "id": "p18",
+      "title": "Mini fruit pizzas",
+      "category": "Baking",
+      "image": "",
+      "palette": [
+        "#f6d8c8",
+        "#c2412d",
+        "#ffe9e1"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "Sugar cookie crust, cream cheese and fresh fruit.",
+      "visible": true
+    },
+    {
+      "id": "p19",
+      "title": "No-bake energy bites",
+      "category": "Baking",
+      "image": "",
+      "palette": [
+        "#f3c9a0",
+        "#b5452b",
+        "#fff1dc"
+      ],
+      "ratio": 1.2,
+      "link": "",
+      "description": "Oats, honey and chocolate chips rolled into balls.",
+      "visible": true
+    },
+    {
+      "id": "p20",
+      "title": "Baking soda volcano",
+      "category": "Science",
+      "image": "",
+      "palette": [
+        "#d8ecdf",
+        "#2f7a52",
+        "#eff8f2"
+      ],
+      "ratio": 1.9,
+      "link": "",
+      "description": "The classic fizzing eruption, with a little dish soap for extra foam.",
       "visible": true
     },
     {
       "id": "p21",
-      "title": "Indoor plant shelf",
+      "title": "Grow your own crystals",
+      "category": "Science",
+      "image": "",
+      "palette": [
+        "#cfe6f2",
+        "#1f6f9c",
+        "#eef7fb"
+      ],
+      "ratio": 1.33,
+      "link": "",
+      "description": "Salt or sugar crystals on a string, over a week.",
+      "visible": true
+    },
+    {
+      "id": "p22",
+      "title": "Walking water rainbow",
+      "category": "Science",
+      "image": "",
+      "palette": [
+        "#d8ecdf",
+        "#2f7a52",
+        "#eff8f2"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "Paper towels carry colored water from cup to cup.",
+      "visible": true
+    },
+    {
+      "id": "p23",
+      "title": "Make a rain cloud in a jar",
+      "category": "Science",
+      "image": "",
+      "palette": [
+        "#cfe6f2",
+        "#1f6f9c",
+        "#eef7fb"
+      ],
+      "ratio": 1.1,
+      "link": "",
+      "description": "Shaving cream clouds and food-coloring rain.",
+      "visible": true
+    },
+    {
+      "id": "p24",
+      "title": "Build a paper airplane that flies far",
+      "category": "Science",
+      "image": "",
+      "palette": [
+        "#d8ecdf",
+        "#2f7a52",
+        "#eff8f2"
+      ],
+      "ratio": 1.7,
+      "link": "",
+      "description": "Three designs and how to test them.",
+      "visible": true
+    },
+    {
+      "id": "p25",
+      "title": "Phases of the moon cookies",
+      "category": "Space",
+      "image": "",
+      "palette": [
+        "#d6dcea",
+        "#2e3f6b",
+        "#eef1f8"
+      ],
+      "ratio": 1.5,
+      "link": "",
+      "description": "Twist sandwich cookies to show each moon phase.",
+      "visible": true
+    },
+    {
+      "id": "p26",
+      "title": "Planets in order",
+      "category": "Space",
+      "image": "",
+      "palette": [
+        "#e4e0f2",
+        "#4a3a8e",
+        "#f4f2fb"
+      ],
+      "ratio": 1.25,
+      "link": "",
+      "description": "A simple way to remember all eight.",
+      "visible": true
+    },
+    {
+      "id": "p27",
+      "title": "Glow-in-the-dark star ceiling",
+      "category": "Space",
+      "image": "",
+      "palette": [
+        "#d6dcea",
+        "#2e3f6b",
+        "#eef1f8"
+      ],
+      "ratio": 1.78,
+      "link": "",
+      "description": "Map real constellations above your bed.",
+      "visible": true
+    },
+    {
+      "id": "p28",
+      "title": "Backyard bug hotel",
+      "category": "Nature",
+      "image": "",
+      "palette": [
+        "#cfe6f2",
+        "#2d6f8c",
+        "#eef7fb"
+      ],
+      "ratio": 1,
+      "link": "",
+      "description": "Sticks, pinecones and bamboo make a cozy home for bugs.",
+      "visible": true
+    },
+    {
+      "id": "p29",
+      "title": "Leaf rubbing art",
+      "category": "Nature",
+      "image": "",
+      "palette": [
+        "#dcebd2",
+        "#3f7a2f",
+        "#f2f8ee"
+      ],
+      "ratio": 1.4,
+      "link": "",
+      "description": "Crayons and paper turn fall leaves into prints.",
+      "visible": true
+    },
+    {
+      "id": "p30",
+      "title": "Bird feeder from an orange",
+      "category": "Nature",
+      "image": "",
+      "palette": [
+        "#cfe6f2",
+        "#2d6f8c",
+        "#eef7fb"
+      ],
+      "ratio": 1.6,
+      "link": "",
+      "description": "Half an orange, string and birdseed.",
+      "visible": true
+    },
+    {
+      "id": "p31",
+      "title": "Cloud shapes guide",
+      "category": "Nature",
+      "image": "",
+      "palette": [
+        "#dcebd2",
+        "#3f7a2f",
+        "#f2f8ee"
+      ],
+      "ratio": 1.2,
+      "link": "",
+      "description": "Cumulus, stratus and cirrus, and what they mean.",
+      "visible": true
+    },
+    {
+      "id": "p32",
+      "title": "Grow a bean in a jar",
+      "category": "Garden",
+      "image": "",
+      "palette": [
+        "#e9f0d6",
+        "#76902f",
+        "#f8fbef"
+      ],
+      "ratio": 1.9,
+      "link": "",
+      "description": "Watch roots and shoots appear in a few days.",
+      "visible": true
+    },
+    {
+      "id": "p33",
+      "title": "Fairy garden in a pot",
       "category": "Garden",
       "image": "",
       "palette": [
@@ -518,163 +612,163 @@
       ],
       "ratio": 1.33,
       "link": "",
-      "description": "A sample idea about indoor plant shelf. Replace this from the admin page.",
+      "description": "Moss, pebbles and tiny houses.",
       "visible": true
     },
     {
-      "id": "p22",
-      "title": "Pleated skirt outfit",
-      "category": "Fashion",
+      "id": "p34",
+      "title": "Easy flowers to grow",
+      "category": "Garden",
       "image": "",
       "palette": [
-        "#e3dcd2",
-        "#3d3a36",
-        "#f7f3ee"
+        "#e9f0d6",
+        "#76902f",
+        "#f8fbef"
       ],
       "ratio": 1.5,
       "link": "",
-      "description": "A sample idea about pleated skirt outfit. Replace this from the admin page.",
+      "description": "Sunflowers, marigolds and zinnias.",
       "visible": true
     },
     {
-      "id": "p23",
-      "title": "Snowy village lights",
-      "category": "Travel",
+      "id": "p35",
+      "title": "Cozy reading nook",
+      "category": "Room Ideas",
       "image": "",
       "palette": [
-        "#f5e1c0",
-        "#c27a2c",
-        "#fdf4e4"
+        "#dfe6e9",
+        "#46607a",
+        "#f4f7f9"
       ],
       "ratio": 1.1,
       "link": "",
-      "description": "A sample idea about snowy village lights. Replace this from the admin page.",
+      "description": "Pillows, a little tent and fairy lights.",
       "visible": true
     },
     {
-      "id": "p24",
-      "title": "Pomegranate salad",
-      "category": "Food",
+      "id": "p36",
+      "title": "Desk organization with cups and jars",
+      "category": "Room Ideas",
       "image": "",
       "palette": [
-        "#dfe7c6",
-        "#5c7a2d",
-        "#f4f8e6"
+        "#efe6d8",
+        "#8a6f4b",
+        "#fbf6ee"
       ],
       "ratio": 1.7,
       "link": "",
-      "description": "A sample idea about pomegranate salad. Replace this from the admin page.",
+      "description": "Keep pencils, markers and clips in reach.",
       "visible": true
     },
     {
-      "id": "p25",
-      "title": "Clay ornament ideas",
-      "category": "Crafts",
+      "id": "p37",
+      "title": "Photo string wall",
+      "category": "Room Ideas",
       "image": "",
       "palette": [
-        "#f6dede",
-        "#c0392b",
-        "#fff4f4"
+        "#dfe6e9",
+        "#46607a",
+        "#f4f7f9"
       ],
       "ratio": 1.5,
       "link": "",
-      "description": "A sample idea about clay ornament ideas. Replace this from the admin page.",
+      "description": "Clothespins and string for favorite pictures.",
       "visible": true
     },
     {
-      "id": "p26",
-      "title": "Glossy nail colors",
-      "category": "Beauty",
+      "id": "p38",
+      "title": "Books about brave girls",
+      "category": "Books",
       "image": "",
       "palette": [
-        "#e8cdbf",
-        "#7b3f2e",
-        "#f9e6dc"
+        "#f2d1d1",
+        "#9e3b4a",
+        "#fff0f0"
       ],
       "ratio": 1.25,
       "link": "",
-      "description": "A sample idea about glossy nail colors. Replace this from the admin page.",
+      "description": "Adventures with heroines you will cheer for.",
       "visible": true
     },
     {
-      "id": "p27",
-      "title": "Bedroom refresh on a budget",
-      "category": "Home",
+      "id": "p39",
+      "title": "Make a bookmark",
+      "category": "Books",
       "image": "",
       "palette": [
-        "#d9e4d6",
-        "#4f6b48",
-        "#f1f6ef"
+        "#efe6d8",
+        "#8a6f4b",
+        "#fbf6ee"
       ],
       "ratio": 1.78,
       "link": "",
-      "description": "A sample idea about bedroom refresh on a budget. Replace this from the admin page.",
+      "description": "Corner bookmarks shaped like monsters and animals.",
       "visible": true
     },
     {
-      "id": "p28",
-      "title": "Hot cocoa bar",
-      "category": "Food",
+      "id": "p40",
+      "title": "Summer reading bingo",
+      "category": "Books",
       "image": "",
       "palette": [
-        "#dfe7c6",
-        "#5c7a2d",
-        "#f4f8e6"
+        "#f2d1d1",
+        "#9e3b4a",
+        "#fff0f0"
       ],
       "ratio": 1,
       "link": "",
-      "description": "A sample idea about hot cocoa bar. Replace this from the admin page.",
+      "description": "A bingo card of book challenges.",
       "visible": true
     },
     {
-      "id": "p29",
-      "title": "Abstract color study",
-      "category": "Art",
+      "id": "p41",
+      "title": "Board games for rainy days",
+      "category": "Games",
       "image": "",
       "palette": [
-        "#f2e2cf",
-        "#a3542c",
-        "#fbf3ea"
+        "#f8ecc8",
+        "#c99a1e",
+        "#fffaea"
       ],
       "ratio": 1.4,
       "link": "",
-      "description": "A sample idea about abstract color study. Replace this from the admin page.",
+      "description": "Games for two, four or the whole family.",
       "visible": true
     },
     {
-      "id": "p30",
-      "title": "Weekend market haul",
-      "category": "Fashion",
+      "id": "p42",
+      "title": "Clapping games",
+      "category": "Games",
       "image": "",
       "palette": [
-        "#d6dcea",
-        "#2e3f6b",
-        "#eef1f8"
+        "#e4e0f2",
+        "#5b4a9e",
+        "#f4f2fb"
       ],
       "ratio": 1.6,
       "link": "",
-      "description": "A sample idea about weekend market haul. Replace this from the admin page.",
+      "description": "Rhymes and patterns to learn with a friend.",
       "visible": true
     },
     {
-      "id": "p31",
-      "title": "Wreath of dried oranges",
-      "category": "Crafts",
+      "id": "p43",
+      "title": "Scavenger hunt clues",
+      "category": "Games",
       "image": "",
       "palette": [
-        "#f6dede",
-        "#c0392b",
-        "#fff4f4"
+        "#f8ecc8",
+        "#c99a1e",
+        "#fffaea"
       ],
       "ratio": 1.2,
       "link": "",
-      "description": "A sample idea about wreath of dried oranges. Replace this from the admin page.",
+      "description": "Printable clues for inside or outside.",
       "visible": true
     },
     {
-      "id": "p32",
-      "title": "Lakeside sunrise hike",
-      "category": "Travel",
+      "id": "p44",
+      "title": "Soccer skills to practice",
+      "category": "Sports",
       "image": "",
       "palette": [
         "#f5e1c0",
@@ -683,334 +777,301 @@
       ],
       "ratio": 1.9,
       "link": "",
-      "description": "A sample idea about lakeside sunrise hike. Replace this from the admin page.",
+      "description": "Toe taps, dribbling cones and juggling.",
       "visible": true
     },
     {
-      "id": "p33",
-      "title": "Cheese board basics",
-      "category": "Food",
+      "id": "p45",
+      "title": "Cartwheel step by step",
+      "category": "Sports",
       "image": "",
       "palette": [
-        "#f3c9a0",
-        "#b5452b",
-        "#fff1dc"
+        "#d8ecdf",
+        "#2f7a52",
+        "#eff8f2"
       ],
       "ratio": 1.33,
       "link": "",
-      "description": "A sample idea about cheese board basics. Replace this from the admin page.",
+      "description": "How to learn a cartwheel safely.",
       "visible": true
     },
     {
-      "id": "p34",
-      "title": "Winter skin routine",
-      "category": "Beauty",
+      "id": "p46",
+      "title": "Hula hoop tricks",
+      "category": "Sports",
       "image": "",
       "palette": [
-        "#f2d1d1",
-        "#9e3b4a",
-        "#fff0f0"
+        "#f5e1c0",
+        "#c27a2c",
+        "#fdf4e4"
       ],
       "ratio": 1.5,
       "link": "",
-      "description": "A sample idea about winter skin routine. Replace this from the admin page.",
+      "description": "Waist, arm and leg spins.",
       "visible": true
     },
     {
-      "id": "p35",
-      "title": "Entryway organization",
-      "category": "Home",
+      "id": "p47",
+      "title": "Snowflake paper cutting",
+      "category": "Holidays",
       "image": "",
       "palette": [
-        "#efe6d8",
-        "#8a6f4b",
-        "#fbf6ee"
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
       ],
       "ratio": 1.1,
       "link": "",
-      "description": "A sample idea about entryway organization. Replace this from the admin page.",
+      "description": "Fold, snip and unfold six-sided snowflakes.",
       "visible": true
     },
     {
-      "id": "p36",
-      "title": "Succulent arrangement",
-      "category": "Garden",
+      "id": "p48",
+      "title": "Gingerbread house tips",
+      "category": "Holidays",
       "image": "",
       "palette": [
-        "#e9f0d6",
-        "#76902f",
-        "#f8fbef"
+        "#dcebd2",
+        "#2f6b3a",
+        "#f2f8ee"
       ],
       "ratio": 1.7,
       "link": "",
-      "description": "A sample idea about succulent arrangement. Replace this from the admin page.",
+      "description": "Sturdy walls, icing glue and candy roofs.",
       "visible": true
     },
     {
-      "id": "p37",
-      "title": "Cinnamon swirl buns",
-      "category": "Food",
+      "id": "p49",
+      "title": "Handmade holiday cards",
+      "category": "Holidays",
       "image": "",
       "palette": [
-        "#f3c9a0",
-        "#b5452b",
-        "#fff1dc"
+        "#f6dede",
+        "#c0392b",
+        "#fff4f4"
       ],
       "ratio": 1.5,
       "link": "",
-      "description": "A sample idea about cinnamon swirl buns. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p38",
-      "title": "Monochrome knit set",
-      "category": "Fashion",
-      "image": "",
-      "palette": [
-        "#f0d6c6",
-        "#b24a2a",
-        "#fbeee6"
-      ],
-      "ratio": 1.25,
-      "link": "",
-      "description": "A sample idea about monochrome knit set. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p39",
-      "title": "Linocut prints",
-      "category": "Art",
-      "image": "",
-      "palette": [
-        "#f2e2cf",
-        "#a3542c",
-        "#fbf3ea"
-      ],
-      "ratio": 1.78,
-      "link": "",
-      "description": "A sample idea about linocut prints. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p40",
-      "title": "Candlelit dinner ideas",
-      "category": "Home",
-      "image": "",
-      "palette": [
-        "#dfe6e9",
-        "#46607a",
-        "#f4f7f9"
-      ],
-      "ratio": 1,
-      "link": "",
-      "description": "A sample idea about candlelit dinner ideas. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p41",
-      "title": "Braided updo tutorial",
-      "category": "Beauty",
-      "image": "",
-      "palette": [
-        "#e8cdbf",
-        "#7b3f2e",
-        "#f9e6dc"
-      ],
-      "ratio": 1.4,
-      "link": "",
-      "description": "A sample idea about braided updo tutorial. Replace this from the admin page.",
-      "visible": true
-    },
-    {
-      "id": "p42",
-      "title": "Holiday mocktail trio",
-      "category": "Food",
-      "image": "",
-      "palette": [
-        "#e9d3b0",
-        "#8a5a2b",
-        "#f8e9c9"
-      ],
-      "ratio": 1.6,
-      "link": "",
-      "description": "A sample idea about holiday mocktail trio. Replace this from the admin page.",
+      "description": "Stamps, glitter and thumbprint reindeer.",
       "visible": true
     }
   ],
   "boards": [
     {
       "id": "b1",
-      "title": "Holiday mocktails everyone will love",
-      "category": "Food",
-      "owner": "Food",
-      "pinCount": 65,
-      "age": "2mo",
+      "title": "Rainy day crafts",
+      "category": "Crafts",
+      "owner": "Mosaic",
+      "pinCount": 6,
+      "age": "",
       "cover": [
-        "p42",
         "p1",
-        "p28"
+        "p3",
+        "p5"
       ],
       "places": [
         "home",
         "ideas-festive"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p1",
+        "p3",
+        "p5",
+        "p2",
+        "p4",
+        "p39"
+      ]
     },
     {
       "id": "b2",
-      "title": "Cookies to bake this holiday season",
-      "category": "Food",
-      "owner": "Food",
-      "pinCount": 59,
-      "age": "1mo",
+      "title": "Kitchen science",
+      "category": "Science",
+      "owner": "Mosaic",
+      "pinCount": 4,
+      "age": "",
       "cover": [
-        "p4",
-        "p19",
-        "p37"
+        "p20",
+        "p22",
+        "p21"
       ],
       "places": [
         "home",
         "ideas-festive"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p20",
+        "p22",
+        "p21",
+        "p23"
+      ]
     },
     {
       "id": "b3",
-      "title": "Easy appetizers and snacks for holiday hosting",
-      "category": "Food",
-      "owner": "Food",
-      "pinCount": 65,
-      "age": "1mo",
+      "title": "Baking with a grown-up",
+      "category": "Baking",
+      "owner": "Mosaic",
+      "pinCount": 5,
+      "age": "",
       "cover": [
-        "p33",
-        "p24",
+        "p15",
+        "p16",
+        "p18"
+      ],
+      "places": [
+        "home",
+        "ideas-festive"
+      ],
+      "visible": true,
+      "pins": [
+        "p15",
+        "p16",
+        "p18",
+        "p19",
+        "p17"
+      ]
+    },
+    {
+      "id": "b4",
+      "title": "Animals we love",
+      "category": "Animals",
+      "owner": "Mosaic",
+      "pinCount": 5,
+      "age": "",
+      "cover": [
+        "p10",
+        "p12",
         "p13"
       ],
       "places": [
         "home",
         "ideas-festive"
       ],
-      "visible": true
-    },
-    {
-      "id": "b4",
-      "title": "Sleek holiday hair and makeup inspo",
-      "category": "Beauty",
-      "owner": "Beauty",
-      "pinCount": 66,
-      "age": "2mo",
-      "cover": [
-        "p5",
-        "p16",
+      "visible": true,
+      "pins": [
+        "p10",
+        "p12",
+        "p13",
+        "p14",
         "p11"
-      ],
-      "places": [
-        "home",
-        "ideas-festive"
-      ],
-      "visible": true
+      ]
     },
     {
       "id": "b5",
-      "title": "The cozy guide to winter dressing",
-      "category": "Fashion",
-      "owner": "Style",
-      "pinCount": 65,
-      "age": "2mo",
+      "title": "Outside adventures",
+      "category": "Nature",
+      "owner": "Mosaic",
+      "pinCount": 5,
+      "age": "",
       "cover": [
-        "p3",
-        "p17",
-        "p38"
+        "p28",
+        "p30",
+        "p29"
       ],
       "places": [
         "ideas-festive"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p28",
+        "p30",
+        "p29",
+        "p31",
+        "p9"
+      ]
     },
     {
       "id": "b6",
-      "title": "Kitchen helpers under $50",
-      "category": "Home",
-      "owner": "Editors",
-      "pinCount": 65,
-      "age": "3d",
+      "title": "Out of this world",
+      "category": "Space",
+      "owner": "Mosaic",
+      "pinCount": 4,
+      "age": "",
       "cover": [
-        "p40",
-        "p18",
-        "p35"
+        "p25",
+        "p26",
+        "p27"
       ],
       "places": [
         "ideas-featured"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p25",
+        "p26",
+        "p27",
+        "p7"
+      ]
     },
     {
       "id": "b7",
-      "title": "Gifts for her on sale",
-      "category": "Fashion",
-      "owner": "Editors",
-      "pinCount": 85,
-      "age": "3h",
+      "title": "My dream room",
+      "category": "Room Ideas",
+      "owner": "Mosaic",
+      "pinCount": 4,
+      "age": "",
       "cover": [
-        "p22",
-        "p26",
-        "p30"
+        "p35",
+        "p37",
+        "p36"
       ],
       "places": [
         "ideas-featured"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p35",
+        "p37",
+        "p36",
+        "p33"
+      ]
     },
     {
       "id": "b8",
-      "title": "Everything people are saving this year",
-      "category": "Fashion",
-      "owner": "Editors",
-      "pinCount": 72,
-      "age": "3h",
+      "title": "Snow day fun",
+      "category": "Holidays",
+      "owner": "Mosaic",
+      "pinCount": 4,
+      "age": "",
       "cover": [
-        "p17",
-        "p2",
-        "p12"
+        "p47",
+        "p48",
+        "p49"
       ],
       "places": [
         "ideas-featured"
       ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p47",
+        "p48",
+        "p49",
+        "p41"
+      ]
     },
     {
       "id": "b9",
-      "title": "Original and affordable gifts for hosts",
-      "category": "Home",
-      "owner": "Editors",
-      "pinCount": 47,
-      "age": "4h",
+      "title": "Get moving",
+      "category": "Sports",
+      "owner": "Mosaic",
+      "pinCount": 4,
+      "age": "",
       "cover": [
-        "p31",
-        "p25",
-        "p6"
+        "p45",
+        "p44",
+        "p46"
       ],
       "places": [
         "ideas-featured"
       ],
-      "visible": true
-    },
-    {
-      "id": "b10",
-      "title": "Gifts for him on sale",
-      "category": "Fashion",
-      "owner": "Editors",
-      "pinCount": 82,
-      "age": "1d",
-      "cover": [
-        "p29",
-        "p39",
-        "p10"
-      ],
-      "places": [
-        "ideas-featured"
-      ],
-      "visible": true
+      "visible": true,
+      "pins": [
+        "p45",
+        "p44",
+        "p46",
+        "p42"
+      ]
     }
   ]
 }

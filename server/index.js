@@ -17,6 +17,7 @@ import { filterForVisitors, normalizeDomain, linkAllowed } from './safety.js';
 import { createAccounts, userView, displayName } from './accounts.js';
 import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
+import { createCurator } from './curator.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -75,6 +76,9 @@ function cleanBoard(b) {
     cover: (Array.isArray(b.cover) ? b.cover : []).slice(0, 3).map((x) => str(x, 40)),
     places: (Array.isArray(b.places) ? b.places : []).filter((x) => places.includes(x)),
     visible: b.visible !== false,
+    // Tiles on a board, newest first (boards made by curators). Older boards have none
+    // and show their cover tiles plus tiles of the same topic.
+    ...(Array.isArray(b.pins) ? { pins: b.pins.map((x) => str(x, 40)).filter(Boolean).slice(0, 5000) } : {}),
   };
 }
 
@@ -172,7 +176,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, imageFetchOptions } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -289,6 +293,8 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       return send(res, 200, { ok: true });
     }
     if ((await accounts.route(req, res, url)) !== false) return;
+
+    if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
     let mm;
     if (m === 'POST' && (mm = p.match(/^\/api\/saves\/([A-Za-z0-9_-]{1,40})$/))) {
@@ -438,6 +444,10 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     const h = tokenHash(m[1]);
     return S.tokens.find((t) => t.hash.length === h.length && crypto.timingSafeEqual(Buffer.from(t.hash), Buffer.from(h))) || null;
   }
+
+  const curator = createCurator({
+    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions,
+  });
 
   const mcp = createMcp({
     S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, httpError, str, reviewSubmission, publicContent, sharedBy,

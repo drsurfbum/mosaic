@@ -6,7 +6,8 @@
   "scripts": {
     "build": "vite build",
     "start": "node server/index.js",
-    "test:server": "node server/selftest.mjs"
+    "test:server": "node server/selftest.mjs",
+    "test:curator": "node server/curator-test.mjs"
   },
   "devDependencies": {
     "vite": "^6.0.0"

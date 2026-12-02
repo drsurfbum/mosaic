@@ -1,5 +1,5 @@
 import '../styles.css';
-import { loadContent, feedPins, approvedBoards } from '../store.js';
+import { loadContent, feedPins, approvedBoards, approvedPins } from '../store.js';
 import {
   esc, icon, appShell, masonry, bindOpeners, bindForms, bindSearch, bindPinDetails, setTitle,
 } from '../ui.js';
@@ -22,7 +22,11 @@ function basePins() {
     const order = user?.saved || [];
     return order.map((id) => allFeed.find((p) => p.id === id)).filter(Boolean);
   }
-  if (board) {
+  if (board?.pins) {
+    // Boards made by curators list their own tiles.
+    const shown = approvedPins(content);
+    pins = board.pins.map((id) => shown.find((p) => p.id === id)).filter(Boolean);
+  } else if (board) {
     const cover = new Set(board.cover || []);
     pins = [...pins.filter((p) => cover.has(p.id)), ...pins.filter((p) => !cover.has(p.id) && p.category === board.category)];
   }

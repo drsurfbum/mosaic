@@ -6,6 +6,7 @@ import { esc, mark, safeUrl } from '../ui.js';
 import { api, uploadPicture } from '../api.js';
 import { initAuth, currentUser, logIn, logOut } from '../auth.js';
 import { familiesView, loadFamilies } from './admin-families.js';
+import { curatorsView, bindCurators } from './admin-curators.js';
 
 // Every change is saved on the server and is live for everyone at once. (The old
 // no-server mode, with its password in a public file, is gone.)
@@ -123,7 +124,7 @@ async function refreshQueueCount() {
 
 // ------------------------------------------------------------ shell
 function render() {
-  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['families', 'Families'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
+  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators'], ['families', 'Families'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
   <header class="ad-top">
     <a href="/" class="ad-brand">${mark(24)}<span>${esc(data.site.name)} admin</span></a>
@@ -145,6 +146,8 @@ function render() {
 
 // ------------------------------------------------------------ views
 const views = {
+  curators: curatorsView,
+
   pins() {
     const f = pinFilter.toLowerCase();
     const list = data.pins.filter((p) => !f || `${p.title} ${p.category}`.toLowerCase().includes(f));
@@ -644,6 +647,7 @@ function bind() {
   });
   app.querySelectorAll('[data-qstatus]').forEach((b) => b.addEventListener('click', () => { queueStatus = b.dataset.qstatus; render(); }));
   if (tab === 'queue') loadQueue();
+  if (tab === 'curators') bindCurators(app);
   if (tab === 'site' && LIVE) loadMcp();
   if (tab === 'families') loadFamilies();
   document.getElementById('bu-files')?.addEventListener('change', async (e) => {
