@@ -23,6 +23,9 @@ services:
         value: "22"
       - key: DATA_DIR
         value: /var/data
+      # Render's proxy adds one X-Forwarded-For entry; the login lockout uses it to tell visitors apart.
+      - key: TRUST_PROXY
+        value: "1"
       - key: ADMIN_EMAIL
         value: admin@mosaic.local
       - key: ADMIN_PASSWORD

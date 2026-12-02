@@ -112,7 +112,7 @@ const content = {
     tagline: 'Crafts, animals, baking, science and other ideas to try, picked by grown-ups who care.',
   },
   settings: {
-    showLoginPrompt: true,
+    showLoginPrompt: false,
     homefeedCategories: [],
     blockedWords: [],
   },

@@ -180,7 +180,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, imageFetchOptions, screener: screenerOpt } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, imageFetchOptions, screener: screenerOpt } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -258,10 +258,20 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (u.role !== 'admin') throw httpError(403, 'Only the admin can do that.');
     return u;
   };
+  // The visitor's address. Behind a host's proxy (Render) every connection comes from the
+  // proxy, so with trustProxy = N we read the address that the Nth proxy from us appended to
+  // X-Forwarded-For. Entries further left are typed by the visitor and can't be trusted.
+  function clientIp(req) {
+    const socketIp = req.socket.remoteAddress || 'x';
+    if (!trustProxy) return socketIp;
+    const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return hops[hops.length - trustProxy] || socketIp;
+  }
   // Counts failed password attempts per address; too many in 15 minutes pauses logins from it.
   function tries(req) {
-    const ip = req.socket.remoteAddress || 'x';
+    const ip = clientIp(req);
     const now = Date.now();
+    if (loginTries.size > 10000) for (const [k, v] of loginTries) if (now > v.reset) loginTries.delete(k);
     const t = loginTries.get(ip) || { n: 0, reset: now + 15 * 60e3 };
     if (now > t.reset) { t.n = 0; t.reset = now + 15 * 60e3; }
     loginTries.set(ip, t);
@@ -571,6 +581,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     dataDir: process.env.DATA_DIR || undefined,
     adminEmail: process.env.ADMIN_EMAIL,
     adminPassword: process.env.ADMIN_PASSWORD,
+    trustProxy: Math.max(0, Number(process.env.TRUST_PROXY) || 0),
   });
   server.listen(port, () => console.log(`Mosaic is running at http://localhost:${port}`));
 }
