@@ -17,7 +17,7 @@ Your job is to catch the few that clearly are not. Look only at the picture (and
 
 Hold the picture back (ok: false) only when one of these is clearly shown, not just possible:
 - alcohol, drinking, smoking, vaping, drugs or drug gear
-- nudity, lingerie or swimwear modelling, sexual or suggestive poses, adult romance
+- nudity, lingerie or swimwear modelling, sexual or suggestive poses, adult romance, or a picture whose focus is someone's underwear or body
 - real violence, blood, injury, real weapons aimed or used, or gory or frightening horror
 - self-harm, dieting, weight loss, body measuring, "before and after" bodies, or rating and comparing looks
 - gambling, hate symbols, rude gestures, swear words written in the picture
@@ -26,6 +26,7 @@ Hold the picture back (ok: false) only when one of these is clearly shown, not j
 
 These are fine and must not be held back:
 - children or adults in ordinary clothes doing ordinary things, including smiling faces in craft, recipe or activity photos
+- ordinary family, party or dance photos where a skirt or dress moves or twirls, as long as the picture isn't about that
 - kitchen knives and tools used for cooking or crafts, toy or cardboard swords, cute or silly Halloween crafts
 - nail art, hair styles, friendship bracelets, outfits and room decor
 - everyday brand names that just happen to appear, such as on a cereal box or a pair of shoes
