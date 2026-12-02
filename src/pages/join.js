@@ -35,6 +35,7 @@ if (currentUser()) {
           <p class="wl-note">Your email is only used to log in. It’s never shown to kids or other families.</p>
           <p class="su-msg" id="j-msg" role="status" aria-live="polite"></p>
           <p class="lg-new">Already set up? <a href="/">Log in</a></p>
+          <p class="lg-new">New to Mosaic? <a href="/guide/${code ? `?code=${encodeURIComponent(code)}` : ''}">See how it works</a></p>
         </form>
       </div>
     </div>

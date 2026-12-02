@@ -5,6 +5,16 @@ Grown-ups decide what appears: every tile a kid adds is checked by a content fil
 then by a person before anyone else can see it, and parents can see everything their
 kids do.
 
+## First-timers: the guide (/guide/)
+
+`/guide/` is a public page that walks a new family, kid or curator through Mosaic and ends
+at **Ready to join?**. Invite links from Admin → Families open it with the invite code
+(`/guide/?code=...`), and its **Set up my family** buttons carry the code on to `/join/`.
+The log-in page links to it ("New to Mosaic? See how it works"), and signed-in people reach it
+from the **Help** button (the question mark in the side or bottom bar, and on the curator page).
+It shows no tiles and calls no private API. Its artwork (`public/guide/hero.webp`) was made in
+Tesseract; the editable project is kept outside the repo.
+
 ## Accounts
 
 - **Admin**: runs the site at `/admin/`.

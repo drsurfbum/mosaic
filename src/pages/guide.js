@@ -1,0 +1,68 @@
+// How Mosaic works: the first-timer guide at /guide/. Anyone can open it.
+// - Invite links from Admin -> Families open this page with ?code=...; every
+//   "Set up my family" button then goes to /join/?code=... so the code is filled in.
+// - Signed-in people (who reach it from the Help button) get a way back instead of sign-up.
+import '../guide.css';
+import { initAuth, currentUser } from '../auth.js';
+
+const code = (new URLSearchParams(location.search).get('code') || '').trim();
+const goodCode = /^[a-z0-9]{6,64}$/i.test(code) ? code : '';
+
+if (goodCode) {
+  const href = `/join/?code=${encodeURIComponent(goodCode)}`;
+  document.querySelectorAll('[data-join]').forEach((a) => { a.href = href; });
+  const top = document.querySelector('[data-join-top]');
+  if (top) { top.href = href; top.textContent = 'Set up my family'; }
+  const banner = document.querySelector('[data-invited]');
+  if (banner) banner.hidden = false;
+}
+
+const C = { kid: ['var(--p)', 'Kids'], par: ['var(--g)', 'Parents'], cur: ['var(--v)', 'Curators'], adm: ['var(--ink)', 'Admin'] };
+const Q = [
+  ['kid', 'How do I log in?', 'Go to Mosaic and type the username and password your parent made for you. You don’t need an email.'],
+  ['kid', 'I forgot my password.', 'Ask your parent. They can set a new one for you from their family page.'],
+  ['kid', 'It says my account is paused.', 'Your parent has paused it for now. Ask them about it; only they can turn it back on.'],
+  ['kid', 'Who can see my boards?', 'Only you and your grown-up (and the person who runs Mosaic). Your boards are just for you.'],
+  ['kid', 'Who can see my new tile?', 'Just you and your parent, until a grown-up checks it. After it’s approved, everyone on Mosaic can see it.'],
+  ['kid', 'Can I add a link to a website?', 'No. Kids add pictures from their device, which keeps everyone away from websites nobody has checked.'],
+  ['kid', 'Why can’t I upload my picture?', 'Pictures must be PNG, JPEG, GIF or WebP and up to 8 MB. If you’ve shared a lot today, Mosaic asks you to try again tomorrow.'],
+  ['par', 'I didn’t get an invite, or it says it expired.', 'Invites work once and only for 14 days. Ask the person who runs Mosaic to make you a new one.'],
+  ['par', 'Does my kid need an email address or phone?', 'No. Kids log in with a username and password you choose. No email, no phone number.'],
+  ['par', 'Can my kid have private tiles or secret boards?', 'No. Their boards are hidden from other kids, but never from you. You see every tile they save and share, including ones that were turned down.'],
+  ['par', 'Can photos of people be on Mosaic?', 'Yes, ordinary photos of kids and grown-ups doing crafts, cooking or playing are fine. Pictures that show where someone lives or goes to school are not.'],
+  ['par', 'How many kids can I add?', 'Up to 10 kid accounts per family.'],
+  ['par', 'Can other families see my email?', 'No. Your email is only used to log in and is never shown to kids or other families.'],
+  ['par', 'How do I stop my kid using Mosaic for a while?', 'Open My family, press See everything next to them, then Pause account. Press Unpause account when you’re ready.'],
+  ['par', 'Can my kid message other kids?', 'Not at the moment. Mosaic has no messaging; kids see and save tiles that grown-ups have approved.'],
+  ['cur', 'I lost my starting password.', 'Ask the admin. They can make a new starting password, and your old one stops working.'],
+  ['cur', 'Why does my Pinterest board only bring in some pins?', 'Pinterest only shares a board’s newest 25 or so pins. Import big boards in parts, or use the Add to Mosaic button on the pages you like.'],
+  ['cur', 'What does “held back” mean?', 'The word filter or the picture check wasn’t sure about that picture. Only the admin can approve it, so you can leave it.'],
+  ['cur', 'Do kids see that I added a tile?', 'No. Who added a tile is kept on the server and never shown to kids.'],
+  ['cur', 'Hide or delete?', 'Hide takes a tile off the site but keeps it so you can bring it back. Delete removes it for good.'],
+  ['adm', 'A kid tile was turned down by mistake.', 'Review queue → Not approved → find the tile → Approve. It goes live like any approved tile.'],
+  ['adm', 'Someone behaves badly.', 'On Families, press Pause next to the kid or Pause family. They can’t log in until you unpause them, and nothing is deleted.'],
+  ['adm', 'Why don’t links show on tiles?', 'Links only appear if their site is on Feed rules → Allowed link sites. An empty list means no links at all.'],
+  ['adm', 'Too many wrong passwords?', 'After 10 wrong tries, Mosaic makes that visitor wait a few minutes before trying again.'],
+];
+const list = document.getElementById('faq-list');
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const show = (f) => {
+  list.innerHTML = Q.filter((q) => f === 'all' || q[0] === f).map((q) => `<article class="qa" style="--c:${C[q[0]][0]}"><span class="who-t">${C[q[0]][1]}</span><h3>${esc(q[1])}</h3><p>${esc(q[2])}</p></article>`).join('');
+};
+const btns = [...document.querySelectorAll('.filters button')];
+btns.forEach((b) => b.addEventListener('click', () => {
+  btns.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  show(b.dataset.f);
+}));
+show('all');
+
+// Signed in (opened from the Help button): swap sign-up for a way back.
+initAuth().then(() => {
+  const u = currentUser();
+  if (!u) return;
+  const back = { parent: '/family/', curator: '/curator/', admin: '/admin/' }[u.role] || '/homefeed/';
+  document.querySelector('[data-signed-out]').hidden = true;
+  const box = document.querySelector('[data-signed-in]');
+  box.hidden = false;
+  box.querySelector('[data-back]').href = back;
+});

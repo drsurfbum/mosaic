@@ -37,6 +37,7 @@ if (currentUser()) {
       <div class="wl-brand">${mark(40)}<span>${esc(content.site?.name || 'Mosaic')}</span></div>
       <p class="wl-tag">A safe place for kids to collect and share ideas. Every tile is checked by a grown-up before anyone sees it.</p>
       ${loginForm(content, { title: 'Welcome back' })}
+      <a class="wl-tour" href="/guide/">New to Mosaic? See how it works</a>
     </div>
   </main>`;
   bindForms(document, { after: (u) => location.replace(home(u)) });

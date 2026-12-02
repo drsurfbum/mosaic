@@ -191,6 +191,7 @@ function render() {
       ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
       <a class="btn btn-gray" href="/homefeed/" target="_blank" rel="noopener">View site</a>
       <button class="btn btn-gray" data-act="account">Password</button>
+      <a class="btn btn-gray" href="/guide/#curators" target="_blank" rel="noopener">Help</a>
       <button class="btn btn-gray" type="button" data-feedback>Tell us</button>
       <button class="btn btn-gray" data-act="logout">Log out</button>
     </div>

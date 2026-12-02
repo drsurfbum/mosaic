@@ -30,7 +30,8 @@ export async function loadFamilies() {
   if (!invEl || !famEl) return;
   let data;
   try { data = await api('/api/admin/families'); } catch (err) { famEl.innerHTML = `<p class="ad-empty">${esc(err.message)}</p>`; return; }
-  const link = (code) => `${location.origin}/join/?code=${code}`;
+  // Invite links open the first-timer guide, which carries the code on to /join/.
+  const link = (code) => `${location.origin}/guide/?code=${code}`;
   const open = data.invites.filter((i) => i.status === 'open');
   invEl.innerHTML = open.length
     ? `<table class="ad-table"><thead><tr><th>For</th><th>Link to send</th><th>Expires</th><th></th></tr></thead><tbody>
