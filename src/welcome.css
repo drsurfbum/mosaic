@@ -12,5 +12,6 @@
 .lg-new a { color: var(--red); font-weight: 600; text-decoration: underline; }
 .wl-form { display: flex; flex-direction: column; gap: 10px; }
 .wl-form .ad-field span { font-size: 14px; font-weight: 600; }
+.wl-tour { font-size: 15px; font-weight: 600; color: #3b3355; text-decoration: underline; }
 .wl-note { font-size: 13px; line-height: 18px; color: var(--text-2); }
 @media (max-width: 480px) { .wl-brand { font-size: 26px; } .wl .lg-card { padding: 20px 18px; border-radius: 24px; } }

@@ -18,6 +18,7 @@ export default defineConfig({
         admin: r('admin/index.html'),
         curator: r('curator/index.html'),
         create: r('create/index.html'),
+        guide: r('guide/index.html'),
       },
     },
   },

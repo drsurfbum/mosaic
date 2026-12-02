@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Mosaic works | Mosaic</title>
+<meta name="description" content="Mosaic is a private, invite-only picture board for kids and their friends. Here's how it works and how to join.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/PlusJakartaSans.ttf" as="font" type="font/ttf" crossorigin>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mosaic">
+</head>
+<body>
+<!-- The first-timer guide: walks a new family, kid or curator through Mosaic and ends at
+     "Create your account". Anyone can open it; it shows no tiles and calls no private API.
+     Invite links from Admin -> Families land here with ?code=..., which guide.js carries
+     through to every "Set up your family" button (/join/?code=...). -->
+<header class="top">
+  <a class="brand" href="#top"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="3" fill="#6246ea"/><rect x="13" y="1" width="10" height="10" rx="3" fill="#ff8e3c"/><rect x="1" y="13" width="10" height="10" rx="3" fill="#2cb67d"/><rect x="13" y="13" width="10" height="10" rx="3" fill="#f25f9c"/></svg>Mosaic</a>
+  <nav class="nav" aria-label="Guide sections"><a href="#safety">How it stays safe</a><a href="#faq">Questions</a><a href="#join">Join</a></nav>
+  <div class="top-r" data-signed-out>
+    <a class="tbtn tbtn-g" href="/">Log in</a>
+    <a class="tbtn tbtn-p" href="#join" data-join-top>Create your account</a>
+  </div>
+  <div class="top-r" data-signed-in hidden>
+    <a class="tbtn tbtn-p" href="/homefeed/" data-back>Back to Mosaic</a>
+  </div>
+</header>
+
+<main id="top">
+<section class="band hero">
+  <div class="wrap hero-g">
+    <div class="hero-t">
+      <div class="invited" data-invited hidden><span>You've been invited to Mosaic. Take a quick look around, then set up your family.</span><a class="tbtn tbtn-p" href="/join/" data-join>Set up my family</a></div>
+      <h1>Welcome to Mosaic</h1>
+      <p class="lede">A private picture board for kids and their friends. Grown-ups choose what goes on it, kids save and share ideas they love, and every picture a kid adds is checked by a grown-up before anyone else sees it.</p>
+      <p class="pick">New here? Pick who you are for a 2-minute tour.</p>
+      <div class="wall">
+        <a class="role r-kid" href="#kids"><b>I'm a kid</b><span>Find ideas, make boards, share your own</span></a>
+        <a class="role r-par" href="#parents"><b>I'm a parent</b><span>Join, make kid logins, see it all</span></a>
+        <a class="role r-cur" href="#curators"><b>I'm a curator</b><span>Bring in pictures for the kids</span></a>
+        <a class="role r-adm" href="#admin"><b>I run Mosaic</b><span>Invites, reviews and rules</span></a>
+      </div>
+    </div>
+    <img class="hero-art" src="/guide/hero.webp" width="1200" height="900" alt="A wall of colourful Mosaic tiles, each a picture with a title: Jellyfish, Fox mask, Slime, Cupcakes, a saved Heart garland added by Maya, Rainbow, Skateboard, Flowers, Sailboat and Paper plane, beside a card that says Checked by a grown-up.">
+  </div>
+</section>
+
+<section class="band journey" id="safety">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>How a tile gets onto Mosaic</h2>
+      <p>A tile is one picture with a title, like a pin on a board. Nothing reaches kids until a grown-up has looked at it, and a kid's new tile stays private to them and their parent until then.</p>
+    </div>
+    <div class="lane">
+      <div class="lane-l">When a kid shares<small>Also parents</small></div>
+      <div class="route" style="--n:4"><span class="token" aria-hidden="true"></span>
+        <div class="stop"><i style="background:var(--pt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></i><h3>Kid adds a picture</h3><p>Uploads a photo and gives it a title. Only they and their parent can see it so far.</p></div>
+        <div class="stop"><i style="background:var(--ot)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--o)" stroke-width="2.5" stroke-linecap="round"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></svg></i><h3>Two automatic checks</h3><p>A word filter turns down grown-up subjects at once. A picture check looks at the photo itself.</p></div>
+        <div class="stop"><i style="background:var(--vt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--v)" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/></svg></i><h3>A grown-up looks</h3><p>The admin sees the picture and what the checks found, then approves it or says no.</p></div>
+        <div class="stop end"><i style="background:rgba(255,255,255,.45)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#08311f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i><h3>Everyone can see it</h3><p>The tile joins the feed for every family on Mosaic.</p></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-l">When a curator brings pictures in<small>Trusted grown-ups</small></div>
+      <div class="route" style="--n:4">
+        <div class="stop"><i style="background:var(--vt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--v)" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M17 14v6M14 17h6"/></svg></i><h3>Into the Import inbox</h3><p>From a Pinterest board, any website, or picture files. Mosaic keeps its own copy.</p></div>
+        <div class="stop"><i style="background:var(--ot)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--o)" stroke-width="2.5" stroke-linecap="round"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></svg></i><h3>The same two checks</h3><p>Anything the word filter or picture check is unsure about is held back.</p></div>
+        <div class="stop stopv"><i style="background:var(--pt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/></svg></i><h3>Curator approves</h3><p>Nothing goes to kids until a curator picks it. Held-back pictures need the admin.</p></div>
+        <div class="stop end"><i style="background:rgba(255,255,255,.45)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#08311f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i><h3>Live for the kids</h3><p>The admin can still hide or change any tile later.</p></div>
+      </div>
+    </div>
+    <p class="note">Mosaic is invite-only. There's no public sign-up, nothing can be seen without logging in, kids never need an email address, and there are no secret tiles or boards a parent can't see.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="sec-h"><h2>Who's who</h2><p>Four kinds of account. Each one gets its login from someone else, so nobody can wander in on their own.</p></div>
+    <div class="who">
+      <div><h3><i class="dot" style="background:var(--p)"></i>Kid</h3><dl><dt>Gets a login from</dt><dd>Their parent</dd><dt>Logs in with</dt><dd>A username and password</dd><dt>Logs in at</dt><dd>The Mosaic front page</dd></dl></div>
+      <div><h3><i class="dot" style="background:var(--g)"></i>Parent</h3><dl><dt>Gets a login from</dt><dd>An invite link from the admin</dd><dt>Logs in with</dt><dd>Their email and password</dd><dt>Logs in at</dt><dd>The Mosaic front page</dd></dl></div>
+      <div><h3><i class="dot" style="background:var(--v)"></i>Curator</h3><dl><dt>Gets a login from</dt><dd>The admin, with a starting password</dd><dt>Logs in with</dt><dd>Their email and password</dd><dt>Logs in at</dt><dd>The curator page, <span class="path">/curator/</span></dd></dl></div>
+      <div><h3><i class="dot" style="background:var(--ink)"></i>Admin</h3><dl><dt>Gets a login from</dt><dd>Mosaic itself, the first time it starts</dd><dt>Logs in with</dt><dd>Email and password</dd><dt>Logs in at</dt><dd>The admin page, <span class="path">/admin/</span></dd></dl></div>
+    </div>
+  </div>
+</section>
+
+<!-- KIDS -->
+<section id="kids" class="k">
+  <div class="ghead g-kid"><div class="wrap"><div><span class="tag">For kids</span><h2>Your boards, your ideas</h2></div><p>Find crafts, animals, recipes and more. Save the ones you love onto your own boards. Share your own pictures, and a grown-up will check them before your friends can see them.</p></div></div>
+  <div class="band gband"><div class="wrap guide">
+    <ol class="steps">
+      <li><h3>Log in</h3><p>Go to Mosaic and type the <b>username</b> and <b>password</b> your parent gave you, then press <span class="ui">Log in</span>. Tap the little eye to see what you typed.</p></li>
+      <li><h3>Look around</h3><p><span class="ui">Home feed</span> (the house) shows new tiles. <span class="ui">Explore</span> (the compass) has topics like Animals, Crafts and Slime. Or type in <span class="ui">Search tiles</span> at the top.</p></li>
+      <li><h3>Save to your own boards</h3><p>Open a tile and press <span class="ui">Save</span>. Pick one of your boards, or type a name like "Slime ideas" and press <span class="ui">Make board</span>. Only you and your grown-up can see your boards.</p></li>
+      <li><h3>Find what you saved</h3><p>Press the circle with your first letter in the top corner. Your boards and all your saved tiles are there.</p></li>
+      <li><h3>Add your own tile</h3><p>Press the <span class="ui">+</span> button (<span class="ui">Add a tile</span>). Choose a picture from your device, give it a title, add a topic if you like, then press <span class="ui">Send to be checked</span>.</p></li>
+      <li><h3>Wait for a grown-up</h3><p>Under <b>Your tiles</b> you'll see how it's going. <span class="chip c-wait">Waiting for a grown-up to check it</span> means only you and your parent can see it for now. <span class="chip c-ok">Approved: everyone can see it</span> means it's on Mosaic!</p></li>
+      <li><h3>If it says Not approved</h3><p>There will be a short note telling you why. It's not because you did anything wrong. Try a different idea, or ask your parent. <a href="#turned-down">See why tiles get turned down.</a></p></li>
+      <li><h3>Forgot your password?</h3><p>Ask your parent. They can give you a new one in a minute. Kids can't change their own password.</p></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Paper heart garland · Save</span></div><div class="in">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div style="font-weight:800;font-size:18px">Save to a board</div><span class="btng" style="background:var(--v);color:#fff;border-color:var(--v)">Saved</span></div>
+        <div class="mb">
+          <div class="mb-i on"><span class="th" style="background:linear-gradient(135deg,#ffc6dc,#f25f9c)"></span>Room ideas<em>Saved here</em></div>
+          <div class="mb-i"><span class="th" style="background:linear-gradient(135deg,#c8f0dd,#2cb67d)"></span>Slime ideas</div>
+          <div class="mb-i"><span class="th" style="background:linear-gradient(135deg,#bfe2ff,#3da9fc)"></span>Things to bake</div>
+        </div>
+        <div class="f">New board name, like "Slime ideas"</div><span class="btnm">Make board</span>
+        <p style="font-size:13px;color:var(--mute);margin-top:10px;text-align:center">Only you and your grown-up can see your boards.</p>
+      </div></figure>
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Add a tile · Your tiles</span></div><div class="in">
+        <div class="row"><div class="th" style="background:linear-gradient(135deg,#c9b8ff,#6246ea)"></div><div><h4>Rainbow slime</h4><span class="chip c-wait">Waiting for a grown-up to check it</span><small>Only you (and your parent) can see this for now.</small></div></div>
+        <div class="row"><div class="th" style="background:linear-gradient(135deg,#ffd3b0,#ff8e3c)"></div><div><h4>My paper fox</h4><span class="chip c-ok">Approved: everyone can see it</span></div></div>
+        <div class="row"><div class="th" style="background:linear-gradient(135deg,#ffc6dc,#f25f9c)"></div><div><h4>Pizza party</h4><span class="chip c-no">Not approved</span><div class="why">Please use a different picture. This one shows our street address.</div></div></div>
+      </div><figcaption class="cap">Example tiles. Your list shows the newest first.</figcaption></figure>
+    </div>
+  </div></div>
+</section>
+
+<!-- PARENTS -->
+<section id="parents" class="pa">
+  <div class="ghead g-par"><div class="wrap"><div><span class="tag">For parents</span><h2>Set up your family in five minutes</h2></div><p>You make your kids' logins yourself, and you can see everything they do: every tile they save, every board they make, every tile they share (even ones that weren't approved), and when they log in.</p></div></div>
+  <div class="band gband"><div class="wrap guide">
+    <ol class="steps">
+      <li><h3>Open your invite link</h3><p>You'll get a link from the person who runs Mosaic, by text or email. It works <b>once</b>, for <b>14 days</b>, and it brings you to this page with your invite code already filled in.</p></li>
+      <li><h3>Make your parent account</h3><p>Press <span class="ui">Set up my family</span>. Type your first name, your email and a password of 8 or more characters, then press <span class="ui">Create my parent account</span>. Your email is only used to log in. Kids and other families never see it.</p></li>
+      <li><h3>Add a kid</h3><p>On <b>My family</b>, fill in <b>Add a kid</b>: a first name or nickname, a username, and a password. Press <span class="ui">Add kid account</span>. Write the username and password down for them.</p></li>
+      <li><h3>Pick a safe username</h3><p>3 to 24 letters or numbers; dots, dashes and underscores are fine. Don't use their full name. Something like <b>sunny.day</b> or <b>maya_draws</b> works well.</p></li>
+      <li><h3>Help them log in</h3><p>Kids log in on the same front page as you, with their username instead of an email.</p></li>
+      <li><h3>See everything</h3><p>Press <span class="ui">See everything</span> next to a kid to see their boards, saved tiles, every tile they shared and why any was turned down, and an activity log with times.</p></li>
+      <li><h3>Change a password or pause</h3><p><span class="ui">Change password</span> logs your kid out everywhere and they log back in with the new one. <span class="ui">Pause account</span> stops them logging in until you unpause it.</p></li>
+      <li><h3>Tell us what you think</h3><p>Mosaic is new. The speech-bubble button sends a note straight to the person who runs it.</p></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Set up your family</span></div><div class="in">
+        <div style="font-weight:800;font-size:22px">Set up your family</div><div style="font-size:14px;color:var(--mute)">Parents only.</div>
+        <span class="lbl">Invite code</span><div class="f on">a41f09c2bd7e</div>
+        <span class="lbl">Your first name</span><div class="f">Jess</div>
+        <span class="lbl">Your email</span><div class="f">jess@example.com</div>
+        <span class="btnm">Create my parent account</span>
+      </div></figure>
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>My family · Maya</span></div><div class="in">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:19px">Maya <span style="font-weight:500;color:var(--mute);font-size:14px">@sunny.day</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="btng">Change password</span><span class="btng">Pause account</span></div></div>
+        <div style="font-weight:700;font-size:14px;margin-top:14px">Activity</div>
+        <ol class="log"><li><time>Nov 29, 4:12 PM</time><span>Shared a tile for review: <b>Rainbow slime</b></span></li><li><time>Nov 29, 4:05 PM</time><span>Saved a tile to a board: <b>Paper plate jellyfish</b></span></li><li><time>Nov 28, 6:40 PM</time><span>A tile was approved: <b>My paper fox</b></span></li><li><time>Nov 28, 6:31 PM</time><span>Logged in</span></li></ol>
+      </div><figcaption class="cap">Example family. Names and times are made up.</figcaption></figure>
+    </div>
+  </div></div>
+</section>
+
+<!-- CURATORS -->
+<section id="curators" class="cu">
+  <div class="ghead g-cur"><div class="wrap"><div><span class="tag">For curators</span><h2>Fill the board for the kids</h2></div><p>Curators are the trusted grown-ups who choose the tiles kids see. You bring pictures into your Import inbox, look them over, and approve the good ones.</p></div></div>
+  <div class="band gband"><div class="wrap guide">
+    <ol class="steps">
+      <li><h3>Get your login</h3><p>The admin makes your curator account and gives you a <b>starting password</b> in person or by text. Go to <span class="path">/curator/</span> on Mosaic and log in with your email and that password. Mosaic then asks you to choose your own.</p></li>
+      <li><h3>Bring in a Pinterest board</h3><p>On <b>Import inbox</b>, open a <b>public</b> board on Pinterest, copy its address from the top of the browser, paste it in and press <span class="ui">Import board</span>. Pinterest only shares a board's newest 25 or so pins.</p></li>
+      <li><h3>Or any website</h3><p>Drag the <span class="ui">＋ Add to Mosaic</span> button up to your browser's bookmarks bar. On a craft blog or recipe site, press it to pick that page's pictures and send them to your inbox.</p></li>
+      <li><h3>Or your own pictures</h3><p>Press <span class="ui">Choose pictures…</span>, or paste picture addresses. Photos are shrunk and their hidden location data is removed.</p></li>
+      <li><h3>Look, title, approve</h3><p>Everything waits under <b>Waiting</b>. Give each picture a short title and a topic, tick the ones you want, choose a board if you like, and press <span class="ui">Approve</span>. Press <span class="ui">Skip</span> for the rest.</p></li>
+      <li><h3>Held back?</h3><p>If the word filter or picture check is unsure about a picture, it's marked as held back. Only the admin can approve those, so leave them be.</p></li>
+      <li><h3>Fix or take down a tile</h3><p>On <b>Tiles</b>, find yours and press <span class="ui">Edit</span>. <b>Hide</b> takes it off the site but keeps it; delete removes it for good.</p></li>
+      <li><h3>Topics and boards</h3><p>Topics are how kids browse (Animals, Crafts, Slime). Boards are collections, like "Rainy day crafts". Add both on <b>Topics &amp; boards</b>.</p></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Mosaic curators · Import inbox</span></div><div class="in">
+        <div class="ib-src"><div>A Pinterest board<small>Paste its address</small></div><div>Any website<small>＋ Add to Mosaic</small></div><div>Picture files<small>Choose pictures…</small></div></div>
+        <div class="drafts">
+          <div><div class="th" style="background:linear-gradient(135deg,#bfe2ff,#3da9fc)"></div><div class="f on">Paper plate jellyfish</div><div class="f">Crafts</div></div>
+          <div><div class="th" style="background:linear-gradient(135deg,#c8f0dd,#2cb67d)"></div><div class="f on">Pinecone bird feeder</div><div class="f">Nature</div></div>
+          <div><div class="th held" style="background:linear-gradient(135deg,#ffe28a,#f4c20d)"></div><div class="f on">Lemon party</div><div class="f" style="color:var(--pi)">Held back</div></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="btng" style="background:var(--v);color:#fff;border-color:var(--v)">Approve 2</span><span class="btng">Skip</span></div>
+      </div><figcaption class="cap">Example inbox. Held-back pictures wait for the admin.</figcaption></figure>
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Good tiles</span></div><div class="in" style="font-size:15px">
+        <p style="margin-bottom:10px"><b>Look at every picture yourself.</b> <span style="color:var(--mute)">The checks help, but you're the real filter.</span></p>
+        <p style="margin-bottom:10px"><b>People are fine.</b> <span style="color:var(--mute)">Ordinary photos of kids and grown-ups doing crafts, cooking or playing are welcome.</span></p>
+        <p style="margin-bottom:10px"><b>Leave out private details.</b> <span style="color:var(--mute)">No names with schools, addresses, phone numbers or licence plates.</span></p>
+        <p style="margin-bottom:10px"><b>Short, clear titles.</b> <span style="color:var(--mute)">"Paper plate jellyfish" beats "Craft idea 3".</span></p>
+        <p><b>Skip body image and looks.</b> <span style="color:var(--mute)">No dieting, makeup glow-ups, or comparing kids' looks.</span></p>
+      </div></figure>
+    </div>
+  </div></div>
+</section>
+
+<!-- ADMIN -->
+<section id="admin" class="ad">
+  <div class="ghead g-adm"><div class="wrap"><div><span class="tag">For the admin</span><h2>Running Mosaic</h2></div><p>Everything happens on the admin page. These are the jobs you'll do most: letting people in, checking kids' tiles, and setting the rules.</p></div></div>
+  <div class="band gband"><div class="wrap guide">
+    <ol class="steps">
+      <li><h3>Invite a parent</h3><p><b>Families</b> → type who it's for (only you see it, e.g. "Maya's mom") → <span class="ui">Make invite</span> → <span class="ui">Copy</span> the link and text it to them. The link opens this guide with their code ready. Each link works once, for 14 days.</p></li>
+      <li><h3>Add a curator</h3><p><b>Curators</b> → enter their name and email. Mosaic shows a starting password <b>once</b>. Give it to them in person or by text; they pick their own when they first log in.</p></li>
+      <li><h3>Check kids' tiles</h3><p><b>Review queue</b> shows a count when tiles are waiting, with what the picture check found. Fix the title or topic if needed, then <span class="ui">Approve</span> or <span class="ui">Don't approve</span>. Any reason you type is what the kid sees, so keep it kind.</p></li>
+      <li><h3>Decide on held-back pictures</h3><p>In the curator page's <b>Import inbox</b>, you're the only one who can approve held-back pictures: tick <b>Approve held pictures too</b> before you press <span class="ui">Approve</span>.</p></li>
+      <li><h3>Rescue a filter mistake</h3><p>Sometimes the word filter turns down an innocent kid tile. In the review queue, open <b>Not approved</b>, find it, and approve it.</p></li>
+      <li><h3>Set the rules</h3><p><b>Feed rules</b> holds your extra <b>Blocked words</b> (on top of the built-in list) and <b>Allowed link sites</b>. Links are hidden unless their site is on that list.</p></li>
+      <li><h3>Pause someone</h3><p>On <b>Families</b>, <span class="ui">Pause family</span> or <span class="ui">Pause</span> next to one kid stops those logins straight away, without deleting anything.</p></li>
+      <li><h3>Read the feedback</h3><p>Notes from the <b>Tell us</b> button land in <b>Feedback</b>. Mosaic also saves a backup of everything once a day.</p></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Admin · Review queue (2)</span></div><div class="in">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"><span class="btng" style="background:var(--v);color:#fff;border-color:var(--v)">Waiting</span><span class="btng">Approved</span><span class="btng">Not approved</span></div>
+        <div class="row"><div class="th" style="background:linear-gradient(135deg,#c9b8ff,#6246ea)"></div><div><h4>Rainbow slime</h4><small>From Maya (@sunny.day) · Crafts · Picture checked</small><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><span class="btng" style="background:var(--v);color:#fff;border-color:var(--v)">Approve</span><span class="btng">Don't approve</span></div></div></div>
+        <div class="row"><div class="th" style="background:linear-gradient(135deg,#bfe2ff,#3da9fc)"></div><div><h4>Snow fort</h4><small>From Leo (@leo.builds) · Outdoors · Picture checked</small><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><span class="btng" style="background:var(--v);color:#fff;border-color:var(--v)">Approve</span><span class="btng">Don't approve</span></div></div></div>
+      </div><figcaption class="cap">Example queue.</figcaption></figure>
+      <figure class="shot" style="margin:0"><div class="bar"><i></i><i></i><i></i><span>Admin · Families</span></div><div class="in">
+        <span class="lbl" style="margin-top:0">Who it's for (only you see this)</span><div class="f on">Maya's mom</div><span class="btnm">Make invite</span>
+        <p style="font-size:13.5px;color:var(--mute);margin-top:12px">Each code works once, for 14 days.</p>
+      </div></figure>
+    </div>
+  </div></div>
+</section>
+
+<!-- TURNED DOWN -->
+<section class="band no" id="turned-down">
+  <div class="wrap nogrid">
+    <div>
+      <h2>Why was my tile turned down?</h2>
+      <p style="margin-top:14px;font-size:18px;color:var(--mute)">There are only two ways a tile gets a "Not approved". Neither means anyone is in trouble.</p>
+      <div class="bans" aria-label="Subjects Mosaic never shares">
+        <span>Drugs or smoking</span><span>Alcohol</span><span>Eating disorders or extreme dieting</span><span>Sexual content</span><span>Violence or weapons</span><span>Self-harm</span><span>Gambling</span><span>Hate or bullying</span>
+      </div>
+      <p style="margin-top:14px;font-size:15px;color:var(--mute)">This list is built in and can't be switched off. The admin can add more blocked words of their own.</p>
+    </div>
+    <div class="reasons">
+      <div><h3>1. The filter caught a word</h3><p>If the title, description or topic mentions one of these subjects, the tile is turned down the moment it's sent. The kid sees which kind of subject, never the word itself:</p><p class="quote">"Mosaic can't share tiles about alcohol. Try a different idea!"</p></div>
+      <div><h3>2. A grown-up said no</h3><p>The admin looked at the picture and decided it wasn't right for Mosaic, for example because it shows an address or a name with a school. If they wrote a reason, it shows under the tile.</p></div>
+      <div><h3>Was it a mistake?</h3><p>Filters sometimes get it wrong: a tile called "Water gun fun" or "Bath bomb recipe" trips the weapons check. Kids can tell their parent, and the admin can approve it from the <b>Not approved</b> list. Parents always see the exact reason on <b>See everything</b>.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="band" id="faq">
+  <div class="wrap">
+    <div class="sec-h"><h2>Questions people ask first</h2><p>Choose who you are to narrow the list, or read them all.</p></div>
+    <div class="filters" role="group" aria-label="Show questions for">
+      <button type="button" data-f="all" aria-pressed="true">Everyone</button><button type="button" data-f="kid" aria-pressed="false">Kids</button><button type="button" data-f="par" aria-pressed="false">Parents</button><button type="button" data-f="cur" aria-pressed="false">Curators</button><button type="button" data-f="adm" aria-pressed="false">Admin</button>
+    </div>
+    <div class="faq" id="faq-list"></div>
+  </div>
+</section>
+
+<!-- JOIN -->
+<section class="band join" id="join">
+  <div class="wrap">
+    <div class="sec-h"><h2>Ready to join?</h2><p>Mosaic is invite-only, so every account starts with someone who knows you. Here's how to get yours.</p></div>
+    <div class="join-g">
+      <div class="jc" style="--c:var(--g)">
+        <h3>Parents</h3>
+        <ol><li>Open the invite link you were sent, or have your invite code ready.</li><li>Create your parent account.</li><li>Add a login for each of your kids.</li></ol>
+        <a class="tbtn tbtn-p" href="/join/" data-join>Set up my family</a>
+      </div>
+      <div class="jc" style="--c:var(--p)">
+        <h3>Kids</h3>
+        <p>Your parent makes your login. Once they've set up your family, they'll give you a username and password to log in with.</p>
+        <a class="tbtn tbtn-g" href="/">I have my login</a>
+      </div>
+      <div class="jc" style="--c:var(--v)">
+        <h3>Curators</h3>
+        <p>The admin makes your curator login and gives you a starting password. Then log in on the curator page and choose your own.</p>
+        <a class="tbtn tbtn-g" href="/curator/">Curator log-in</a>
+      </div>
+    </div>
+    <p class="have">No invite yet? Ask the family who told you about Mosaic. Already have an account? <a href="/">Log in</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <div><svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="3" fill="#6246ea"/><rect x="13" y="1" width="10" height="10" rx="3" fill="#ff8e3c"/><rect x="1" y="13" width="10" height="10" rx="3" fill="#2cb67d"/><rect x="13" y="13" width="10" height="10" rx="3" fill="#f25f9c"/></svg><h2 style="margin-top:16px;color:#fff">Still stuck?</h2></div>
+    <div><p>Kids, ask your parent; they can set a new password in a minute. Curators, ask the admin for a new starting password. Parents, ask the person who invited you, or press <b>Tell us</b> once you're logged in.</p><small>Names, codes and pictures in the screens above are examples.</small></div>
+  </div>
+</footer>
+<script type="module" src="/src/pages/guide.js"></script>
+</body>
+</html>
