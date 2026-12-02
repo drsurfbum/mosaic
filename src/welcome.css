@@ -10,6 +10,7 @@
 .lg-help { font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 14px; }
 .lg-new { font-size: 15px; margin-top: 10px; }
 .lg-new a { color: var(--red); font-weight: 600; text-decoration: underline; }
+.lg-help a { color: var(--red); font-weight: 600; text-decoration: underline; }
 .wl-form { display: flex; flex-direction: column; gap: 10px; }
 .wl-form .ad-field span { font-size: 14px; font-weight: 600; }
 .wl-tour { font-size: 15px; font-weight: 600; color: #3b3355; text-decoration: underline; }

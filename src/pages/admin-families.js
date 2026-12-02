@@ -1,4 +1,5 @@
-// Admin "Families" tab: invite parents, see every family, pause an account.
+// Admin "Families" tab: invite parents, see every family, pause an account, make a
+// password reset link for a parent.
 // Mosaic has no open sign-up. A parent joins with an invite code made here, then makes
 // their own kids' accounts and can see everything those kids do.
 import { esc } from '../ui.js';
@@ -43,7 +44,9 @@ export async function loadFamilies() {
       <div class="ad-fam">
         <h4>${esc(p.displayName)} <span class="ad-small">${esc(p.email)} · joined ${esc(when(p.created))} · last log-in ${esc(when(p.lastLogin))}</span>
           ${p.paused ? '<span class="ad-tag">Paused</span>' : ''}
-          <button class="ad-link" data-pause="${esc(p.id)}" data-paused="${p.paused ? '1' : ''}">${p.paused ? 'Unpause' : 'Pause family'}</button></h4>
+          <button class="ad-link" data-pause="${esc(p.id)}" data-paused="${p.paused ? '1' : ''}">${p.paused ? 'Unpause' : 'Pause family'}</button>
+          ${p.paused ? '' : `<button class="ad-link" data-reset-link="${esc(p.id)}">Password reset link</button>`}</h4>
+        <div class="ad-small" data-reset-out="${esc(p.id)}" hidden></div>
         ${p.kids.length ? `<ul>${p.kids.map((k) => `<li>${esc(k.displayName)} <span class="ad-small">@${esc(k.username)} · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved${k.paused ? ' · paused' : ''}</span>
           <button class="ad-link" data-pause="${esc(k.id)}" data-paused="${k.paused ? '1' : ''}">${k.paused ? 'Unpause' : 'Pause'}</button></li>`).join('')}</ul>` : '<p class="ad-small">No kid accounts yet.</p>'}
       </div>`).join('')
@@ -64,6 +67,19 @@ export async function loadFamilies() {
   invEl.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/admin/invites/${b.dataset.cancel}`, { method: 'DELETE' });
     loadFamilies();
+  }));
+  // For a parent who forgot their password when reset emails aren't set up (or didn't arrive).
+  famEl.querySelectorAll('[data-reset-link]').forEach((b) => b.addEventListener('click', async () => {
+    const out = famEl.querySelector(`[data-reset-out="${b.dataset.resetLink}"]`);
+    try {
+      const { link, hours } = await api(`/api/admin/users/${b.dataset.resetLink}/reset-link`, { method: 'POST' });
+      const full = location.origin + link;
+      out.hidden = false;
+      out.innerHTML = `Send this link to the parent yourself (by text or in person). It works once, for ${hours} hours, and replaces any earlier link: <span class="ad-code">${esc(full)}</span> <button class="ad-link" type="button">Copy</button>`;
+      out.querySelector('button').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(full); e.target.textContent = 'Copied'; } catch (_) { e.target.textContent = 'Select and copy'; }
+      });
+    } catch (err) { alert(err.message); }
   }));
   famEl.querySelectorAll('[data-pause]').forEach((b) => b.addEventListener('click', async () => {
     try {

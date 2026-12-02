@@ -3,6 +3,8 @@
 # (Render generates the password; see it on the service's Environment page). Change the
 # password afterwards under Site & settings.
 # Optional: add ANTHROPIC_API_KEY on the Environment page to turn on the picture check.
+# Optional: add RESEND_API_KEY and MAIL_FROM (a sender on a domain verified at resend.com)
+# to turn on password reset emails for parents. Render supplies the site address itself.
 services:
   - type: web
     name: mosaic

@@ -10,10 +10,11 @@
     "test:time": "node server/screen-time-test.mjs",
     "test:curator": "node server/curator-test.mjs",
     "test:beta": "node server/beta-test.mjs",
-    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta && npm run -s test:inbox && npm run -s test:boards && npm run -s test:lockout && npm run -s test:time",
+    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta && npm run -s test:inbox && npm run -s test:boards && npm run -s test:lockout && npm run -s test:time && npm run -s test:reset",
     "test:inbox": "node server/inbox-test.mjs",
     "test:boards": "node server/boards-test.mjs",
-    "test:lockout": "node server/lockout-test.mjs"
+    "test:lockout": "node server/lockout-test.mjs",
+    "test:reset": "node server/reset-test.mjs"
   },
   "devDependencies": {
     "vite": "^6.0.0"

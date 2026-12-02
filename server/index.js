@@ -5,7 +5,8 @@
 //   - nothing is shown to anyone who isn't signed in
 //   - picture uploads (PNG, JPEG, GIF, WebP; checked by their bytes)
 //   - tiles kids share: checked by the content filter, then by a person (moderation.js)
-// Run with `npm start` (PORT, DATA_DIR, ADMIN_EMAIL, ADMIN_PASSWORD are optional).
+// Run with `npm start` (PORT, DATA_DIR, ADMIN_EMAIL, ADMIN_PASSWORD are optional;
+// RESEND_API_KEY + MAIL_FROM turn on password reset emails).
 import http from 'node:http';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -23,6 +24,8 @@ import { createBeta } from './beta.js';
 import { createMyBoards } from './my-boards.js';
 import { createInbox } from './inbox.js';
 import { createScreener } from './screen.js';
+import { createMailer } from './mailer.js';
+import { createPasswordReset } from './password-reset.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -181,7 +184,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, imageFetchOptions, screener: screenerOpt } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, imageFetchOptions, screener: screenerOpt, mailer: mailerOpt, publicUrl = '' } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -289,6 +292,13 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const accounts = createAccounts({
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, newId,
   });
+  const mailer = mailerOpt || createMailer({ log });
+  const passwordReset = createPasswordReset({
+    S, db, str, httpError, hashPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, mailer, log, userView,
+    clientIp,
+    publicUrl: String(publicUrl || '').replace(/\/+$/, ''),
+    logActivity: (...a) => accounts.logActivity(...a),
+  });
   const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
@@ -321,6 +331,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       return send(res, 200, { ok: true });
     }
     if ((await accounts.route(req, res, url)) !== false) return;
+    if ((await passwordReset.route(req, res, url)) !== false) return;
     if ((await beta.route(req, res, url)) !== false) return;
     if ((await myBoards.route(req, res, url)) !== false) return;
 
@@ -595,6 +606,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     adminEmail: process.env.ADMIN_EMAIL,
     adminPassword: process.env.ADMIN_PASSWORD,
     trustProxy: Math.max(0, Number(process.env.TRUST_PROXY) || 0),
+    // Password reset emails: see server/mailer.js. Render sets RENDER_EXTERNAL_URL itself.
+    mailer: createMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM }),
+    publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '',
   });
   server.listen(port, () => console.log(`Mosaic is running at http://localhost:${port}`));
 }
