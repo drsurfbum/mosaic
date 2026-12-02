@@ -2,6 +2,7 @@
 import { approvedSrc, approvedPin, pinSrc } from './images.js';
 import { approvedPins } from './store.js';
 import { currentUser, logIn, logOut, isSaved, toggleSave } from './auth.js';
+import './feedback.js';
 
 export { currentUser };
 
@@ -38,6 +39,7 @@ export const icon = {
   eye: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 4.5C6.5 4.5 2 9 1 12c1 3 5.5 7.5 11 7.5S22 15 23 12c-1-3-5.5-7.5-11-7.5m0 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9m0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/></svg>',
   info: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24m0 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20m-1.25-11h2.5v7h-2.5zm1.25-5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="m15.18 12 7.16-7.16a2.25 2.25 0 1 0-3.18-3.18L12 8.82 4.84 1.66a2.25 2.25 0 1 0-3.18 3.18L8.82 12l-7.16 7.16a2.25 2.25 0 1 0 3.18 3.18L12 15.18l7.16 7.16a2.25 2.25 0 1 0 3.18-3.18z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.5 2 2 5.9 2 10.7c0 2.6 1.3 5 3.5 6.6L4.6 22l5-2.6c.8.2 1.6.2 2.4.2 5.5 0 10-3.9 10-8.8S17.5 2 12 2m0 15.6c-.8 0-1.6-.1-2.4-.3l-.4-.1-2.5 1.3.4-2.4-.5-.3C4.9 14.5 4 12.7 4 10.7 4 7 7.6 4 12 4s8 3 8 6.7-3.6 6.9-8 6.9M7 9h10v2H7zm0 3h7v2H7z"/></svg>',
   arrowLeft: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.4 13.5H22v-3H8.4l5.6-5.6L11.9 2.8 2.7 12l9.2 9.2 2.1-2.1z"/></svg>',
   arrowRight: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.6 10.5H2v3h13.6L10 19.1l2.1 2.1 9.2-9.2-9.2-9.2L10 4.9z"/></svg>',
 };
@@ -73,6 +75,7 @@ export function appShell(content, active) {
     ${item('/ideas', 'ideas', icon.compass, 'Explore')}
     ${item('/create/', 'create', icon.plus, 'Add a tile')}
     ${currentUser()?.role === 'parent' ? item('/family/', 'family', icon.family, 'My family') : ''}
+    ${currentUser() ? `<button type="button" class="side-item" data-feedback aria-label="Tell us what you think" title="Tell us what you think">${icon.chat}</button>` : ''}
     ${currentUser()?.role === 'admin' ? `<a class="side-item side-bottom" href="/admin/" aria-label="Admin" title="Admin">${icon.gear}</a>` : ''}
   </div></nav>
   <header class="topbar"><div class="topbar-in">

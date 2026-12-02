@@ -44,7 +44,7 @@ const filtered = () => basePins().filter((p) => cat === 'All' || p.category === 
 setTitle(content, board ? board.title : q ? `${q} tiles` : 'Home feed');
 
 const heading = savedView
-  ? `<h1>Your saved tiles</h1><a class="feed-chip" href="/homefeed/">Back to feed</a>`
+  ? `<h1>Your saved tiles</h1><a class="feed-chip" href="/homefeed/">Back to feed</a><button class="feed-chip show-xs" data-feedback>Tell us</button><button class="feed-chip show-xs" data-logout>Log out</button>`
   : board
   ? `<h1>${esc(board.title)}</h1><span class="feed-chip">${esc(board.pinCount)} tiles${board.owner ? ` · ${esc(board.owner)}` : ''}</span><a class="feed-chip" href="/homefeed/">${icon.close} Clear</a>`
   : q

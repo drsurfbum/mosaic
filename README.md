@@ -137,3 +137,21 @@ entries, pin links to any other site are removed.
 parent and kid accounts, the parent's view, sign-in-only content, saving, uploads, the
 content filter, review, picture copying, link rules, admin saving and the MCP tools,
 then stops.
+
+## Hosting on Render (beta)
+
+`render.yaml` describes one Starter web service with a 1 GB disk mounted at `/var/data` (the database, pictures and backups live there).
+
+1. In Render, choose **New → Blueprint** and pick this repository.
+2. Fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` when asked. They're only used to create the admin login the first time Mosaic starts; change the password afterwards under **Site & settings**.
+3. Deploy. The health check is `/api/health`.
+
+Backups: once a day Mosaic copies its database to `/var/data/backups/db-YYYY-MM-DD.json` and keeps the last 14.
+
+## Feedback during the beta
+
+Everyone who's signed in has a **Tell us** button (the speech bubble in the side or bottom bar, and on the curator page). Notes land in **Admin → Feedback**.
+
+## Tests
+
+`npm test` runs all server checks (`test:server`, `test:curator`, `test:beta`).

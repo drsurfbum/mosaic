@@ -7,9 +7,14 @@
     "build": "vite build",
     "start": "node server/index.js",
     "test:server": "node server/selftest.mjs",
-    "test:curator": "node server/curator-test.mjs"
+    "test:curator": "node server/curator-test.mjs",
+    "test:beta": "node server/beta-test.mjs",
+    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta"
   },
   "devDependencies": {
     "vite": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

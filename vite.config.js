@@ -10,6 +10,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         home: r('index.html'),
+        notFound: r('404.html'),
         join: r('join/index.html'),
         family: r('family/index.html'),
         homefeed: r('homefeed/index.html'),

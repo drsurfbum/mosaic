@@ -18,6 +18,7 @@ import { createAccounts, userView, displayName } from './accounts.js';
 import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
 import { createCurator } from './curator.js';
+import { createBeta } from './beta.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +27,7 @@ const SESSION_DAYS = 30;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 
 // ------------------------------------------------------------------ helpers
@@ -176,7 +177,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, imageFetchOptions } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, imageFetchOptions } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -274,6 +275,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const accounts = createAccounts({
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, newId,
   });
+  const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
 
@@ -293,6 +295,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       return send(res, 200, { ok: true });
     }
     if ((await accounts.route(req, res, url)) !== false) return;
+    if ((await beta.route(req, res, url)) !== false) return;
 
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
@@ -505,12 +508,23 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (!file.startsWith(root)) return send(res, 403, 'Forbidden');
     if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
     else if (!existsSync(file) && existsSync(path.join(file, 'index.html'))) file = path.join(file, 'index.html');
-    if (!existsSync(file)) return send(res, 404, 'Not found');
+    if (!existsSync(file)) {
+      const notFound = path.join(root, '404.html');
+      if (existsSync(notFound)) {
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return createReadStream(notFound).pipe(res);
+      }
+      return send(res, 404, 'Not found');
+    }
     return serveFile(res, file, file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
   }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    // Mosaic is never shown inside another site, and never tells other sites where kids came from.
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     try {
       if (url.pathname === '/mcp') await mcpEndpoint(req, res);
       else if (url.pathname.startsWith('/api/')) await api(req, res, url);
@@ -525,9 +539,13 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   // Copy pictures from other websites onto this server, now and every few minutes.
   const timer = setInterval(copyPictures, 5 * 60e3);
   timer.unref();
-  server.on('close', () => clearInterval(timer));
+  // Daily backup of the database (checked every hour; one file per day, two weeks kept).
+  const backupTimer = autoBackup ? setInterval(() => { try { beta.backup(); } catch (e) { log(e); } }, 3600e3) : null;
+  backupTimer?.unref();
+  if (autoBackup) setImmediate(() => { try { beta.backup(); } catch (e) { log(e); } });
+  server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); });
   setImmediate(copyPictures);
-  return { server, db, localizer };
+  return { server, db, localizer, beta };
 }
 
 // Started directly: `node server/index.js`

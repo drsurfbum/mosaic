@@ -2,6 +2,7 @@
 // Pictures are shrunk in the browser (which also drops hidden photo data such as GPS
 // location), stored on the Mosaic server, then added as tiles. The server checks every
 // tile against the content bans and refuses anything that matches, with the reason.
+import '../feedback.js';
 import '../styles.css';
 import '../admin.css';
 import '../curator.css';
@@ -188,6 +189,7 @@ function render() {
       ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
       <a class="btn btn-gray" href="/homefeed/" target="_blank" rel="noopener">View site</a>
       <button class="btn btn-gray" data-act="account">Password</button>
+      <button class="btn btn-gray" type="button" data-feedback>Tell us</button>
       <button class="btn btn-gray" data-act="logout">Log out</button>
     </div>
   </header>
