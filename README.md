@@ -24,6 +24,12 @@ Tesseract; the editable project is kept outside the repo.
   no email. A parent can see every tile their kid saved or shared (including ones that
   weren't approved) and a log of their activity, change their password, or pause them.
 - Nothing is shown to anyone who isn't logged in; there is no open sign-up.
+- **Forgotten passwords**: a parent uses "reset it here" on the login card (`/reset/`) and
+  gets a one-time link by email (works for an hour; only the newest link counts; using it
+  signs them out everywhere else and sends a "password changed" email). The form gives the
+  same answer for any email, so it can't reveal who has an account. Kids can't reset their
+  own password; their parent changes it at `/family/`. If email isn't set up, or a parent
+  can't get the email, the admin can make a 24-hour reset link under Families and pass it on.
 
 ## How a kid's tile gets approved
 
@@ -157,6 +163,10 @@ then stops.
 1. In Render, choose **New → Blueprint** and pick this repository. Pushes to `main` deploy automatically.
 2. The admin login is `admin@mosaic.local` with a password Render generates: find `ADMIN_PASSWORD` on the service's **Environment** page. It's only used the first time Mosaic starts; change it afterwards under **Site & settings**.
 3. Optional: add `ANTHROPIC_API_KEY` on the Environment page to turn on the picture check.
+   Optional: add `RESEND_API_KEY` and `MAIL_FROM` (for example `Mosaic <hello@yourdomain.com>`,
+   on a domain verified at [resend.com](https://resend.com); the free plan covers 3,000 emails
+   a month) to turn on password reset emails. Render supplies the site's address
+   (`RENDER_EXTERNAL_URL`); set `PUBLIC_URL` to use a different one.
 4. The health check is `/api/health`.
 
 Backups: once a day Mosaic copies its database to `/var/data/backups/db-YYYY-MM-DD.json` and keeps the last 14.
@@ -177,4 +187,4 @@ Everyone who's signed in has a **Tell us** button (the speech bubble in the side
 
 ## Tests
 
-`npm test` runs all server checks (`test:server`, `test:curator`, `test:beta`).
+`npm test` runs all server checks (`test:server`, `test:curator`, `test:beta`, `test:inbox`, `test:boards`, `test:lockout`, `test:reset`).

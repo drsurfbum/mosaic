@@ -175,7 +175,7 @@ export function loginForm(content, { title = `Welcome to ${content.site?.name ||
       <div class="field-wrap"><input class="field field-lg" id="lg-pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
         <span class="field-icons"><button type="button" class="fi fi-btn" data-toggle-pass="lg-pass" aria-label="Show password">${icon.eye}</button></span></div>
       <button class="btn btn-red btn-block" type="submit">Log in</button>
-      <p class="lg-help">Forgot your password? Kids, ask your parent. Parents, ask the person who invited you.</p>
+      <p class="lg-help">Forgot your password? Parents, <a href="/reset/">reset it here</a>. Kids, ask your parent.</p>
       <p class="lg-new">Got an invite code? <a href="/join/">Set up your family</a></p>
       <p class="su-msg" role="status" aria-live="polite"></p>
     </form>
