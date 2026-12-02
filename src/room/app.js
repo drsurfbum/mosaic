@@ -46,6 +46,7 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     <div class="rm-stage">
       <canvas class="rm-canvas" aria-label="Your 3D room. Tap the floor to walk, tap a board to look at it."></canvas>
       <div class="rm-bubble" hidden></div>
+      <div class="rm-hint" hidden>Tap here to move it</div>
     </div>
     <header class="rm-top">
       <a class="rm-chip rm-home" href="${esc(homeHref)}">${ICON.back}<span>Mosaic</span></a>
@@ -83,6 +84,7 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     avatar: state.avatar,
     placements: state.placements,
     bubbleEl: $('.rm-bubble'),
+    hintEl: $('.rm-hint'),
     on: {
       view: (v) => {
         root.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('is-on', b.dataset.view === v));
@@ -92,7 +94,11 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
       boardClose: () => { if (panel === 'board') closePanel(); },
       avatarTap: () => { engine.wave(); engine.say(HELLOS[Math.floor(Math.random() * HELLOS.length)]); },
       placements: (list) => { state.placements = list; saveState(state); if (panel === 'decorate') renderDecorate(); },
-      select: () => { if (panel === 'decorate') renderDecorate(); },
+      select: (id) => {
+        if (panel === 'decorate') renderDecorate();
+        if (id && !state.moveHintDone) engine.showMoveHint();
+      },
+      moved: () => { state.moveHintDone = true; saveState(state); },
       blocked: () => toastQuick('That spot is taken. Try somewhere else!'),
     },
   });
