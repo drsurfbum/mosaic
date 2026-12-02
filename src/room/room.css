@@ -37,6 +37,15 @@ body.rm-body {
   margin-top: -10px;
 }
 .rm-bubble::after { content: ""; position: absolute; left: 50%; bottom: -9px; margin-left: -10px; border: 10px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.rm-hint {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1;
+  background: var(--rm-violet); color: #fff; font-weight: 800; font-size: 16px;
+  padding: 10px 16px; border-radius: 20px; white-space: nowrap; margin-top: -12px;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.7), 0 8px 24px rgba(98, 70, 234, 0.45);
+  animation: rm-bob 1.2s ease-in-out infinite;
+}
+.rm-hint::after { content: ""; position: absolute; left: 50%; bottom: -9px; margin-left: -10px; border: 10px solid transparent; border-top-color: var(--rm-violet); border-bottom: 0; }
+@keyframes rm-bob { 50% { margin-top: -20px; } }
 .rm-bubble.pop { animation: rm-pop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes rm-pop { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
 

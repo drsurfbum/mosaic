@@ -356,8 +356,11 @@ function buildFurniture(id) {
       add(rbox(0.54, 0.4, 0.54, 0.15), mat('#fff0b3', { emissive: '#ffe28a', emissiveIntensity: 0.55 }), 0, 1.45, 0);
       break;
     case 'bookshelf': {
-      add(rbox(1.42, 1.6, 0.44, 0.06), wood, 0, 0.8, 0);
-      add(rbox(1.26, 1.44, 0.04, 0.02), mat('#c98e5a'), 0, 0.8, -0.19, { cast: false });
+      // open-front case: sides, top, bottom and a darker back, so the books show
+      for (const sx of [-1, 1]) add(rbox(0.08, 1.6, 0.44, 0.03), wood, sx * 0.67, 0.8, 0);
+      add(rbox(1.42, 0.08, 0.44, 0.03), wood, 0, 1.56, 0);
+      add(rbox(1.42, 0.1, 0.44, 0.03), wood, 0, 0.05, 0);
+      add(rbox(1.3, 1.5, 0.04, 0.02), mat('#c98e5a'), 0, 0.8, -0.2, { cast: false });
       const colors = ['#ff8fa3', '#7cc4ff', '#ffd36b', '#8fd6a8', '#b49cff', '#ffffff'];
       for (let shelf = 0; shelf < 3; shelf++) {
         const y = 0.22 + shelf * 0.5;
@@ -470,6 +473,28 @@ export function createRoomEngine(canvas, opts = {}) {
   tapDot.position.y = 0.05;
   scene.add(tapDot);
   let tapDotT = 0;
+
+  // first-time "tap here to move it" hint: a glowing spot on the floor plus a label above it
+  const glowTex = canvasTexture(128, 128, (c, w, h) => {
+    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.35, 'rgba(200,180,255,0.75)');
+    g.addColorStop(1, 'rgba(140,110,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
+  const hint = new THREE.Group();
+  const hintGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  hintGlow.rotation.x = -Math.PI / 2;
+  const hintRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.48, 40), new THREE.MeshBasicMaterial({ color: '#7a5cff', transparent: true, opacity: 0.9, depthWrite: false }));
+  hintRing.rotation.x = -Math.PI / 2;
+  hintRing.position.y = 0.01;
+  hint.add(hintGlow, hintRing);
+  hint.position.y = 0.07;
+  hint.visible = false;
+  scene.add(hint);
+  const hintEl = opts.hintEl || null;
+  let hintCand = null;
 
   // ---------- boards
   let boards = [];
@@ -808,6 +833,35 @@ export function createRoomEngine(canvas, opts = {}) {
     const { w, d } = footprint(cur);
     return { ...cur, i: Math.round((p.x + HALF) / CELL - w / 2), j: Math.round((p.z + HALF) / CELL - d / 2) };
   }
+  function hideMoveHint() {
+    hint.visible = false;
+    hintCand = null;
+    if (hintEl) hintEl.hidden = true;
+  }
+  // Pick an open spot a few squares from the selected thing, toward the front of the room.
+  function showMoveHint() {
+    if (selected < 0) return false;
+    const p = placements[selected];
+    const cands = [];
+    for (let di = -6; di <= 6; di++) for (let dj = -6; dj <= 6; dj++) {
+      const dist = Math.max(Math.abs(di), Math.abs(dj));
+      if (dist < 3 || dist > 6) continue;
+      const c = { ...p, i: p.i + di, j: p.j + dj };
+      if (!fits(c, selected) || (!FURNITURE[c.id].walk && coversAvatar(c))) continue;
+      const at = centerOf(c);
+      if (at.distanceTo(actor.pos) < 1.6) continue; // keep clear of the character
+      // prefer about 4 squares away, toward the camera, and away from the walls
+      const score = Math.abs(dist - 4) * 2 - (di + dj) * 0.3 + (Math.abs(at.x) + Math.abs(at.z)) * 0.4;
+      cands.push([score, c]);
+    }
+    if (!cands.length) return false;
+    cands.sort((a, b) => a[0] - b[0]);
+    hintCand = cands[0][1];
+    hint.position.copy(centerOf(hintCand)).setY(0.07);
+    hint.visible = true;
+    if (hintEl) hintEl.hidden = false;
+    return true;
+  }
   function moveSelectedTo(cand) {
     if (!cand || !fits(cand, selected)) return false;
     placements[selected] = cand;
@@ -815,6 +869,7 @@ export function createRoomEngine(canvas, opts = {}) {
     g.position.copy(centerOf(cand));
     grid = blockedGrid();
     updateRing();
+    if (hint.visible) { hideMoveHint(); on.moved?.(); }
     return true;
   }
 
@@ -830,6 +885,7 @@ export function createRoomEngine(canvas, opts = {}) {
     if (mode === 'decorate') {
       const hit = pick(e);
       if (hit?.kind === 'furn') {
+        if (hit.index !== selected) hideMoveHint();
         selected = hit.index;
         updateRing();
         on.select?.(placements[selected]?.id || null);
@@ -887,11 +943,13 @@ export function createRoomEngine(canvas, opts = {}) {
     if (!hit) return;
     if (mode === 'decorate') {
       if (hit.kind === 'floor' && selected >= 0) {
-        if (moveSelectedTo(placementUnder(e))) emitPlacements();
+        const nearHint = hint.visible && hit.point.distanceTo(hint.position.clone().setY(hit.point.y)) < 0.9;
+        if (moveSelectedTo(nearHint ? hintCand : placementUnder(e))) emitPlacements();
         else on.blocked?.();
       } else if (hit.kind !== 'furn') {
         selected = -1;
         updateRing();
+        hideMoveHint();
         on.select?.(null);
       }
       return;
@@ -998,6 +1056,13 @@ export function createRoomEngine(canvas, opts = {}) {
       tapDot.material.opacity = Math.max(0, tapDotT / 0.6) * 0.8;
       tapDot.scale.setScalar(1 + (0.6 - tapDotT) * 1.2);
     }
+    if (hint.visible) {
+      const k = (Math.sin(t * 4) + 1) / 2;
+      hintGlow.scale.setScalar(0.85 + k * 0.3);
+      hintGlow.material.opacity = 0.6 + k * 0.4;
+      hintRing.scale.setScalar(1 + ((t * 0.9) % 1) * 0.5);
+      hintRing.material.opacity = 0.9 * (1 - ((t * 0.9) % 1));
+    }
 
     // camera follows its target smoothly
     for (const k of ['right', 'bottom', 'top']) curInsets[k] = lerp(curInsets[k], insets[k], first ? 1 : 1 - Math.exp(-dt * 8));
@@ -1012,6 +1077,11 @@ export function createRoomEngine(canvas, opts = {}) {
 
     renderer.render(scene, camera);
 
+    if (hintEl && hint.visible) {
+      const hp = hint.position.clone().setY(0.7).project(camera);
+      const r = canvas.getBoundingClientRect();
+      hintEl.style.transform = `translate(${((hp.x + 1) / 2) * r.width}px, ${((1 - hp.y) / 2) * r.height}px) translate(-50%, -100%)`;
+    }
     // speech bubble follows the head
     if (bubbleEl && !bubbleEl.hidden) {
       actor.say -= dt;
@@ -1040,9 +1110,12 @@ export function createRoomEngine(canvas, opts = {}) {
     goToBoard,
     boardCount: () => boards.length,
     currentBoard: () => wallBoard,
+    showMoveHint,
+    hideMoveHint,
     setMode(m) {
       mode = m;
       selected = -1;
+      hideMoveHint();
       updateRing();
       for (const g of furnGroups.values()) g.position.y = 0;
       if (m === 'decorate') setView('room');
@@ -1060,6 +1133,7 @@ export function createRoomEngine(canvas, opts = {}) {
     },
     rotateSelected() {
       if (selected < 0) return false;
+      hideMoveHint();
       const p = placements[selected];
       const { w, d } = footprint(p);
       // turn around the centre, then slide back inside the room if needed
@@ -1080,6 +1154,7 @@ export function createRoomEngine(canvas, opts = {}) {
     },
     removeSelected() {
       if (selected < 0) return null;
+      hideMoveHint();
       const [p] = placements.splice(selected, 1);
       selected = -1;
       layoutFurniture();
