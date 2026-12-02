@@ -140,9 +140,24 @@ await step('lowering the max shortens a running sitting', async () => {
   assert.equal(r.json.time.locked, true);
 });
 
+await step('saying bye early takes the break right away and can’t add time', async () => {
+  await parent(`/api/family/kids/${kidId}/time`, { method: 'POST', body: { action: 'start', minutes: 15 } });
+  await use(kid, 5);
+  const r = await kid('/api/time/done', { method: 'POST' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.time.locked, true);
+  assert.equal(r.json.time.lockedBy, 'done');
+  assert.ok(r.json.time.leftWhenDone > 9 * 60e3 && r.json.time.leftWhenDone <= 11 * 60e3);
+  assert.equal((await kid('/api/content')).status, 423);
+  assert.equal((await kid('/api/time/done', { method: 'POST' })).status, 423, 'still locked, nothing to gain');
+  assert.equal((await parent('/api/time/done', { method: 'POST' })).status, 403);
+  await parent(`/api/family/kids/${kidId}/time`, { method: 'POST', body: { action: 'start', minutes: 15 } });
+  assert.equal((await kid('/api/time')).json.time.locked, false);
+});
+
 await step('the parent sees it all in the activity log', async () => {
   const types = (await parent(`/api/family/kids/${kidId}`)).json.activity.map((a) => a.type);
-  for (const t of ['time limit reached', 'wrong parent PIN', 'unlocked with parent PIN', 'unlocked by parent', 'locked by parent', 'time limit changed by parent']) assert.ok(types.includes(t), t);
+  for (const t of ['time limit reached', 'finished early', 'wrong parent PIN', 'unlocked with parent PIN', 'unlocked by parent', 'locked by parent', 'time limit changed by parent']) assert.ok(types.includes(t), t);
 });
 
 app.server.close();

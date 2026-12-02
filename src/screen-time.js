@@ -28,6 +28,13 @@ const remaining = () => {
 const mins = (ms) => Math.max(1, Math.ceil(ms / 60e3));
 const label = (min) => (min >= 60 ? `${Math.floor(min / 60)} hr${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
 
+// For pages that want to show or use the timer themselves (the 3D room).
+export const screenTimeStatus = () => (time ? { ...time, remainingMs: remaining() } : null);
+// The kid says "bye for now": the server starts the break right away.
+export async function finishEarly() {
+  await update((await api('/api/time/done', { method: 'POST' })).time);
+}
+
 export async function startScreenTime() {
   if (started) return;
   started = true;
@@ -124,11 +131,13 @@ function showLock() {
   panel?.remove(); panel = null;
   if (!document.body) return;
   document.body.classList.add('st-locked');
+  if (!lockEl) window.dispatchEvent(new Event('mosaic:lockscreen'));
   const byParent = time.lockedBy === 'parent';
+  const done = time.lockedBy === 'done';
   const html = `
     <div class="stl-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <h1 id="stl-title">${byParent ? 'Mosaic is taking a break' : 'Time for a break!'}</h1>
-    <p>${byParent ? 'A grown-up paused Mosaic for now.' : 'You used all your Mosaic time. Nice job!'} Your boards and tiles will be right here next time.</p>
+    <h1 id="stl-title">${done ? 'All done for now!' : byParent ? 'Mosaic is taking a break' : 'Time for a break!'}</h1>
+    <p>${done ? `You finished with ${label(mins(time.leftWhenDone || 0))} to spare. Nice job!` : byParent ? 'A grown-up paused Mosaic for now.' : 'You used all your Mosaic time. Nice job!'} Your boards and tiles will be right here next time.</p>
     <p class="stl-ideas">Maybe draw something, go outside, or tell someone about a tile you liked.</p>
     <button type="button" class="btn stl-adult">Grown-ups: unlock</button>
     <button type="button" class="stl-out">Log out</button>`;
