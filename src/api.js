@@ -12,6 +12,8 @@ export async function api(path, { method = 'GET', body, file } = {}) {
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // A kid's screen time ran out: the timer shows the lock screen.
+    if (res.status === 423) window.dispatchEvent(new Event('mosaic:locked'));
     const err = new Error(data.error || `The server answered ${res.status}.`);
     err.status = res.status;
     throw err;

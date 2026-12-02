@@ -15,6 +15,7 @@ import { openDb } from './db.js';
 import { createMcp } from './mcp.js';
 import { filterForVisitors, normalizeDomain, linkAllowed } from './safety.js';
 import { createAccounts, userView, displayName } from './accounts.js';
+import { createScreenTime } from './screen-time.js';
 import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
 import { createCurator } from './curator.js';
@@ -292,12 +293,23 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
+  // Kids' screen time: a locked kid gets no tiles or pictures until a parent unlocks it.
+  const screenTime = createScreenTime({
+    S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a),
+  });
+  const kidLocked = (req) => {
+    const u = sessionUser(req);
+    if (u?.role !== 'kid') return false;
+    try { screenTime.guard(u, '/uploads/'); return false; } catch { return true; }
+  };
 
   async function api(req, res, url) {
     const p = url.pathname;
     const m = req.method;
     // Simple cross-site guard: changes must come from this site's own script.
     if (m !== 'GET' && req.headers['x-requested-with'] !== 'mosaic') throw httpError(403, 'Request refused.');
+    screenTime.guard(sessionUser(req), p);
+    if ((await screenTime.route(req, res, url)) !== false) return;
 
     if (m === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
     if (m === 'GET' && p === '/api/content') { needUser(req); return send(res, 200, publicContent()); }
@@ -520,6 +532,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Bad address'); }
     if (p.includes('\0')) return send(res, 400, 'Bad address');
     // The seed file from the build is never served as-is: content needs a signed-in person.
+    if ((p === '/content.json' || p.startsWith('/uploads/')) && kidLocked(req)) return send(res, 423, { error: 'Time’s up for now.' });
     if (p === '/content.json') return sessionUser(req) ? send(res, 200, publicContent()) : send(res, 401, { error: 'Please log in first.' });
     // Pictures shared by kids are only served to signed-in people.
     if (p.startsWith('/uploads/') && !sessionUser(req)) return send(res, 401, 'Please log in first.');
@@ -571,7 +584,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   if (autoBackup) setImmediate(() => { try { beta.backup(); } catch (e) { log(e); } });
   server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); });
   setImmediate(copyPictures);
-  return { server, db, localizer, beta, inbox };
+  return { server, db, localizer, beta, inbox, screenTime };
 }
 
 // Started directly: `node server/index.js`
