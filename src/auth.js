@@ -34,15 +34,16 @@ export function isSaved(pinId) {
 }
 
 // Returns the new state at once; confirms in the background and puts the button back if
-// the server refuses.
-export function toggleSave(pinId, onRevert) {
+// the server refuses. onDone gets the server's answer (it lists any boards an unsave took
+// the tile off).
+export function toggleSave(pinId, onRevert, onDone) {
   if (!me) return null;
   me.saved = me.saved || [];
   const i = me.saved.indexOf(pinId);
   const nowSaved = i < 0;
   if (nowSaved) me.saved.unshift(pinId); else me.saved.splice(i, 1);
   api(`/api/saves/${encodeURIComponent(pinId)}`, { method: 'POST' })
-    .then((r) => { me = r.user; })
+    .then((r) => { me = r.user; onDone?.(r); })
     .catch(() => {
       if (nowSaved) me.saved = me.saved.filter((x) => x !== pinId); else me.saved.unshift(pinId);
       onRevert?.(!nowSaved);

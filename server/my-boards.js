@@ -106,5 +106,15 @@ export function createMyBoards({ S, db, httpError, str, readJson, send, needUser
     throw httpError(404, 'Not found.');
   }
 
-  return { route, list };
+  // Unsaving a tile takes it off every board it is on. Returns those boards ({ id, title }).
+  function takeOffBoards(u, pinId) {
+    const hit = (u.boards || []).filter((b) => b.pins.includes(pinId));
+    for (const b of hit) {
+      b.pins = b.pins.filter((x) => x !== pinId);
+      b.updated = Date.now();
+    }
+    return hit.map((b) => ({ id: b.id, title: b.title }));
+  }
+
+  return { route, list, takeOffBoards };
 }

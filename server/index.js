@@ -322,9 +322,11 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const i = u.saved.indexOf(mm[1]);
       if (i < 0 && !filterForVisitors(S.content).pins.some((x) => x.id === mm[1])) throw httpError(404, 'That tile isn’t on Mosaic.');
       if (i >= 0) u.saved.splice(i, 1); else u.saved.unshift(mm[1]);
-      accounts.logActivity(u, i >= 0 ? 'unsaved tile' : 'saved tile', { tile: mm[1] });
+      // A tile on one of your boards counts as saved, so unsaving takes it off those boards too.
+      const removedFrom = i >= 0 ? myBoards.takeOffBoards(u, mm[1]) : [];
+      accounts.logActivity(u, i >= 0 ? 'unsaved tile' : 'saved tile', { tile: mm[1], ...(removedFrom.length ? { boards: removedFrom.map((b) => b.title) } : {}) });
       db.save();
-      return send(res, 200, { saved: i < 0, user: userView(u) });
+      return send(res, 200, { saved: i < 0, removedFrom, user: userView(u) });
     }
 
     if (m === 'POST' && p === '/api/uploads') {
