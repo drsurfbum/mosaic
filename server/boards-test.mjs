@@ -46,6 +46,22 @@ await step('add and remove tiles; only real tiles', async () => {
   assert.equal((await kid(`/api/my/boards/${boardId}/tiles`, { method: 'POST', body: { pinId: 'nope' } })).status, 404);
 });
 
+await step('unsaving a tile takes it off your boards too, and says which', async () => {
+  let r = await kid(`/api/my/boards/${boardId}/tiles`, { method: 'POST', body: { pinId: pins[2].id, add: true } });
+  assert.ok(r.json.board.pins.includes(pins[2].id));
+  assert.ok(r.json.saved.includes(pins[2].id));
+  r = await kid(`/api/saves/${pins[2].id}`, { method: 'POST' });
+  assert.equal(r.json.saved, false);
+  assert.deepEqual(r.json.removedFrom, [{ id: boardId, title: 'My slime ideas' }]);
+  assert.ok(!r.json.user.saved.includes(pins[2].id));
+  const b = (await kid('/api/my/boards')).json.boards.find((x) => x.id === boardId);
+  assert.deepEqual(b.pins, [pins[0].id]);
+  // Saving again is a plain save: it doesn't put the tile back on the board.
+  r = await kid(`/api/saves/${pins[2].id}`, { method: 'POST' });
+  assert.equal(r.json.saved, true);
+  assert.deepEqual(r.json.removedFrom, []);
+});
+
 await step('boards are private to their owner', async () => {
   assert.equal((await otherKid('/api/my/boards')).json.boards.length, 0);
   assert.equal((await otherKid(`/api/my/boards/${boardId}/tiles`, { method: 'POST', body: { pinId: pins[2].id } })).status, 404);

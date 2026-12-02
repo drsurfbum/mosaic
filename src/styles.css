@@ -588,3 +588,21 @@ button.feed-chip { border: 0; cursor: pointer; font-family: inherit; }
 .mb-msg { min-height: 1.2em; font-size: 14px; margin: 8px 0 0; }
 .mb-note, .mb-empty { font-size: 13px; color: #666; margin: 4px 0 0; }
 @media (max-width: 575px) { .mb-boards { grid-template-columns: repeat(2, 1fr); } .mb-new { flex-direction: column; } }
+
+/* ---------- putting a saved tile on a board (drag, or "+ Board" then tap) */
+.pin[draggable="true"] { cursor: grab; }
+.pin-board { position: absolute; top: 12px; left: 12px; opacity: 0; height: 40px; padding: 0 12px; border-radius: var(--r-md); }
+.pin:hover .pin-board, .pin:focus-within .pin-board { opacity: 1; }
+@media (hover: none) { .pin-board { opacity: 1; height: 34px; top: 8px; left: 8px; font-size: 13px; } }
+.mb-hint { font-size: 14px; color: var(--text-2, #5f5f5f); margin: -6px 16px 12px; }
+#mb-row { scroll-margin-top: 96px; }
+.mb-pick { position: sticky; top: 88px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 16px 16px; padding: 10px 10px 10px 16px; border-radius: 16px; background: #111; color: #fff; font-weight: 600; }
+.mb-pick[hidden] { display: none; }
+.mb-pick .feed-chip { background: #fff; }
+.mb-boards [data-mb-drop] .board-cover { transition: box-shadow 0.12s, transform 0.12s; }
+.is-dragging-tile .mb-boards [data-mb-drop] .board-cover,
+.is-picking-board .mb-boards [data-mb-drop] .board-cover { box-shadow: 0 0 0 3px var(--red); }
+.mb-boards [data-mb-drop].is-drop-hover .board-cover { box-shadow: 0 0 0 5px var(--red); transform: scale(1.03); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 12px 14px 12px 18px; border-radius: 16px; background: #111; color: #fff; font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+.toast-btn { border: 0; background: #fff; color: #000; font: inherit; font-weight: 700; border-radius: 12px; padding: 6px 12px; cursor: pointer; flex: none; }
+@media (max-width: 767px) { .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }

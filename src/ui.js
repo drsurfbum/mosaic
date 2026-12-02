@@ -3,7 +3,7 @@ import { approvedSrc, approvedPin, pinSrc } from './images.js';
 import { approvedPins } from './store.js';
 import { currentUser, logIn, logOut, isSaved, toggleSave } from './auth.js';
 import './feedback.js';
-import { openPicker } from './my-boards.js';
+import { openPicker, dropTile, addToBoard } from './my-boards.js';
 
 export { currentUser };
 
@@ -13,7 +13,7 @@ function userButtons() {
   const name = u.displayName || u.username || 'You';
   return `${u.role === 'parent' ? '<a class="btn btn-gray hide-xs" href="/family/">My family</a>' : ''}
     ${u.role === 'admin' ? '<a class="btn btn-gray hide-xs" href="/admin/">Admin</a>' : ''}
-    <a class="avatar" href="/homefeed/?saved=1" title="Your saved tiles (${esc(name)})" aria-label="Your saved tiles">${esc(name[0].toUpperCase())}</a>
+    <a class="avatar" href="/homefeed/?saved=1" title="Your boards (${esc(name)})" aria-label="Your boards">${esc(name[0].toUpperCase())}</a>
     <button class="btn btn-gray" data-logout>Log out</button>`;
 }
 
@@ -43,6 +43,7 @@ export const icon = {
   chat: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.5 2 2 5.9 2 10.7c0 2.6 1.3 5 3.5 6.6L4.6 22l5-2.6c.8.2 1.6.2 2.4.2 5.5 0 10-3.9 10-8.8S17.5 2 12 2m0 15.6c-.8 0-1.6-.1-2.4-.3l-.4-.1-2.5 1.3.4-2.4-.5-.3C4.9 14.5 4 12.7 4 10.7 4 7 7.6 4 12 4s8 3 8 6.7-3.6 6.9-8 6.9M7 9h10v2H7zm0 3h7v2H7z"/></svg>',
   help: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24m0 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20m-1.3-6.5h2.4V18h-2.4zM12 5.5c-2.3 0-4 1.5-4.1 3.7h2.4c.1-.9.8-1.5 1.7-1.5 1 0 1.7.6 1.7 1.5 0 .7-.4 1.1-1.3 1.7-1.2.8-1.9 1.6-1.9 3.1v.4h2.4v-.3c0-.8.3-1.2 1.2-1.8 1.2-.8 2-1.7 2-3.2 0-2.2-1.8-3.6-4.1-3.6"/></svg>',
   arrowLeft: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.4 13.5H22v-3H8.4l5.6-5.6L11.9 2.8 2.7 12l9.2 9.2 2.1-2.1z"/></svg>',
+  boards: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="8.5" height="11" rx="2.5"/><rect x="13.5" y="2" width="8.5" height="7" rx="2.5"/><rect x="2" y="16" width="8.5" height="6" rx="2.5"/><rect x="13.5" y="12" width="8.5" height="10" rx="2.5"/></g></svg>',
   arrowRight: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.6 10.5H2v3h13.6L10 19.1l2.1 2.1 9.2-9.2-9.2-9.2L10 4.9z"/></svg>',
 };
 
@@ -75,6 +76,7 @@ export function appShell(content, active) {
     <a class="side-item side-logo" href="/" aria-label="${esc(content.site?.name)} home" title="Home">${mark(24)}</a>
     ${item('/homefeed/', 'home', icon.home, 'Home feed')}
     ${item('/ideas', 'ideas', icon.compass, 'Explore')}
+    ${currentUser() ? item('/homefeed/?saved=1', 'boards', icon.boards, 'My boards') : ''}
     ${item('/create/', 'create', icon.plus, 'Add a tile')}
     ${currentUser()?.role === 'parent' ? item('/family/', 'family', icon.family, 'My family') : ''}
     ${currentUser() ? item('/guide/', 'guide', icon.help, 'Help: how Mosaic works') : ''}
@@ -109,21 +111,24 @@ export function boardCard(content, b, { tag = 'li' } = {}) {
   </${tag}>`;
 }
 
-export function pinCard(pin) {
+// boardAdd: the tile can be dragged onto one of your boards, or put on one with its
+// "+ Board" button (for phones, where there is no dragging).
+export function pinCard(pin, { boardAdd = false } = {}) {
   const src = safeUrl(pin.image) || pinSrc(pin);
   return `
-  <div class="pin" data-pin="${esc(pin.id)}" role="listitem">
+  <div class="pin" data-pin="${esc(pin.id)}" role="listitem"${boardAdd ? ` draggable="true" data-pin-title="${esc(pin.title)}"` : ''}>
     <button class="pin-img-wrap" data-detail="${esc(pin.id)}" aria-label="${esc(pin.title)}">
-      <img class="pin-img" alt="${esc(pin.title)}" src="${esc(src)}" loading="lazy" style="aspect-ratio:1/${pin.ratio || 1.4}">
+      <img class="pin-img" alt="${esc(pin.title)}" src="${esc(src)}" loading="lazy" style="aspect-ratio:1/${pin.ratio || 1.4}"${boardAdd ? ' draggable="false"' : ''}>
       <span class="pin-overlay" aria-hidden="true"></span>
     </button>
+    ${boardAdd ? `<button class="pin-board btn btn-gray" data-board-add="${esc(pin.id)}" aria-label="Put ${esc(pin.title)} on a board">+ Board</button>` : ''}
     <button class="pin-save btn ${isSaved(pin.id) ? 'is-saved' : 'btn-red'}" data-save="${esc(pin.id)}">${isSaved(pin.id) ? 'Saved' : 'Save'}</button>
     <div class="pin-foot"><span class="pin-title">${esc(pin.title)}</span></div>
   </div>`;
 }
 
 // ------------------------------------------------------------------ masonry
-export function masonry(container, pins, { minCol = 236, gap = 16, onEmpty } = {}) {
+export function masonry(container, pins, { minCol = 236, gap = 16, onEmpty, card = {} } = {}) {
   let lastCols = 0;
   function layout(force) {
     const width = container.clientWidth;
@@ -139,7 +144,7 @@ export function masonry(container, pins, { minCol = 236, gap = 16, onEmpty } = {
     const colsEls = Array.from({ length: cols }, () => ({ h: 0, html: [] }));
     for (const p of pins) {
       const target = colsEls.reduce((m, c) => (c.h < m.h ? c : m), colsEls[0]);
-      target.html.push(pinCard(p));
+      target.html.push(pinCard(p, card));
       target.h += colW * (p.ratio || 1.4) + 40;
     }
     container.style.setProperty('--cols', cols);
@@ -204,6 +209,23 @@ export function closeModal() {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeModal();
 });
+
+// A short note at the bottom of the screen, with an optional button (like Undo).
+let toastEl = null;
+let toastTimer = 0;
+export function toast(text, { action, onAction, ms = 6000 } = {}) {
+  toastEl?.remove();
+  clearTimeout(toastTimer);
+  toastEl = document.createElement('div');
+  toastEl.className = 'toast';
+  toastEl.setAttribute('role', 'status');
+  toastEl.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button" class="toast-btn">${esc(action)}</button>` : ''}`;
+  document.body.appendChild(toastEl);
+  const el = toastEl;
+  const close = () => { el.remove(); if (toastEl === el) toastEl = null; };
+  el.querySelector('.toast-btn')?.addEventListener('click', () => { close(); onAction?.(); });
+  toastTimer = setTimeout(close, ms);
+}
 
 export function bindForms(root = document, { after } = {}) {
   root.querySelectorAll('[data-toggle-pass]').forEach((b) =>
@@ -277,16 +299,7 @@ export function bindPinDetails(content) {
       e.preventDefault();
       const host = bp.closest('.cu-side').querySelector('.mb-picker');
       if (!host.hidden) { host.hidden = true; return; }
-      openPicker(host, bp.dataset.boardPick, (saved) => {
-        const me = currentUser();
-        if (me) me.saved = saved;
-        document.querySelectorAll(`[data-save="${CSS.escape(bp.dataset.boardPick)}"]`).forEach((b) => {
-          const on = saved.includes(bp.dataset.boardPick);
-          b.textContent = on ? 'Saved' : 'Save';
-          b.classList.toggle('is-saved', on);
-          b.classList.toggle('btn-red', !on);
-        });
-      }, (id) => approvedSrc(content, id, 1));
+      showPicker(host, bp.dataset.boardPick);
       return;
     }
     const s = e.target.closest('[data-save]');
@@ -296,14 +309,57 @@ export function bindPinDetails(content) {
         openModal(loginForm(content, { title: 'Log in to save tiles' }), { cls: 'modal-login' });
         return;
       }
-      const paint = (saved) => document.querySelectorAll(`[data-save="${CSS.escape(s.dataset.save)}"]`).forEach((b) => {
-        b.textContent = saved ? 'Saved' : 'Save';
-        b.classList.toggle('is-saved', saved);
-        b.classList.toggle('btn-red', !saved);
+      const pinId = s.dataset.save;
+      const paint = (saved) => paintSave(pinId, saved);
+      const nowSaved = toggleSave(pinId, paint, (r) => {
+        if (r.saved) return;
+        // Unsaving is real: the tile left your saved tiles and every board it was on.
+        const from = r.removedFrom || [];
+        if (from.length) dropTile(pinId);
+        refreshOpenPicker(pinId);
+        const where = from.length === 1 ? ` and from ${from[0].title}` : from.length > 1 ? ` and from ${from.length} boards` : '';
+        toast(`Removed from your saved tiles${where}.`, {
+          action: 'Undo',
+          onAction: async () => {
+            try {
+              if (from.length) {
+                let saved = null;
+                for (const b of from) saved = (await addToBoard(b.id, pinId)).saved;
+                const me = currentUser();
+                if (me && saved) me.saved = saved;
+                paintSave(pinId, true);
+              } else {
+                paint(toggleSave(pinId, paint));
+              }
+              refreshOpenPicker(pinId);
+              toast('Put back!', { ms: 2500 });
+            } catch (err) { toast(err.message); }
+          },
+        });
       });
-      paint(toggleSave(s.dataset.save, paint));
+      paint(nowSaved);
     }
   });
+
+  function paintSave(pinId, saved) {
+    document.querySelectorAll(`[data-save="${CSS.escape(pinId)}"]`).forEach((b) => {
+      b.textContent = saved ? 'Saved' : 'Save';
+      b.classList.toggle('is-saved', saved);
+      b.classList.toggle('btn-red', !saved);
+      b.title = saved ? 'Press to unsave (takes it off your boards too)' : '';
+    });
+  }
+  function showPicker(host, pinId) {
+    openPicker(host, pinId, (saved) => {
+      const me = currentUser();
+      if (me) me.saved = saved;
+      paintSave(pinId, saved.includes(pinId));
+    }, (id) => approvedSrc(content, id, 1));
+  }
+  function refreshOpenPicker(pinId) {
+    const host = document.querySelector('.modal-closeup .mb-picker');
+    if (host && !host.hidden) showPicker(host, pinId);
+  }
 }
 
 // Search suggestions drawn only from the admin-approved categories and pins.
