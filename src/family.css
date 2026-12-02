@@ -32,3 +32,11 @@
   .fam-pw { flex-direction: column; align-items: stretch; }
 }
 .fam-boards { margin: 0; padding-left: 20px; line-height: 1.6; }
+.fam-time { margin-top: 8px; padding: 4px 16px 16px; border-radius: var(--r-lg); background: var(--soft); }
+.fam-time .fam-h { margin-top: 16px; }
+.fam-time-now { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.fam-time-max { max-width: 240px; margin-bottom: 6px; }
+.fam-time-start { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-top: 12px; }
+.fam-time-start .ad-field { width: 200px; }
+#pin-form { margin-top: 12px; }
+@media (max-width: 767px) { .fam-time-start .ad-field { width: 100%; } }

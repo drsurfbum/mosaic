@@ -15,6 +15,7 @@ setTitle(content, 'My family');
 const me = currentUser();
 const app = document.getElementById('app');
 let kids = [];
+let time = { pinSet: false, kids: {} }; // screen time, from /api/family/time
 let openKid = new URLSearchParams(location.search).get('kid') || '';
 
 const STATUS = {
@@ -40,7 +41,23 @@ const ACTIVITY = {
   'password changed by parent': 'Password changed by you',
   'paused by parent': 'Account paused by you',
   'unpaused by parent': 'Account unpaused by you',
+  'time limit reached': 'Screen time ran out; Mosaic locked',
+  'locked by parent': 'Mosaic locked by you',
+  'unlocked by parent': 'Unlocked by you',
+  'unlocked with parent PIN': 'Unlocked with your PIN',
+  'time limit set by parent': 'Time for this sitting set by you',
+  'time limit set with parent PIN': 'Time for this sitting set with your PIN',
+  'time limit changed by parent': 'Everyday time limit changed by you',
+  'wrong parent PIN': 'Someone typed a wrong parent PIN',
 };
+const STEPS = Array.from({ length: 10 }, (_, i) => (i + 1) * 15);
+const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+function timeLine(t) {
+  if (!t) return '';
+  if (t.locked) return `<span class="cr-status st-no">Locked</span>`;
+  const left = Math.ceil(t.remainingMs / 60e3);
+  return t.active ? `<span class="cr-status st-ok">On now · ${esc(dur(left))} left</span>` : '';
+}
 const tileName = (id) => content.pins.find((p) => p.id === id)?.title;
 
 function shell(inner) {
@@ -61,7 +78,7 @@ if (me.role !== 'parent') {
 
 async function load() {
   try {
-    kids = (await api('/api/family')).kids;
+    [{ kids }, time] = await Promise.all([api('/api/family'), api('/api/family/time')]);
   } catch (err) {
     shell(`<div class="cr-card"><p class="cr-msg is-error">${esc(err.message)}</p></div>`);
     return;
@@ -74,8 +91,8 @@ function kidRow(k) {
   <article class="fam-kid ${k.paused ? 'is-paused' : ''}">
     <div class="fam-avatar" aria-hidden="true">${esc(k.displayName[0].toUpperCase())}</div>
     <div class="fam-kid-b">
-      <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''}</h3>
-      <p class="fam-meta">Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
+      <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''} ${timeLine(time.kids[k.id])}</h3>
+      <p class="fam-meta">Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
     </div>
     <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
   </article>`;
@@ -89,6 +106,17 @@ function render() {
     <div class="fam-kids">${kids.length ? kids.map(kidRow).join('') : '<p class="cr-empty">No kid accounts yet. Add one below.</p>'}</div>
   </section>
   ${openKid && kids.some((k) => k.id === openKid) ? '<section class="cr-card" id="fam-audit" aria-live="polite"><p class="cr-empty">Loading…</p></section>' : ''}
+  <section class="cr-card" id="fam-pin-card">
+    <h2>Parent PIN</h2>
+    <p class="cr-sub">${time.pinSet ? 'Your PIN is set.' : 'Set a 4 to 6 number PIN.'} When screen time runs out, Mosaic locks on your kid’s device until you enter it. You also use it to set a shorter time before handing a device over: tap the timer in the corner of their screen, then “Grown-ups”. Don’t share it with your kids.</p>
+    <button class="btn btn-gray" id="pin-open" type="button">${time.pinSet ? 'Change PIN' : 'Set PIN'}</button>
+    <form class="fam-form" id="pin-form" hidden novalidate>
+      <label class="ad-field"><span>New PIN (4 to 6 numbers)</span><input class="field" id="pin-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
+      <label class="ad-field"><span>Your password (to confirm it’s you)</span><input class="field" id="pin-pass" type="password" autocomplete="current-password"></label>
+      <div><button class="btn btn-red" type="submit">Save PIN</button></div>
+    </form>
+    <p class="cr-msg" id="pin-msg" role="status" aria-live="polite"></p>
+  </section>
   <section class="cr-card">
     <h2>Add a kid</h2>
     <p class="cr-sub">Kids log in with a username and password you choose. No email needed. Pick a username that isn’t their full name.</p>
@@ -130,7 +158,46 @@ function render() {
       msg.classList.add('is-error');
     }
   });
+  document.getElementById('pin-open').addEventListener('click', () => {
+    const f = document.getElementById('pin-form');
+    f.hidden = !f.hidden;
+    if (!f.hidden) document.getElementById('pin-new').focus();
+  });
+  document.getElementById('pin-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('pin-msg');
+    msg.className = 'cr-msg';
+    try {
+      await api('/api/family/pin', { method: 'POST', body: { pin: document.getElementById('pin-new').value, password: document.getElementById('pin-pass').value } });
+      time.pinSet = true;
+      render();
+      document.getElementById('pin-msg').textContent = 'PIN saved. Use it on your kid’s device to unlock Mosaic or set a time.';
+    } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
+  });
   if (openKid) loadAudit(openKid);
+}
+
+// Screen time controls for one kid, inside "See everything".
+function timeBox(k, t) {
+  if (!t) return '';
+  const left = Math.ceil(t.remainingMs / 60e3);
+  const now = t.locked
+    ? `Mosaic is locked${t.lockedAt ? ` since ${esc(when(t.lockedAt))}` : ''}${t.lockedBy === 'parent' ? ' (you locked it)' : ' because time ran out'}.`
+    : `${t.active ? 'On Mosaic now' : 'Not on right now'}: ${esc(dur(left))} left of ${esc(dur(t.limitMin))}${t.handoff ? ' (a shorter time you set)' : ''}.`;
+  return `
+    <div class="fam-time">
+      <h3 class="fam-h">Screen time</h3>
+      <p class="fam-time-now">${now}</p>
+      <label class="ad-field fam-time-max"><span>Longest time at once</span>
+        <select class="field" data-time-max>${STEPS.map((m) => `<option value="${m}" ${m === t.maxMin ? 'selected' : ''}>${dur(m)}</option>`).join('')}</select></label>
+      <p class="cr-sub">When it runs out, Mosaic locks on every device until you unlock it here or with your PIN on theirs. If they stop before then, the clock starts over after an hour away.</p>
+      <div class="fam-time-start">
+        <label class="ad-field"><span>${t.locked ? 'Unlock for' : 'Start a new sitting of'}</span>
+          <select class="field" data-time-min>${STEPS.filter((m) => m <= t.maxMin).map((m) => `<option value="${m}" ${m === t.maxMin ? 'selected' : ''}>${dur(m)}</option>`).join('')}</select></label>
+        <button class="btn btn-red" type="button" data-time-act="start">${t.locked ? 'Unlock' : 'Start'}</button>
+        ${t.locked ? '' : '<button class="btn btn-gray" type="button" data-time-act="lock">Lock now</button>'}
+      </div>
+    </div>`;
 }
 
 async function loadAudit(id) {
@@ -153,6 +220,7 @@ async function loadAudit(id) {
       <button class="btn btn-red" type="submit">Save password</button>
     </form>
     <p class="cr-msg" id="fam-msg" role="status" aria-live="polite"></p>
+    ${timeBox(k, time.kids[k.id])}
 
     <h3 class="fam-h">Tiles ${esc(k.displayName)} shared (${a.tiles.length})</h3>
     ${a.tiles.length ? `<div class="cr-list">${a.tiles.map((t) => {
@@ -193,6 +261,17 @@ async function loadAudit(id) {
       msg.textContent = `Password changed. ${k.displayName} was logged out everywhere and can log in with the new one.`;
     } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
   });
+  const setTime = async (body) => {
+    msg.className = 'cr-msg';
+    try {
+      const r = await api(`/api/family/kids/${encodeURIComponent(id)}/time`, { method: 'POST', body });
+      time.kids[id] = r.time;
+      render();
+    } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
+  };
+  el.querySelector('[data-time-max]')?.addEventListener('change', (e) => setTime({ action: 'max', minutes: Number(e.target.value) }));
+  el.querySelector('[data-time-act="start"]')?.addEventListener('click', () => setTime({ action: 'start', minutes: Number(el.querySelector('[data-time-min]').value) }));
+  el.querySelector('[data-time-act="lock"]')?.addEventListener('click', () => setTime({ action: 'lock' }));
   el.querySelector('[data-act="pause"]').addEventListener('click', async () => {
     try {
       const { kid } = await api(`/api/family/kids/${encodeURIComponent(id)}/pause`, { method: 'POST', body: { paused: !k.paused } });
