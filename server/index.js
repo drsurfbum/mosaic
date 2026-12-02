@@ -1,8 +1,10 @@
 // Mosaic back end: serves the built site and a small JSON API.
 //   - content the admin controls (pins, boards, page text, rules)
-//   - real accounts (scrypt-hashed passwords, HttpOnly session cookies)
+//   - invite-only accounts: parents join with an admin's invite code and create their
+//     kids' accounts (scrypt-hashed passwords, HttpOnly session cookies); see accounts.js
+//   - nothing is shown to anyone who isn't signed in
 //   - picture uploads (PNG, JPEG, GIF, WebP; checked by their bytes)
-//   - visitor submissions that wait in an admin review queue
+//   - tiles kids share: checked by the content filter, then by a person (moderation.js)
 // Run with `npm start` (PORT, DATA_DIR, ADMIN_EMAIL, ADMIN_PASSWORD are optional).
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -11,7 +13,15 @@ import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } f
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createMcp } from './mcp.js';
-import { filterForVisitors, normalizeDomain } from './safety.js';
+import { filterForVisitors, normalizeDomain, linkAllowed } from './safety.js';
+import { createAccounts, userView, displayName } from './accounts.js';
+import { autoReview, kidNote } from './moderation.js';
+import { createLocalizer } from './localize.js';
+import { createCurator } from './curator.js';
+import { createBeta } from './beta.js';
+import { createMyBoards } from './my-boards.js';
+import { createInbox } from './inbox.js';
+import { createScreener } from './screen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,7 +30,7 @@ const SESSION_DAYS = 30;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 
 // ------------------------------------------------------------------ helpers
@@ -53,7 +63,7 @@ export function cleanPin(p, i = 0) {
     link: linkUrl(p.link),
     description: str(p.description, 2000),
     visible: p.visible !== false,
-    ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 200) } : {}),
+    ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 40) } : {}),
   };
 }
 
@@ -70,6 +80,9 @@ function cleanBoard(b) {
     cover: (Array.isArray(b.cover) ? b.cover : []).slice(0, 3).map((x) => str(x, 40)),
     places: (Array.isArray(b.places) ? b.places : []).filter((x) => places.includes(x)),
     visible: b.visible !== false,
+    // Tiles on a board, newest first (boards made by curators). Older boards have none
+    // and show their cover tiles plus tiles of the same topic.
+    ...(Array.isArray(b.pins) ? { pins: b.pins.map((x) => str(x, 40)).filter(Boolean).slice(0, 5000) } : {}),
   };
 }
 
@@ -167,7 +180,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, imageFetchOptions, screener: screenerOpt } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -180,7 +193,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     const pw = adminPassword || crypto.randomBytes(9).toString('base64url');
     const existing = S.users.find((u) => u.email === email);
     if (existing) { existing.role = 'admin'; existing.hash = hashPassword(pw); }
-    else S.users.push({ id: newId('u'), email, hash: hashPassword(pw), role: 'admin', saved: [], created: Date.now() });
+    else S.users.push({ id: newId('u'), email, displayName: 'Admin', hash: hashPassword(pw), role: 'admin', saved: [], created: Date.now() });
     db.save();
     if (!adminPassword) {
       const note = path.join(dataDir, 'admin-login.txt');
@@ -189,19 +202,42 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     }
   }
 
+  // Older databases: open sign-up "members" become paused accounts until the admin
+  // decides about them, and approved tiles stop carrying the sharer's email.
+  {
+    let touched = false;
+    for (const u of S.users) {
+      if (u.role === 'member') { u.role = 'parent'; u.disabled = true; touched = true; }
+    }
+    for (const p of S.content.pins) {
+      if (p.submittedBy && p.submittedBy.includes('@')) {
+        p.submittedBy = S.users.find((u) => u.email === p.submittedBy)?.id || '';
+        if (!p.submittedBy) delete p.submittedBy;
+        touched = true;
+      }
+    }
+    if (S.content.settings && 'adminPassword' in S.content.settings) { delete S.content.settings.adminPassword; touched = true; }
+    if (touched) db.save();
+  }
+
   const loginTries = new Map();
   const publicContent = () => {
-    const c = S.content;
-    return { ...c, rev: S.rev, ...filterForVisitors(c) };
+    const { settings = {}, ...c } = S.content;
+    // visitors get only the settings the pages use
+    return { ...c, settings: { homefeedCategories: settings.homefeedCategories || [] }, rev: S.rev, ...filterForVisitors(S.content) };
   };
-  const userView = (u) => (u ? { email: u.email, role: u.role, saved: u.saved || [] } : null);
+  const sharedBy = (userId) => {
+    const u = S.users.find((x) => x.id === userId);
+    return u ? `${displayName(u)} (${u.role}${u.username ? `, @${u.username}` : ''})` : 'unknown';
+  };
 
   function sessionUser(req) {
     const t = parseCookies(req).sid;
     if (!t) return null;
     const s = S.sessions[tokenHash(t)];
     if (!s || s.expires < Date.now()) return null;
-    return S.users.find((u) => u.id === s.userId) || null;
+    const u = S.users.find((x) => x.id === s.userId);
+    return u && !u.disabled ? u : null;
   }
   function startSession(res, req, user) {
     const token = crypto.randomBytes(32).toString('hex');
@@ -239,6 +275,14 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     return httpError(401, message);
   }
 
+  const accounts = createAccounts({
+    S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, newId,
+  });
+  const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
+  const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
+  const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
+  const copyPictures = () => { if (autoLocalize) localizer.run(); };
+
   async function api(req, res, url) {
     const p = url.pathname;
     const m = req.method;
@@ -246,89 +290,81 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (m !== 'GET' && req.headers['x-requested-with'] !== 'mosaic') throw httpError(403, 'Request refused.');
 
     if (m === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
-    if (m === 'GET' && p === '/api/content') return send(res, 200, publicContent());
+    if (m === 'GET' && p === '/api/content') { needUser(req); return send(res, 200, publicContent()); }
     if (m === 'GET' && p === '/api/me') return send(res, 200, { user: userView(sessionUser(req)) });
-
-    if (m === 'POST' && p === '/api/signup') {
-      throttleLogin(req);
-      const b = await readJson(req);
-      const email = str(b.email, 200).toLowerCase();
-      const pw = typeof b.password === 'string' ? b.password : '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'Enter a valid email address.');
-      if (pw.length < 8 || pw.length > 200) throw httpError(400, 'Use 8 or more letters, numbers and symbols for your password.');
-      const bday = str(b.birthday, 10);
-      if (bday && !/^\d{2}\/\d{2}\/\d{4}$/.test(bday)) throw httpError(400, 'Enter your birthday as mm/dd/yyyy.');
-      if (S.users.some((u) => u.email === email)) throw httpError(409, 'That email already has an account. Log in instead.');
-      const user = { id: newId('u'), email, hash: hashPassword(pw), role: 'member', birthday: bday, saved: [], created: Date.now() };
-      S.users.push(user);
-      startSession(res, req, user);
-      return send(res, 200, { user: userView(user) });
-    }
-    if (m === 'POST' && p === '/api/login') {
-      throttleLogin(req);
-      const b = await readJson(req);
-      const email = str(b.email, 200).toLowerCase();
-      const user = S.users.find((u) => u.email === email);
-      if (!user || !checkPassword(String(b.password || ''), user.hash)) throw failedLogin(req, 'That email and password don’t match an account.');
-      startSession(res, req, user);
-      return send(res, 200, { user: userView(user) });
-    }
     if (m === 'POST' && p === '/api/logout') {
       const t = parseCookies(req).sid;
       if (t) { delete S.sessions[tokenHash(t)]; db.save(); }
       res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
       return send(res, 200, { ok: true });
     }
+    if ((await accounts.route(req, res, url)) !== false) return;
+    if ((await beta.route(req, res, url)) !== false) return;
+    if ((await myBoards.route(req, res, url)) !== false) return;
 
-    if (m === 'POST' && p === '/api/password') {
-      const u = needUser(req);
-      throttleLogin(req);
-      const b = await readJson(req);
-      if (!checkPassword(String(b.current || ''), u.hash)) throw failedLogin(req, 'Your current password isn’t right.');
-      const next = typeof b.next === 'string' ? b.next : '';
-      if (next.length < 8 || next.length > 200) throw httpError(400, 'Use 8 or more letters, numbers and symbols for the new password.');
-      u.hash = hashPassword(next);
-      for (const [k, v] of Object.entries(S.sessions)) if (v.userId === u.id) delete S.sessions[k];
-      startSession(res, req, u);
-      return send(res, 200, { ok: true });
-    }
+    if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
+    if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
     let mm;
     if (m === 'POST' && (mm = p.match(/^\/api\/saves\/([A-Za-z0-9_-]{1,40})$/))) {
       const u = needUser(req);
       u.saved ||= [];
       const i = u.saved.indexOf(mm[1]);
+      if (i < 0 && !filterForVisitors(S.content).pins.some((x) => x.id === mm[1])) throw httpError(404, 'That tile isn’t on Mosaic.');
       if (i >= 0) u.saved.splice(i, 1); else u.saved.unshift(mm[1]);
+      accounts.logActivity(u, i >= 0 ? 'unsaved tile' : 'saved tile', { tile: mm[1] });
       db.save();
       return send(res, 200, { saved: i < 0, user: userView(u) });
     }
 
     if (m === 'POST' && p === '/api/uploads') {
-      needUser(req);
+      const u = needUser(req);
+      const recent = S.activity.filter((a) => a.userId === u.id && a.type === 'uploaded picture' && a.at > Date.now() - 864e5).length;
+      if (recent >= LIMITS.submissionsPerDay * 2 && u.role !== 'admin') throw httpError(429, 'That’s a lot of pictures today. Please try again tomorrow.');
       const buf = await readBody(req, LIMITS.upload);
       const ext = sniffImage(buf);
       if (!ext) throw httpError(415, 'Please upload a PNG, JPEG, GIF or WebP picture.');
       const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
       writeFileSync(path.join(uploadsDir, name), buf);
+      accounts.logActivity(u, 'uploaded picture', { image: `/uploads/${name}` });
+      db.save();
       return send(res, 200, { url: `/uploads/${name}` });
     }
 
+    // A tile someone shares. Only they (and their parent, and the admin) can see it until
+    // a person approves it. The content filter turns the obvious things down at once.
     if (m === 'POST' && p === '/api/submissions') {
       const u = needUser(req);
       const today = S.submissions.filter((s) => s.userId === u.id && s.created > Date.now() - 864e5).length;
       if (today >= LIMITS.submissionsPerDay && u.role !== 'admin') throw httpError(429, 'You’ve shared a lot today. Please try again tomorrow.');
       const b = await readJson(req);
-      const pin = cleanPin({ ...b, id: undefined, visible: true });
-      if (!pin) throw httpError(400, 'Give your idea a title.');
-      if (!pin.image) throw httpError(400, 'Add a picture (upload one, or paste an https:// address).');
-      const sub = { id: newId('s'), userId: u.id, email: u.email, status: 'pending', note: '', created: Date.now(), pin };
+      const pin = cleanPin({ ...b, id: undefined, palette: undefined, visible: true });
+      if (!pin) throw httpError(400, 'Give your tile a title.');
+      // Pictures must be uploaded here, so what gets approved is exactly what kids see.
+      if (!/^\/uploads\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(pin.image)) throw httpError(400, 'Add a picture by uploading one.');
+      const links = S.content.settings?.allowedLinkDomains || [];
+      if (pin.link && !linkAllowed(pin.link, links)) {
+        throw httpError(400, links.length ? `Links can only go to: ${links.join(', ')}.` : 'Links aren’t allowed on tiles yet. Remove the link and try again.');
+      }
+      const auto = autoReview(pin, S.content.settings);
+      const sub = { id: newId('s'), userId: u.id, status: auto.blocked ? 'rejected' : 'pending', note: auto.blocked ? kidNote(auto.reasons) : '', created: Date.now(), pin, auto };
+      if (auto.blocked) sub.reviewed = Date.now();
       S.submissions.unshift(sub);
+      // The picture check looks at the picture itself; the result is shown to the admin in the review queue.
+      if (!auto.blocked && screener.enabled) {
+        sub.screen = { state: 'pending' };
+        screener.screen(pin.image, { title: pin.title })
+          .then((r) => { sub.screen = r.checked ? { state: 'done', ok: r.ok, reasons: r.reasons } : { state: 'error', ok: false, reasons: r.reasons }; })
+          .catch(() => { sub.screen = { state: 'error', ok: false, reasons: [] }; })
+          .finally(() => db.save());
+      }
+      accounts.logActivity(u, auto.blocked ? 'tile turned down by filter' : 'shared tile', { title: pin.title, submission: sub.id, ...(auto.blocked ? { reasons: auto.reasons.map((r) => r.label) } : {}) });
       db.save();
-      return send(res, 200, { submission: sub });
+      return send(res, 200, { submission: accounts.submissionForOwner(sub) });
     }
     if (m === 'GET' && p === '/api/submissions/mine') {
       const u = needUser(req);
-      return send(res, 200, { submissions: S.submissions.filter((s) => s.userId === u.id) });
+      return send(res, 200, { submissions: S.submissions.filter((s) => s.userId === u.id).map(accounts.submissionForOwner) });
     }
 
     // ---------------- admin
@@ -341,6 +377,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
         S.content = cleanContent(b, S.content);
         S.rev += 1;
         db.save();
+        copyPictures();
         return send(res, 200, { ...S.content, rev: S.rev });
       }
       if (m === 'POST' && p === '/api/admin/import') {
@@ -352,6 +389,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
         S.content.pins = [...pins, ...S.content.pins];
         S.rev += 1;
         db.save();
+        copyPictures();
         return send(res, 200, { added: pins.length, skipped: list.length - pins.length, rev: S.rev });
       }
       if (m === 'GET' && p === '/api/admin/submissions') {
@@ -359,11 +397,12 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
         const list = S.submissions.filter((s) => status === 'all' || s.status === status);
         const counts = { pending: 0, approved: 0, rejected: 0 };
         for (const s of S.submissions) counts[s.status] = (counts[s.status] || 0) + 1;
-        return send(res, 200, { submissions: list.slice(0, 500), counts });
+        return send(res, 200, { submissions: list.slice(0, 500).map((s) => ({ ...s, sharedBy: sharedBy(s.userId) })), counts });
       }
       if (m === 'POST' && (mm = p.match(/^\/api\/admin\/submissions\/([a-z0-9]+)\/(approve|reject)$/))) {
         const b = await readJson(req);
         const sub = reviewSubmission(mm[1], mm[2], b);
+        copyPictures();
         return send(res, 200, { submission: sub, rev: S.rev });
       }
       // Keys for the admin assistant connection (MCP). The key itself is shown once.
@@ -394,11 +433,13 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   function reviewSubmission(id, action, { title, category, note } = {}) {
     const sub = S.submissions.find((s) => s.id === id);
     if (!sub) throw httpError(404, 'That submission no longer exists.');
-    if (sub.status !== 'pending') throw httpError(409, 'That submission was already reviewed.');
+    // A tile the filter turned down can still be approved by a person (filters make mistakes).
+    if (sub.status !== 'pending' && !(sub.status === 'rejected' && sub.auto?.blocked && action === 'approve')) throw httpError(409, 'That submission was already reviewed.');
     if (action === 'approve') {
-      const pin = cleanPin({ ...sub.pin, ...(title ? { title } : {}), ...(category ? { category } : {}), submittedBy: sub.email, visible: true }, S.content.pins.length);
+      const pin = cleanPin({ ...sub.pin, ...(title ? { title } : {}), ...(category ? { category } : {}), submittedBy: sub.userId, visible: true }, S.content.pins.length);
       S.content.pins.unshift(pin);
       sub.status = 'approved';
+      sub.note = '';
       sub.pinId = pin.id;
       S.rev += 1;
     } else if (action === 'reject') {
@@ -408,6 +449,8 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       throw httpError(400, 'Unknown review action.');
     }
     sub.reviewed = Date.now();
+    const owner = S.users.find((u) => u.id === sub.userId);
+    accounts.logActivity(owner, sub.status === 'approved' ? 'tile approved' : 'tile not approved', { title: sub.pin.title, submission: sub.id });
     db.save();
     return sub;
   }
@@ -419,8 +462,14 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     return S.tokens.find((t) => t.hash.length === h.length && crypto.timingSafeEqual(Buffer.from(t.hash), Buffer.from(h))) || null;
   }
 
+  const curator = createCurator({
+    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions,
+  });
+  const screener = screenerOpt || createScreener({ uploadsDir, log });
+  const inbox = createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions, log });
+
   const mcp = createMcp({
-    S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, httpError, str, reviewSubmission, publicContent,
+    S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, httpError, str, reviewSubmission, publicContent, sharedBy,
   });
 
   async function mcpEndpoint(req, res) {
@@ -441,6 +490,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       return send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     }
     const reply = await mcp.handle(msg, { tokenName: token.name, protocolHeader: req.headers['mcp-protocol-version'] });
+    copyPictures();
     if (reply === null) { db.save(); res.writeHead(202); return res.end(); }
     return send(res, 200, reply);
   }
@@ -459,11 +509,14 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Bad address'); }
     if (p.includes('\0')) return send(res, 400, 'Bad address');
-    if (p === '/content.json') return send(res, 200, publicContent());
+    // The seed file from the build is never served as-is: content needs a signed-in person.
+    if (p === '/content.json') return sessionUser(req) ? send(res, 200, publicContent()) : send(res, 401, { error: 'Please log in first.' });
+    // Pictures shared by kids are only served to signed-in people.
+    if (p.startsWith('/uploads/') && !sessionUser(req)) return send(res, 401, 'Please log in first.');
     if (p.startsWith('/uploads/')) {
       const name = path.basename(p);
       const file = path.join(uploadsDir, name);
-      if (/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name) && existsSync(file)) return serveFile(res, file, 'public, max-age=31536000, immutable');
+      if (/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name) && existsSync(file)) return serveFile(res, file, 'private, max-age=31536000, immutable');
       return send(res, 404, 'Not found');
     }
     const root = path.resolve(distDir);
@@ -471,12 +524,23 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (!file.startsWith(root)) return send(res, 403, 'Forbidden');
     if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
     else if (!existsSync(file) && existsSync(path.join(file, 'index.html'))) file = path.join(file, 'index.html');
-    if (!existsSync(file)) return send(res, 404, 'Not found');
+    if (!existsSync(file)) {
+      const notFound = path.join(root, '404.html');
+      if (existsSync(notFound)) {
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return createReadStream(notFound).pipe(res);
+      }
+      return send(res, 404, 'Not found');
+    }
     return serveFile(res, file, file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
   }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    // Mosaic is never shown inside another site, and never tells other sites where kids came from.
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     try {
       if (url.pathname === '/mcp') await mcpEndpoint(req, res);
       else if (url.pathname.startsWith('/api/')) await api(req, res, url);
@@ -488,7 +552,16 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong on the server.' : err.message });
     }
   });
-  return { server, db };
+  // Copy pictures from other websites onto this server, now and every few minutes.
+  const timer = setInterval(copyPictures, 5 * 60e3);
+  timer.unref();
+  // Daily backup of the database (checked every hour; one file per day, two weeks kept).
+  const backupTimer = autoBackup ? setInterval(() => { try { beta.backup(); } catch (e) { log(e); } }, 3600e3) : null;
+  backupTimer?.unref();
+  if (autoBackup) setImmediate(() => { try { beta.backup(); } catch (e) { log(e); } });
+  server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); });
+  setImmediate(copyPictures);
+  return { server, db, localizer, beta, inbox };
 }
 
 // Started directly: `node server/index.js`

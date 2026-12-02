@@ -1,0 +1,294 @@
+// "Import inbox" tab on the curator page. Pictures come in from a Pinterest board's public
+// feed, the "Add to Mosaic" browser button, picture files or picture addresses. They wait
+// here until a curator approves them; nothing reaches kids before that.
+import { api } from '../api.js';
+import { esc } from '../ui.js';
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const COLLECT_KEY = 'mosaic.collect.v1';
+
+let state = { status: 'waiting', items: [], counts: {}, imports: [], screening: false, loaded: false };
+let selected = new Set();
+let edits = {};
+let message = null; // { kind, text }
+let collected = readCollected();
+let pollTimer = null;
+
+// The browser button opens /curator/#collect=<data>. Keep it until it's sent or dismissed.
+function readCollected() {
+  try {
+    const m = /^#collect=(.+)$/.exec(location.hash);
+    if (m) {
+      const data = JSON.parse(decodeURIComponent(m[1]));
+      history.replaceState(null, '', location.pathname);
+      try { sessionStorage.setItem(COLLECT_KEY, JSON.stringify(data)); } catch { /* fine */ }
+      return clean(data);
+    }
+    return clean(JSON.parse(sessionStorage.getItem(COLLECT_KEY) || 'null'));
+  } catch { return null; }
+}
+function clean(d) {
+  if (!d || !Array.isArray(d.items)) return null;
+  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, 100).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), pick: true }));
+  return items.length ? { page: String(d.page || ''), pageTitle: String(d.pageTitle || '').slice(0, 200), items } : null;
+}
+function dropCollected() {
+  collected = null;
+  try { sessionStorage.removeItem(COLLECT_KEY); } catch { /* fine */ }
+}
+export const hasCollected = () => !!collected;
+
+// A bookmark whose address is a small script. On any web page it gathers the pictures that
+// are big enough to be tiles and opens them on this page, where nothing is sent until the
+// curator chooses.
+export function bookmarklet() {
+  const origin = location.origin;
+  const code = `(()=>{const s=new Set(),o=[];const a=(u,t)=>{if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:(t||'').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){if(i.naturalWidth>=200&&i.naturalHeight>=200)a(i.currentSrc||i.src,i.alt)}if(!o.length){alert('No big pictures found on this page.');return}window.open('${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)})),'_blank')})()`;
+  return `javascript:${encodeURIComponent(code)}`;
+}
+
+function screenBadge(it) {
+  if (it.wordReasons.length || (it.screen.state === 'done' && !it.screen.ok)) {
+    const reasons = [...it.wordReasons, ...(it.screen.reasons || [])];
+    return `<p class="cu-why"><b>Held back.</b> ${reasons.map(esc).join(' ')}</p>`;
+  }
+  if (it.screen.state === 'pending') return '<p class="ib-badge">Checking the picture…</p>';
+  if (it.screen.state === 'done') return '<p class="ib-badge ib-ok">Picture checked</p>';
+  if (it.screen.state === 'error') return '<p class="ib-badge ib-warn">The picture check didn’t work. Look closely.</p>';
+  return '';
+}
+
+function card(it, ctx) {
+  const e = edits[it.id] || {};
+  const waiting = it.status === 'waiting';
+  return `
+  <article class="cu-draft ib-card ${it.held ? 'is-bad' : ''} ${selected.has(it.id) ? 'is-picked' : ''}" data-id="${esc(it.id)}">
+    <label class="ib-pick">
+      <div class="cu-draft-img"><img src="${esc(it.image)}" alt="" loading="lazy"></div>
+      ${waiting ? `<input type="checkbox" class="ib-check" data-pick="${esc(it.id)}" ${selected.has(it.id) ? 'checked' : ''} aria-label="Choose ${esc(it.title || 'this picture')}">` : ''}
+    </label>
+    <div class="cu-draft-b">
+      ${waiting
+        ? `<label class="ad-field"><span>Title</span><input class="field" data-title="${esc(it.id)}" value="${esc(e.title ?? it.title)}" maxlength="200" placeholder="Give it a short title"></label>
+           <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>`
+        : `<b>${esc(it.title)}</b><span class="ad-small">${esc(it.topic || '')}</span>`}
+      ${screenBadge(it)}
+      <p class="ad-small">From ${it.source ? `<a class="ad-link" href="${esc(it.source)}" target="_blank" rel="noopener noreferrer">${esc(it.sourceName || 'the web')}</a>` : esc(it.sourceName || 'an upload')}</p>
+    </div>
+  </article>`;
+}
+
+export function inboxView(ctx) {
+  const c = state.counts;
+  const chips = [['waiting', `Waiting (${c.waiting ?? 0})`], ['approved', 'Approved'], ['skipped', 'Skipped']];
+  const shown = state.items;
+  const nSel = [...selected].filter((id) => shown.some((x) => x.id === id)).length;
+  return `
+  ${message ? `<div class="cu-notice cu-${message.kind}" role="status">${esc(message.text)}</div>` : ''}
+  ${collected ? `
+  <section class="ad-card ib-collect">
+    <h3>From the Add to Mosaic button</h3>
+    <p class="ad-small">${plural(collected.items.length, 'picture')} from <b>${esc(collected.pageTitle || collected.page)}</b>. Untick any you don’t want, then send the rest to the inbox. Nothing is added to Mosaic yet.</p>
+    <div class="ib-mini">${collected.items.map((x, i) => `
+      <label class="ib-mini-i ${x.pick ? 'is-picked' : ''}"><img src="${esc(x.image)}" alt="" referrerpolicy="no-referrer" loading="lazy"><input type="checkbox" data-cpick="${i}" ${x.pick ? 'checked' : ''} aria-label="Choose picture ${i + 1}"></label>`).join('')}</div>
+    <div class="ad-bar" style="margin-top:12px">
+      <button class="btn btn-red" data-act="collect-send">Send ${collected.items.filter((x) => x.pick).length} to the inbox</button>
+      <button class="btn btn-gray" data-act="collect-drop">Dismiss</button>
+    </div>
+  </section>` : ''}
+  <section class="ad-card">
+    <h3>Bring pictures in</h3>
+    <p class="ad-small">Pictures you bring in wait here until you approve them. Each one is copied onto Mosaic, and the word filter reads its title.${state.screening ? ' The picture check also looks at the picture itself.' : ''}</p>
+    <div class="ib-sources">
+      <form class="ib-src" id="ib-feed">
+        <b>A Pinterest board</b>
+        <p class="ad-small">Open the board on Pinterest, copy the address from the top of the browser and paste it here. The board must be public. Pinterest’s feed only shares a board’s newest pins (about 25), so import a big board in parts or use the button below.</p>
+        <input class="field" id="ib-feed-url" type="url" placeholder="https://www.pinterest.com/name/board-name/" required>
+        <button class="btn btn-red" type="submit">Import board</button>
+      </form>
+      <div class="ib-src">
+        <b>Any website: the Add to Mosaic button</b>
+        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog or any site, press it to pick that page’s pictures.</p>
+        <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
+      </div>
+      <div class="ib-src">
+        <b>Picture files</b>
+        <p class="ad-small">Photos are shrunk and their hidden location data removed before they’re saved.</p>
+        <label class="btn btn-gray">Choose pictures…<input type="file" id="ib-files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></label>
+        <details><summary class="ad-small">Or paste picture addresses</summary>
+          <textarea class="field" id="ib-urls" rows="4" placeholder="One picture address per line"></textarea>
+          <button class="btn btn-gray" data-act="urls" style="margin-top:8px">Copy these pictures</button>
+        </details>
+      </div>
+    </div>
+    <p class="ad-small" id="ib-progress" role="status"></p>
+  </section>
+
+  <div class="cu-chips ib-tabs" role="tablist">${chips.map(([k, l]) => `<button class="cu-chip ${state.status === k ? 'is-on' : ''}" role="tab" aria-selected="${state.status === k}" data-status="${k}">${l}</button>`).join('')}
+    ${c.held ? `<span class="ad-small ib-heldnote">${plural(c.held, 'picture')} held back${ctx.me.role === 'admin' ? '' : ' (only the admin can approve these)'}</span>` : ''}
+  </div>
+
+  ${state.status === 'waiting' && shown.length ? `
+  <div class="cu-batch-bar ib-bar">
+    <label class="ib-all"><input type="checkbox" id="ib-all" ${nSel && nSel >= shown.filter((x) => !x.held).length ? 'checked' : ''}> Select all</label>
+    <label class="ad-field"><span>Topic for chosen (optional)</span><select class="field" id="ib-topic">${ctx.topicOptions('', { blank: 'Keep each one’s topic' })}</select></label>
+    <label class="ad-field"><span>Add to board</span><select class="field" id="ib-board">${ctx.boardOptions('')}<option value="__new">＋ New board…</option></select></label>
+    ${ctx.me.role === 'admin' && c.held ? '<label class="ib-all"><input type="checkbox" id="ib-override"> Approve held pictures too</label>' : ''}
+    <button class="btn btn-red" data-act="approve" ${nSel ? '' : 'disabled'}>Approve ${nSel || ''}</button>
+    <button class="btn btn-gray" data-act="skip" ${nSel ? '' : 'disabled'}>Skip ${nSel || ''}</button>
+  </div>` : ''}
+
+  <div class="cu-drafts ib-grid">${state.loaded ? (shown.map((it) => card(it, ctx)).join('') || `<p class="ad-empty cu-span">${state.status === 'waiting' ? 'Nothing waiting. Bring some pictures in above.' : 'Nothing here yet.'}</p>`) : '<p class="ad-empty cu-span">Loading…</p>'}</div>
+
+  ${state.imports.length ? `<section class="ad-card" style="margin-top:24px"><h3>Recent imports</h3><ul class="ad-log">${state.imports.slice(0, 10).map((i) => `<li>${esc(new Date(i.at).toLocaleString())} · <b>${esc(i.label)}</b> by ${esc(i.name)}: ${plural(i.added, 'new picture')}${i.duplicates ? `, ${i.duplicates} already on Mosaic` : ''}${i.failed ? `, ${i.failed} couldn’t be copied` : ''}${i.held ? `, ${i.held} held back` : ''}</li>`).join('')}</ul></section>` : ''}`;
+}
+
+async function load(ctx) {
+  try {
+    const r = await api(`/api/curator/inbox?status=${state.status}`);
+    state = { ...state, ...r, loaded: true };
+    const ids = new Set(r.items.map((x) => x.id));
+    selected = new Set([...selected].filter((id) => ids.has(id)));
+  } catch (err) {
+    message = { kind: 'bad', text: err.message };
+  }
+  ctx.rerender();
+  clearTimeout(pollTimer);
+  // While pictures are being checked, look again shortly.
+  if (state.items.some((x) => x.screen.state === 'pending')) pollTimer = setTimeout(() => { if (ctx.isActive()) load(ctx); }, 4000);
+}
+
+function summary(r) {
+  const i = r.import;
+  const parts = [i.added ? `${plural(i.added, 'new picture')} from ${i.label} ${i.added === 1 ? 'is' : 'are'} waiting below` : `Nothing new from ${i.label}`];
+  if (i.duplicates) parts.push(`${i.duplicates} ${i.duplicates === 1 ? 'was' : 'were'} already on Mosaic`);
+  if (i.failed) parts.push(`${i.failed} couldn’t be copied`);
+  if (i.held) parts.push(`${i.held} ${i.held === 1 ? 'was' : 'were'} held back by the word filter`);
+  return `${parts.join('; ')}.`;
+}
+
+export function bindInbox(ctx) {
+  const root = document.getElementById('cu-main');
+  if (!state.loaded) load(ctx);
+  const progress = document.getElementById('ib-progress');
+  const busy = (text) => { if (progress) progress.textContent = text; root.querySelectorAll('button').forEach((b) => { b.disabled = !!text; }); };
+  async function run(text, fn) {
+    busy(text);
+    message = null;
+    try { await fn(); } catch (err) { message = { kind: 'bad', text: err.message }; }
+    busy('');
+    state.status = 'waiting';
+    await load(ctx);
+  }
+
+  document.getElementById('ib-feed').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = document.getElementById('ib-feed-url').value.trim();
+    run('Reading the board and copying its pictures. This can take a minute…', async () => {
+      const r = await api('/api/curator/inbox/feed', { method: 'POST', body: { url } });
+      message = { kind: 'good', text: summary(r) };
+    });
+  });
+
+  root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
+    e.preventDefault();
+    message = { kind: 'good', text: 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing). On a phone or iPad, ask the admin to help set it up, or use picture addresses instead.' };
+    ctx.rerender();
+  });
+
+  document.getElementById('ib-files').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    if (!files.length) return;
+    run('', async () => {
+      const items = [];
+      const failed = [];
+      for (let n = 0; n < files.length; n++) {
+        busy(`Preparing picture ${n + 1} of ${files.length}…`);
+        try { const { image } = await ctx.preparePicture(files[n]); items.push({ image, title: ctx.titleFromFile(files[n].name) }); } catch (err) { failed.push(`${files[n].name}: ${err.message}`); }
+      }
+      if (items.length) {
+        const r = await api('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'files', items } });
+        message = { kind: failed.length ? 'bad' : 'good', text: `${summary(r)}${failed.length ? ` ${failed.join(' · ')}` : ''}` };
+      } else if (failed.length) message = { kind: 'bad', text: failed.join(' · ') };
+    });
+  });
+
+  root.querySelector('[data-act="urls"]').addEventListener('click', () => {
+    const lines = document.getElementById('ib-urls').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!lines.length) return;
+    run(`Copying ${plural(lines.length, 'picture')}…`, async () => {
+      const r = await api('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'addresses', items: lines.map((image) => ({ image, title: ctx.titleFromFile(decodeURIComponent(image.split(/[?#]/)[0].split('/').pop() || '')) })) } });
+      message = { kind: 'good', text: summary(r) };
+    });
+  });
+
+  if (collected) {
+    root.querySelectorAll('[data-cpick]').forEach((b) => b.addEventListener('change', () => { collected.items[Number(b.dataset.cpick)].pick = b.checked; ctx.rerender(); }));
+    root.querySelector('[data-act="collect-drop"]').addEventListener('click', () => { dropCollected(); ctx.rerender(); });
+    root.querySelector('[data-act="collect-send"]').addEventListener('click', () => {
+      const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: collected.page }));
+      if (!items.length) return;
+      const c = collected;
+      run(`Copying ${plural(items.length, 'picture')}…`, async () => {
+        const r = await api('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'button', label: c.pageTitle || new URL(c.page).hostname, url: c.page, items } });
+        dropCollected();
+        message = { kind: 'good', text: summary(r) };
+      });
+    });
+  }
+
+  root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { state.status = b.dataset.status; selected.clear(); state.loaded = false; ctx.rerender(); load(ctx); }));
+  root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('change', () => { if (b.checked) selected.add(b.dataset.pick); else selected.delete(b.dataset.pick); ctx.rerender(); }));
+  root.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('input', () => { (edits[b.dataset.title] ||= {}).title = b.value; }));
+  root.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('change', async () => {
+    let v = b.value;
+    if (v === '__new') { v = await ctx.newTopic(); }
+    (edits[b.dataset.topic] ||= {}).topic = v;
+    ctx.rerender();
+  }));
+  const all = document.getElementById('ib-all');
+  // "Select all" leaves held pictures out unless the admin chose to approve those too.
+  if (all) all.addEventListener('change', () => {
+    const withHeld = !!document.getElementById('ib-override')?.checked;
+    selected = all.checked ? new Set(state.items.filter((x) => withHeld || !x.held).map((x) => x.id)) : new Set();
+    ctx.rerender();
+  });
+  const topicSel = document.getElementById('ib-topic');
+  if (topicSel) topicSel.addEventListener('change', async () => { if (topicSel.value === '__new') topicSel.innerHTML = ctx.topicOptions(await ctx.newTopic(), { blank: 'Keep each one’s topic' }); });
+
+  const approveBtn = root.querySelector('[data-act="approve"]');
+  if (approveBtn) approveBtn.addEventListener('click', () => {
+    const ids = [...selected];
+    const missing = ids.filter((id) => !((edits[id]?.title ?? state.items.find((x) => x.id === id)?.title) || '').trim());
+    if (missing.length) { message = { kind: 'bad', text: `Give ${plural(missing.length, 'picture')} a title first.` }; ctx.rerender(); return; }
+    const topic = topicSel?.value && topicSel.value !== '__new' ? topicSel.value : '';
+    const noTopic = ids.filter((id) => !topic && !((edits[id]?.topic ?? state.items.find((x) => x.id === id)?.topic) || ''));
+    if (noTopic.length) { message = { kind: 'bad', text: `Choose a topic for ${plural(noTopic.length, 'picture')} (or one topic for all of them).` }; ctx.rerender(); return; }
+    let boardId = document.getElementById('ib-board').value;
+    let newBoard = '';
+    if (boardId === '__new') {
+      newBoard = (prompt('Name the new board (for example: Rainy day crafts)') || '').trim();
+      if (!newBoard) return;
+      boardId = '';
+    }
+    const override = !!document.getElementById('ib-override')?.checked;
+    run(`Approving ${plural(ids.length, 'picture')}…`, async () => {
+      const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, override, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
+      const failed = r.results.filter((x) => !x.ok);
+      for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; }
+      message = failed.length
+        ? { kind: 'bad', text: `${plural(r.approved, 'tile')} added to Mosaic. ${plural(failed.length, 'picture')} weren’t: ${[...new Set(failed.flatMap((x) => x.reasons || []))].join(' ')}` }
+        : { kind: 'good', text: `${plural(r.approved, 'tile')} added to Mosaic. Kids can see ${r.approved === 1 ? 'it' : 'them'} now.` };
+      if (newBoard) await ctx.refreshInfo();
+    });
+  });
+  const skipBtn = root.querySelector('[data-act="skip"]');
+  if (skipBtn) skipBtn.addEventListener('click', () => {
+    const ids = [...selected];
+    run('', async () => {
+      const r = await api('/api/curator/inbox/skip', { method: 'POST', body: { ids } });
+      selected.clear();
+      message = { kind: 'good', text: `${plural(r.skipped, 'picture')} skipped.` };
+    });
+  });
+}

@@ -1,0 +1,30 @@
+# Render Blueprint for Mosaic: one small web service plus a disk for the database and pictures.
+# Set ADMIN_EMAIL and ADMIN_PASSWORD in the Render dashboard before the first deploy;
+# they're only used to create the admin login the first time Mosaic starts.
+services:
+  - type: web
+    name: mosaic
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeploy: false
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: mosaic-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional: turns on the picture check (Claude looks at every imported or shared picture).
+      - key: ANTHROPIC_API_KEY
+        sync: false

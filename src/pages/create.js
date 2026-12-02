@@ -1,35 +1,26 @@
 import '../styles.css';
 import '../create.css';
-import { loadContent, hasBackend, approvedPins } from '../store.js';
+import { loadContent, approvedPins } from '../store.js';
 import { api, uploadPicture } from '../api.js';
 import { currentUser } from '../auth.js';
 import { esc, safeUrl, appShell, bindOpeners, bindForms, bindSearch, setTitle } from '../ui.js';
 
 const content = await loadContent();
-setTitle(content, 'Share an idea');
+setTitle(content, 'Add a tile');
 const user = currentUser();
 const topics = [...new Set(approvedPins(content).map((p) => p.category))].sort();
 
 const STATUS = {
-  pending: ['Waiting for review', 'st-wait'],
-  approved: ['Approved: it’s on the site', 'st-ok'],
+  pending: ['Waiting for a grown-up to check it', 'st-wait'],
+  approved: ['Approved: everyone can see it', 'st-ok'],
   rejected: ['Not approved', 'st-no'],
 };
 
 function body() {
-  if (!hasBackend()) {
-    return `<div class="cr-card cr-note"><h1>Share an idea</h1>
-      <p>Sharing ideas needs the site’s server. It isn’t running in this preview, so new ideas can’t be sent for review here.</p></div>`;
-  }
-  if (!user) {
-    return `<div class="cr-card cr-note"><h1>Share an idea</h1>
-      <p>Log in or sign up to share an idea. Every idea is reviewed by the site’s admin before it appears for everyone.</p>
-      <div class="cr-actions"><button class="btn btn-red" data-open="signup">Sign up</button><button class="btn btn-gray" data-open="login">Log in</button></div></div>`;
-  }
   return `
-  <form class="cr-card cr-form" id="cr-form" novalidate aria-label="Share an idea">
-    <h1>Share an idea</h1>
-    <p class="cr-sub">The admin reviews every idea before it appears on the site.</p>
+  <form class="cr-card cr-form" id="cr-form" novalidate aria-label="Add a tile">
+    <h1>Add a tile</h1>
+    <p class="cr-sub">Only you can see your new tile until a grown-up checks it. Then everyone on Mosaic can see it.</p>
     <div class="cr-grid">
       <label class="cr-drop" id="cr-drop">
         <input type="file" id="cr-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
@@ -37,18 +28,16 @@ function body() {
         <span id="cr-drop-text"><b>Choose a picture</b><br>or drag it here (PNG, JPEG, GIF or WebP, up to 8 MB)</span>
       </label>
       <div class="cr-fields">
-        <label class="ad-field"><span>Or paste a picture address</span><input class="field" id="cr-url" placeholder="https://…"></label>
         <label class="ad-field"><span>Title</span><input class="field" id="cr-title" maxlength="200" required></label>
         <label class="ad-field"><span>Description</span><textarea class="field ad-area" id="cr-desc" rows="3" maxlength="2000"></textarea></label>
         <label class="ad-field"><span>Topic</span><input class="field" id="cr-topic" list="cr-topics" maxlength="60" placeholder="e.g. Food"><datalist id="cr-topics">${topics.map((t) => `<option value="${esc(t)}">`).join('')}</datalist></label>
-        <label class="ad-field"><span>Link (optional)</span><input class="field" id="cr-link" placeholder="https://"></label>
-        <button class="btn btn-red" type="submit" id="cr-send">Send for review</button>
+        <button class="btn btn-red" type="submit" id="cr-send">Send to be checked</button>
         <p class="cr-msg" id="cr-msg" role="status" aria-live="polite"></p>
       </div>
     </div>
   </form>
-  <section class="cr-card" aria-label="Your ideas">
-    <h2>Your ideas</h2>
+  <section class="cr-card" aria-label="Your tiles">
+    <h2>Your tiles</h2>
     <div id="cr-list" class="cr-list"><p class="cr-empty">Loading…</p></div>
   </section>`;
 }
@@ -74,9 +63,10 @@ async function loadMine() {
           <img alt="" src="${esc(safeUrl(s.pin.image))}">
           <div><h3>${esc(s.pin.title)}</h3><span class="cr-status ${cls}">${esc(label)}</span>
           ${s.status === 'rejected' && s.note ? `<p class="cr-reason">${esc(s.note)}</p>` : ''}
+          ${s.status === 'pending' ? '<p class="cr-date">Only you (and your parent) can see this for now.</p>' : ''}
           <p class="cr-date">${new Date(s.created).toLocaleDateString()}</p></div></article>`;
       }).join('')
-      : '<p class="cr-empty">You haven’t shared any ideas yet.</p>';
+      : '<p class="cr-empty">You haven’t added any tiles yet.</p>';
   } catch (err) {
     el.innerHTML = `<p class="cr-empty">${esc(err.message)}</p>`;
   }
@@ -109,28 +99,31 @@ if (form) {
     const send = document.getElementById('cr-send');
     msg.className = 'cr-msg';
     const title = document.getElementById('cr-title').value.trim();
-    const url = document.getElementById('cr-url').value.trim();
-    if (!title) { msg.textContent = 'Give your idea a title.'; msg.classList.add('is-error'); return; }
-    if (!chosen && !/^https?:\/\//i.test(url)) { msg.textContent = 'Add a picture: choose a file or paste an https:// address.'; msg.classList.add('is-error'); return; }
+    if (!title) { msg.textContent = 'Give your tile a title.'; msg.classList.add('is-error'); return; }
+    if (!chosen) { msg.textContent = 'Choose a picture for your tile.'; msg.classList.add('is-error'); return; }
     send.disabled = true;
-    msg.textContent = chosen ? 'Uploading your picture…' : 'Sending…';
+    msg.textContent = 'Uploading your picture…';
     try {
-      const image = chosen ? await uploadPicture(chosen) : url;
-      await api('/api/submissions', {
+      const image = await uploadPicture(chosen);
+      const { submission } = await api('/api/submissions', {
         method: 'POST',
         body: {
           title,
           image,
           description: document.getElementById('cr-desc').value,
           category: document.getElementById('cr-topic').value,
-          link: document.getElementById('cr-link').value,
         },
       });
       form.reset();
       chosen = null;
       preview.hidden = true;
       document.getElementById('cr-drop-text').hidden = false;
-      msg.textContent = 'Thanks! Your idea was sent for review.';
+      if (submission.status === 'rejected') {
+        msg.textContent = submission.note;
+        msg.classList.add('is-error');
+      } else {
+        msg.textContent = 'Thanks! A grown-up will check your tile soon.';
+      }
       loadMine();
     } catch (err) {
       msg.textContent = err.message;

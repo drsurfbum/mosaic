@@ -1,12 +1,4 @@
-import { readDraft, hasBackend } from '../store.js';
-
-// A slim notice shown only in the admin's browser while they preview unpublished changes
-// (static mode only; with the server, changes are live at once).
-export function draftBanner() {
-  if (hasBackend() || !readDraft()) return '';
-  return `<div class="draft-banner" role="status">Previewing your unpublished changes (only you can see them). <a href="/admin/">Open admin</a></div>`;
-}
-
+// Small helpers shared by the site's pages.
 export function bindCarousels() {
   document.querySelectorAll('.carousel').forEach((c) => {
     const track = c.querySelector('.boards');

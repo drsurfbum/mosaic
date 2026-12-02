@@ -1,0 +1,203 @@
+// The parent's page: make kid accounts, and see everything each kid does on Mosaic.
+// Nothing a kid does here is hidden from their parent: saved tiles, every tile they
+// shared (including ones the filter turned down), and a log of their activity.
+import '../styles.css';
+import '../create.css';
+import '../family.css';
+import { loadContent } from '../store.js';
+import { currentUser } from '../auth.js';
+import { api } from '../api.js';
+import { pinSrc } from '../images.js';
+import { esc, icon, appShell, bindOpeners, bindForms, bindSearch, setTitle } from '../ui.js';
+
+const content = await loadContent();
+setTitle(content, 'My family');
+const me = currentUser();
+const app = document.getElementById('app');
+let kids = [];
+let openKid = new URLSearchParams(location.search).get('kid') || '';
+
+const STATUS = {
+  pending: ['Waiting for review', 'st-wait'],
+  approved: ['Approved', 'st-ok'],
+  rejected: ['Not approved', 'st-no'],
+};
+const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
+const ACTIVITY = {
+  login: 'Logged in',
+  'saved tile': 'Saved a tile',
+  'unsaved tile': 'Removed a saved tile',
+  'made board': 'Made a board',
+  'renamed board': 'Renamed a board',
+  'deleted board': 'Deleted a board',
+  'saved tile to board': 'Saved a tile to a board',
+  'removed tile from board': 'Took a tile off a board',
+  'uploaded picture': 'Uploaded a picture',
+  'shared tile': 'Shared a tile for review',
+  'tile turned down by filter': 'A tile was turned down by the filter',
+  'tile approved': 'A tile was approved',
+  'tile not approved': 'A tile was not approved',
+  'password changed by parent': 'Password changed by you',
+  'paused by parent': 'Account paused by you',
+  'unpaused by parent': 'Account unpaused by you',
+};
+const tileName = (id) => content.pins.find((p) => p.id === id)?.title;
+
+function shell(inner) {
+  app.innerHTML = `
+  <a class="skip" href="#main">Skip to content</a>
+  ${appShell(content, 'family')}
+  <main id="main" class="app-main cr-main fam" role="main">${inner}</main>`;
+  bindOpeners(content);
+  bindForms();
+  bindSearch(content);
+}
+
+if (me.role !== 'parent') {
+  shell(`<div class="cr-card cr-note"><h1>My family</h1><p>This page is for parents. ${me.role === 'kid' ? 'Ask your parent if you need help with your account.' : ''}</p></div>`);
+} else {
+  await load();
+}
+
+async function load() {
+  try {
+    kids = (await api('/api/family')).kids;
+  } catch (err) {
+    shell(`<div class="cr-card"><p class="cr-msg is-error">${esc(err.message)}</p></div>`);
+    return;
+  }
+  render();
+}
+
+function kidRow(k) {
+  return `
+  <article class="fam-kid ${k.paused ? 'is-paused' : ''}">
+    <div class="fam-avatar" aria-hidden="true">${esc(k.displayName[0].toUpperCase())}</div>
+    <div class="fam-kid-b">
+      <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''}</h3>
+      <p class="fam-meta">Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
+    </div>
+    <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
+  </article>`;
+}
+
+function render() {
+  shell(`
+  <section class="cr-card">
+    <h1>${esc(me.displayName)}’s family</h1>
+    <p class="cr-sub">You can see everything your kids do on Mosaic: the tiles they save, the boards they make, every tile they share (even ones that weren’t approved), and when they log in. There are no hidden or private tiles.</p>
+    <div class="fam-kids">${kids.length ? kids.map(kidRow).join('') : '<p class="cr-empty">No kid accounts yet. Add one below.</p>'}</div>
+  </section>
+  ${openKid && kids.some((k) => k.id === openKid) ? '<section class="cr-card" id="fam-audit" aria-live="polite"><p class="cr-empty">Loading…</p></section>' : ''}
+  <section class="cr-card">
+    <h2>Add a kid</h2>
+    <p class="cr-sub">Kids log in with a username and password you choose. No email needed. Pick a username that isn’t their full name.</p>
+    <form class="fam-form" id="add-kid" novalidate>
+      <label class="ad-field"><span>First name or nickname (shown to them)</span><input class="field" id="k-name" maxlength="40" required></label>
+      <label class="ad-field"><span>Username (for logging in)</span><input class="field" id="k-user" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="e.g. sunny.day" required></label>
+      <label class="ad-field"><span>Password (8 or more characters)</span><input class="field" id="k-pass" type="text" autocomplete="off" required></label>
+      <div><button class="btn btn-red" type="submit">Add kid account</button></div>
+      <p class="cr-msg" id="k-msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>`);
+
+  app.querySelectorAll('[data-open-kid]').forEach((b) => b.addEventListener('click', () => {
+    openKid = openKid === b.dataset.openKid ? '' : b.dataset.openKid;
+    const url = new URL(location.href);
+    if (openKid) url.searchParams.set('kid', openKid); else url.searchParams.delete('kid');
+    history.replaceState(null, '', url);
+    render();
+  }));
+  document.getElementById('add-kid').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('k-msg');
+    msg.className = 'cr-msg';
+    try {
+      const { kid } = await api('/api/family/kids', {
+        method: 'POST',
+        body: { displayName: document.getElementById('k-name').value, username: document.getElementById('k-user').value, password: document.getElementById('k-pass').value },
+      });
+      kids.push(kid);
+      openKid = kid.id;
+      const url = new URL(location.href);
+      url.searchParams.set('kid', kid.id);
+      history.replaceState(null, '', url);
+      render();
+      const m2 = document.getElementById('k-msg');
+      m2.textContent = `${kid.displayName} can now log in as “${kid.username}” with the password you chose.`;
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add('is-error');
+    }
+  });
+  if (openKid) loadAudit(openKid);
+}
+
+async function loadAudit(id) {
+  const el = document.getElementById('fam-audit');
+  if (!el) return;
+  let a;
+  try { a = await api(`/api/family/kids/${encodeURIComponent(id)}`); } catch (err) { el.innerHTML = `<p class="cr-msg is-error">${esc(err.message)}</p>`; return; }
+  const k = a.kid;
+  const img = (src, title) => `<img alt="${esc(title)}" src="${esc(/^\/uploads\//.test(src || '') ? src : pinSrc({ id: title, title, ratio: 1.3 }))}" loading="lazy">`;
+  el.innerHTML = `
+    <div class="fam-audit-head">
+      <h2>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span></h2>
+      <div class="cr-actions">
+        <button class="btn btn-gray" data-act="password">Change password</button>
+        <button class="btn btn-gray" data-act="pause">${k.paused ? 'Unpause account' : 'Pause account'}</button>
+      </div>
+    </div>
+    <form class="fam-pw" id="fam-pw" hidden novalidate>
+      <label class="ad-field"><span>New password for ${esc(k.displayName)}</span><input class="field" id="fam-pw-new" type="text" autocomplete="off"></label>
+      <button class="btn btn-red" type="submit">Save password</button>
+    </form>
+    <p class="cr-msg" id="fam-msg" role="status" aria-live="polite"></p>
+
+    <h3 class="fam-h">Tiles ${esc(k.displayName)} shared (${a.tiles.length})</h3>
+    ${a.tiles.length ? `<div class="cr-list">${a.tiles.map((t) => {
+      const [label, cls] = STATUS[t.status] || [t.status, ''];
+      return `<article class="cr-item">${img(t.pin.image, t.pin.title)}
+        <div><h3>${esc(t.pin.title)}</h3><span class="cr-status ${cls}">${esc(label)}${t.autoRejected ? ' by the filter' : ''}</span>
+        ${t.autoRejected ? `<p class="cr-reason">Looked like: ${esc(t.reasons.map((r) => r.replace(/([A-Z])/g, ' $1').toLowerCase()).join(', '))}</p>` : ''}
+        ${t.pin.description ? `<p class="cr-date">${esc(t.pin.description)}</p>` : ''}
+        ${t.status === 'rejected' && !t.autoRejected && t.note ? `<p class="cr-reason">Reviewer’s note: ${esc(t.note)}</p>` : ''}
+        <p class="cr-date">${esc(when(t.created))}</p></div></article>`;
+    }).join('')}</div>` : '<p class="cr-empty">None yet.</p>'}
+
+    <h3 class="fam-h">Saved tiles (${a.saved.length})</h3>
+    ${a.saved.length ? `<div class="fam-saved">${a.saved.map((s) => `<figure>${img(s.image, s.title)}<figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>` : '<p class="cr-empty">None yet.</p>'}
+
+    <h3 class="fam-h">Boards (${(a.boards || []).length})</h3>
+    ${(a.boards || []).length ? `<ul class="fam-boards">${a.boards.map((b) => `<li><b>${esc(b.title)}</b> <span class="cr-date">${b.tiles.length} ${b.tiles.length === 1 ? 'tile' : 'tiles'}</span>${b.tiles.length ? `<br><span class="cr-date">${b.tiles.slice(0, 12).map(esc).join(' · ')}${b.tiles.length > 12 ? ' …' : ''}</span>` : ''}</li>`).join('')}</ul>` : '<p class="cr-empty">None yet.</p>'}
+
+    <h3 class="fam-h">Activity</h3>
+    ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
+      const what = ACTIVITY[x.type] || x.type;
+      const detail = x.title || (x.tile && tileName(x.tile)) || '';
+      return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
+    }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
+
+  const msg = el.querySelector('#fam-msg');
+  el.querySelector('[data-act="password"]').addEventListener('click', () => {
+    const f = el.querySelector('#fam-pw');
+    f.hidden = !f.hidden;
+    if (!f.hidden) f.querySelector('input').focus();
+  });
+  el.querySelector('#fam-pw').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    msg.className = 'cr-msg';
+    try {
+      await api(`/api/family/kids/${encodeURIComponent(id)}/password`, { method: 'POST', body: { password: el.querySelector('#fam-pw-new').value } });
+      el.querySelector('#fam-pw').hidden = true;
+      msg.textContent = `Password changed. ${k.displayName} was logged out everywhere and can log in with the new one.`;
+    } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
+  });
+  el.querySelector('[data-act="pause"]').addEventListener('click', async () => {
+    try {
+      const { kid } = await api(`/api/family/kids/${encodeURIComponent(id)}/pause`, { method: 'POST', body: { paused: !k.paused } });
+      kids = kids.map((x) => (x.id === kid.id ? kid : x));
+      render();
+    } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
+  });
+}

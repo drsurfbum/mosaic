@@ -2,13 +2,13 @@ import '../styles.css';
 import { loadContent, approvedBoards, feedPins, section } from '../store.js';
 import { approvedSrc, approvedPin } from '../images.js';
 import {
-  esc, icon, appShell, boardCard, masonry, bindOpeners, bindForms, bindSearch, bindPinDetails, setTitle, openModal, loginForm, currentUser,
+  esc, icon, appShell, boardCard, masonry, bindOpeners, bindForms, bindSearch, bindPinDetails, setTitle,
 } from '../ui.js';
-import { draftBanner, tabsMore } from './common.js';
+import { tabsMore } from './common.js';
 
 const content = await loadContent();
 const page = content.pages?.ideas || {};
-setTitle(content, 'Explore the best ideas');
+setTitle(content, 'Explore');
 
 const festive = approvedBoards(content, 'ideas-festive');
 const featured = approvedBoards(content, 'ideas-featured');
@@ -23,7 +23,6 @@ const boardRow = (title, list, more) => `
 
 document.getElementById('app').innerHTML = `
   <a class="skip" href="#main">Skip to content</a>
-  ${draftBanner()}
   ${appShell(content, 'ideas')}
   <main id="main" class="app-main" role="main">
     <div class="app-col">
@@ -37,7 +36,7 @@ document.getElementById('app').innerHTML = `
         </div>
         ${spot ? `<a class="ex-card" href="/homefeed/?q=${encodeURIComponent(spot.title)}">
           <img alt="" src="${approvedSrc(content, spot.pin, 0.5625)}">
-          <span class="float-card"><img alt="" src="${approvedSrc(content, spot.pin, 1)}"><span><span class="float-title" style="display:block">${esc(spot.title)}</span><span class="float-sub" style="display:block">${esc(spot.pins)} Pins</span></span></span>
+          <span class="float-card"><img alt="" src="${approvedSrc(content, spot.pin, 1)}"><span><span class="float-title" style="display:block">${esc(spot.title)}</span><span class="float-sub" style="display:block">${esc(spot.pins)} tiles</span></span></span>
         </a>` : ''}
       </div>` : ''}
       ${section(content, 'ideas', 'festive') && festive.length ? boardRow(page.festiveTitle, festive, true) : ''}
@@ -60,4 +59,3 @@ bindOpeners(content);
 bindForms();
 bindSearch(content);
 bindPinDetails(content);
-if (content.settings?.showLoginPrompt && !currentUser()) openModal(loginForm(content), { cls: 'modal-login' });

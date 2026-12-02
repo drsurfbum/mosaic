@@ -193,7 +193,7 @@ const TOOLS = [
         explore_topics: { type: 'array', items: { type: 'string' } },
         homefeed_topics: { type: 'array', items: { type: 'string' } },
         blocked_words: { type: 'array', items: { type: 'string' } },
-        allowed_link_domains: { type: 'array', items: { type: 'string' }, description: 'Sites pins may link to, e.g. ["pbskids.org"]. Subdomains count. Empty = any site.' },
+        allowed_link_domains: { type: 'array', items: { type: 'string' }, description: 'Sites pins may link to, e.g. ["pbskids.org"]. Subdomains count. Empty = no links are shown to kids.' },
         show_login_prompt: { type: 'boolean' },
       },
     },
@@ -279,11 +279,11 @@ class ToolError extends Error {}
 const fail = (msg) => { throw new ToolError(msg); };
 
 export function createMcp(ctx) {
-  const { S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, str, reviewSubmission } = ctx;
+  const { S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, str, reviewSubmission, sharedBy } = ctx;
   const changed = () => { S.rev += 1; db.save(); };
   const pins = () => S.content.pins;
   const boards = () => S.content.boards;
-  const pinView = (p) => ({ id: p.id, title: p.title, category: p.category, visible: p.visible !== false, image: p.image || null, link: p.link || null, ...(p.submittedBy ? { submittedBy: p.submittedBy } : {}) });
+  const pinView = (p) => ({ id: p.id, title: p.title, category: p.category, visible: p.visible !== false, image: p.image || null, link: p.link || null, ...(p.submittedBy ? { submittedBy: sharedBy(p.submittedBy) } : {}) });
   const needPin = (id) => pins().find((p) => p.id === id) || fail(`No pin with id "${id}".`);
   const needBoard = (id) => boards().find((b) => b.id === id) || fail(`No board with id "${id}".`);
   const kidTopics = () => (S.content.categories || []).filter((t) => t.toLowerCase() !== 'all');
@@ -455,7 +455,7 @@ export function createMcp(ctx) {
       const lim = Math.min(200, Math.max(1, Number(limit) || 50));
       return {
         total: list.length,
-        submissions: list.slice(0, lim).map((s) => ({ id: s.id, status: s.status, sharedBy: s.email, created: new Date(s.created).toISOString(), note: s.note || undefined, pin: pinView(s.pin), description: s.pin.description, safety_flags: pinIssues(s.pin, S.content.settings, { topics: kidTopics() }) })),
+        submissions: list.slice(0, lim).map((s) => ({ id: s.id, status: s.status, sharedBy: sharedBy(s.userId), auto_filter: s.auto?.blocked ? s.auto.reasons : undefined, created: new Date(s.created).toISOString(), note: s.note || undefined, pin: pinView(s.pin), description: s.pin.description, safety_flags: pinIssues(s.pin, S.content.settings, { topics: kidTopics() }) })),
       };
     },
     safety_scan({ scope = 'shown', topics, limit = 100 }) {
@@ -477,7 +477,7 @@ export function createMcp(ctx) {
       for (const sub of S.submissions.filter((x) => x.status === 'pending')) {
         checked += 1;
         const reasons = pinIssues(sub.pin, settings, { topics: kid });
-        if (reasons.length) flagged.push({ kind: 'submission', id: sub.id, title: sub.pin.title, sharedBy: sub.email, reasons });
+        if (reasons.length) flagged.push({ kind: 'submission', id: sub.id, title: sub.pin.title, sharedBy: sharedBy(sub.userId), reasons });
       }
       const lim = Math.min(500, Math.max(1, Number(limit) || 100));
       return {
@@ -485,7 +485,7 @@ export function createMcp(ctx) {
         flaggedCount: flagged.length,
         kidTopics: kid,
         blockedWordCount: (settings.blockedWords || []).length,
-        linkRule: (settings.allowedLinkDomains || []).length ? `only ${settings.allowedLinkDomains.join(', ')}` : 'any site (no allowed list set)',
+        linkRule: (settings.allowedLinkDomains || []).length ? `only ${settings.allowedLinkDomains.join(', ')}` : 'no links (no allowed list set, so links are hidden from kids)',
         flagged: flagged.slice(0, lim),
       };
     },
@@ -528,7 +528,7 @@ export function createMcp(ctx) {
       return {
         assistantActions: S.mcpLog.slice(0, lim).map((l) => ({ time: new Date(l.time).toISOString(), key: l.key, tool: l.tool, ok: l.ok, detail: l.detail || undefined })),
         recentReviews: S.submissions.filter((x) => x.reviewed).sort((a, b) => b.reviewed - a.reviewed).slice(0, lim)
-          .map((x) => ({ time: new Date(x.reviewed).toISOString(), id: x.id, title: x.pin.title, sharedBy: x.email, status: x.status, note: x.note || undefined })),
+          .map((x) => ({ time: new Date(x.reviewed).toISOString(), id: x.id, title: x.pin.title, sharedBy: sharedBy(x.userId), status: x.status, note: x.note || undefined })),
       };
     },
     approve_submission({ id, title, category }) {

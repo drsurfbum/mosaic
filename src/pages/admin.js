@@ -1,18 +1,21 @@
 import '../styles.css';
 import '../admin.css';
-import { loadPublished, readDraft, saveDraft, clearDraft, hasBackend } from '../store.js';
+import { emptyContent } from '../store.js';
 import { pinSrc } from '../images.js';
 import { esc, mark, safeUrl } from '../ui.js';
 import { api, uploadPicture } from '../api.js';
-import { currentUser, logIn, logOut } from '../auth.js';
+import { initAuth, currentUser, logIn, logOut } from '../auth.js';
+import { familiesView, loadFamilies } from './admin-families.js';
+import { curatorsView, bindCurators } from './admin-curators.js';
+import { feedbackView, bindFeedback } from './admin-feedback.js';
 
-// Two modes: with the server (LIVE) every change is saved for everyone at once;
-// without it, changes are a draft in this browser until the content file is published.
-let published = await loadPublished();
-const LIVE = hasBackend();
-let data = structuredClone(LIVE ? published : readDraft() || published);
+// Every change is saved on the server and is live for everyone at once. (The old
+// no-server mode, with its password in a public file, is gone.)
+await initAuth();
+const LIVE = true;
+let published = emptyContent();
+let data = structuredClone(published);
 const app = document.getElementById('app');
-const SESSION = 'mosaic.admin.ok';
 let queueCounts = { pending: 0 };
 let queueStatus = 'pending';
 
@@ -23,7 +26,7 @@ const PLACES = [
 ];
 const SECTION_LABELS = {
   home: { hero: 'Welcome banner', spotlight: 'Seasonal spotlight', boards: 'Board row', features: 'Feature highlights', signup: 'Sign-up band' },
-  ideas: { spotlight: 'Spotlight', festive: 'First board row', featured: 'Featured board row', whatsNew: 'Latest pins grid' },
+  ideas: { spotlight: 'Spotlight', festive: 'First board row', featured: 'Featured board row', whatsNew: 'Latest tiles grid' },
 
 };
 const PALETTES = [
@@ -81,34 +84,6 @@ const nextId = (prefix, list) => {
   return `${prefix}${n}`;
 };
 
-// ------------------------------------------------------------ gate
-function gate() {
-  if (LIVE) return liveGate();
-  app.innerHTML = `
-  <main class="ad-gate">
-    <form class="ad-gate-card" id="gate">
-      ${mark(40)}
-      <h1>Admin</h1>
-      <p>Enter the admin password to choose what visitors see.</p>
-      <input class="field" type="password" id="pw" placeholder="Password" autocomplete="current-password" aria-label="Password">
-      <button class="btn btn-red btn-block" type="submit">Open admin</button>
-      <p class="ad-err" id="gate-err" role="alert"></p>
-      <p class="ad-small">The starting password is <b>admin</b>. Change it under Site &amp; publish.</p>
-      <a class="ad-small" href="/">← Back to the site</a>
-    </form>
-  </main>`;
-  document.getElementById('gate').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const pw = document.getElementById('pw').value;
-    if (pw === (data.settings?.adminPassword || 'admin')) {
-      sessionStorage.setItem(SESSION, '1');
-      render();
-    } else {
-      document.getElementById('gate-err').textContent = 'That password isn’t right.';
-    }
-  });
-}
-
 // The server version: a real admin account.
 function liveGate(error = '') {
   app.innerHTML = `
@@ -117,7 +92,7 @@ function liveGate(error = '') {
       ${mark(40)}
       <h1>Admin</h1>
       <p>Log in with the admin account to choose what visitors see.</p>
-      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email">
+      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email" autocapitalize="none">
       <input class="field" type="password" id="pw" placeholder="Password" autocomplete="current-password" aria-label="Password">
       <button class="btn btn-red btn-block" type="submit">Log in</button>
       <p class="ad-err" id="gate-err" role="alert">${esc(error)}</p>
@@ -150,7 +125,7 @@ async function refreshQueueCount() {
 
 // ------------------------------------------------------------ shell
 function render() {
-  const tabs = [['pins', 'Pins'], ['boards', 'Boards'], ['bulk', 'Add many'], ...(LIVE ? [['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`]] : []), ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
+  const tabs = [['pins', 'Tiles'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators'], ['families', 'Families'], ['feedback', 'Feedback'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
   <header class="ad-top">
     <a href="/" class="ad-brand">${mark(24)}<span>${esc(data.site.name)} admin</span></a>
@@ -172,15 +147,18 @@ function render() {
 
 // ------------------------------------------------------------ views
 const views = {
+  curators: curatorsView,
+  feedback: feedbackView,
+
   pins() {
     const f = pinFilter.toLowerCase();
     const list = data.pins.filter((p) => !f || `${p.title} ${p.category}`.toLowerCase().includes(f));
     const shown = data.pins.filter((p) => p.visible !== false).length;
     return `
-    <div class="ad-head"><div><h2>Pins</h2><p>${shown} of ${data.pins.length} pins are shown to visitors. Hidden pins disappear everywhere: the home feed, boards, search and page pictures.</p></div>
-      <button class="btn btn-red" data-act="add-pin">Add pin</button></div>
+    <div class="ad-head"><div><h2>Tiles</h2><p>${shown} of ${data.pins.length} tiles are shown to visitors. Hidden tiles disappear everywhere: the home feed, boards, search and page pictures.</p></div>
+      <button class="btn btn-red" data-act="add-pin">Add tile</button></div>
     <div class="ad-bar">
-      <input class="field ad-filter" id="pin-filter" placeholder="Filter pins by title or topic" value="${esc(pinFilter)}" aria-label="Filter pins">
+      <input class="field ad-filter" id="pin-filter" placeholder="Filter tiles by title or topic" value="${esc(pinFilter)}" aria-label="Filter tiles">
       <button class="btn btn-gray" data-act="show-all">Show all</button>
       <button class="btn btn-gray" data-act="hide-all">Hide all</button>
     </div>
@@ -196,13 +174,13 @@ const views = {
               <button class="ad-link" data-edit-pin="${esc(p.id)}">Edit</button>
             </div>
           </div>
-        </article>`).join('') || '<p class="ad-empty">No pins match.</p>'}
+        </article>`).join('') || '<p class="ad-empty">No tiles match.</p>'}
     </div>`;
   },
 
   boards() {
     return `
-    <div class="ad-head"><div><h2>Boards</h2><p>Choose which boards appear, where, and the three pins on each cover.</p></div>
+    <div class="ad-head"><div><h2>Boards</h2><p>Choose which boards appear, where, and the three tiles on each cover.</p></div>
       <button class="btn btn-red" data-act="add-board">Add board</button></div>
     <div class="ad-boards">
       ${data.boards.map((b) => `
@@ -210,7 +188,7 @@ const views = {
           <div class="ad-board-cover">${(b.cover || []).map((id) => { const p = data.pins.find((x) => x.id === id); return `<img alt="" src="${esc(p ? safeUrl(p.image) || pinSrc(p) : pinSrc(null))}">`; }).join('')}</div>
           <div class="ad-board-b">
             <h3>${esc(b.title)}</h3>
-            <p class="ad-small">${esc(b.owner)} · ${esc(b.pinCount)} Pins · ${(b.places || []).map((pl) => PLACES.find((x) => x[0] === pl)?.[1]).filter(Boolean).join(', ') || 'Not placed on a page'}</p>
+            <p class="ad-small">${esc(b.owner)} · ${esc(b.pinCount)} Tiles · ${(b.places || []).map((pl) => PLACES.find((x) => x[0] === pl)?.[1]).filter(Boolean).join(', ') || 'Not placed on a page'}</p>
             <div class="ad-pin-row">
               <label class="switch"><input type="checkbox" data-board-vis="${esc(b.id)}" ${b.visible !== false ? 'checked' : ''}><span></span>${b.visible !== false ? 'Shown' : 'Hidden'}</label>
               <button class="ad-link" data-edit-board="${esc(b.id)}">Edit</button>
@@ -238,14 +216,14 @@ const views = {
     return `
     <div class="ad-head"><div><h2>Page sections</h2><p>Turn whole sections on or off and change their headings.</p></div></div>
     ${block('home', 'Start page', [['heroTitle', 'Main headline'], ['heroPrimary', 'Main button'], ['spotlightTitle', 'Spotlight heading'], ['spotlightText', 'Spotlight text'], ['boardsTitle', 'Board row heading'], ['featuresTitle', 'Highlights heading'], ['featuresText', 'Highlights text'], ['signupTitle', 'Sign-up band heading']])}
-    ${block('ideas', 'Explore', [['title', 'Headline'], ['text', 'Text'], ['festiveTitle', 'First row heading'], ['featuredTitle', 'Featured row heading'], ['newTitle', 'Latest pins heading']])}
+    ${block('ideas', 'Explore', [['title', 'Headline'], ['text', 'Text'], ['festiveTitle', 'First row heading'], ['featuredTitle', 'Featured row heading'], ['newTitle', 'Latest tiles heading']])}
 `;
   },
 
   feed() {
     const chosen = data.settings.homefeedCategories || [];
     return `
-    <div class="ad-head"><div><h2>Feed rules</h2><p>Rules that apply across the whole site, on top of each pin’s Shown/Hidden switch.</p></div></div>
+    <div class="ad-head"><div><h2>Feed rules</h2><p>Rules that apply across the whole site, on top of each tile’s Shown/Hidden switch.</p></div></div>
     <section class="ad-card">
       <h3>Topics in the home feed</h3>
       <p class="ad-small">Leave all unticked to show every topic. Tick some to show only those in the home feed.</p>
@@ -253,29 +231,25 @@ const views = {
     </section>
     <section class="ad-card">
       <h3>Blocked words</h3>
-      <p class="ad-small">Any pin or board whose title, description or topic contains one of these words is never shown. One word or phrase per line.</p>
+      <p class="ad-small">Any tile or board whose title, description or topic contains one of these words is never shown. One word or phrase per line.</p>
       <textarea class="field ad-area" id="blocked" rows="5" placeholder="e.g. alcohol">${esc((data.settings.blockedWords || []).join('\n'))}</textarea>
     </section>
     <section class="ad-card">
       <h3>Allowed link sites</h3>
-      <p class="ad-small">If you list any sites here, pins can only link to them (and their subdomains); other links are removed before kids see them. One site per line, e.g. pbskids.org. Leave empty to allow any link.</p>
+      <p class="ad-small">If you list any sites here, tiles can only link to them (and their subdomains); other links are removed before kids see them. One site per line, e.g. pbskids.org. While this is empty, no links are shown at all.</p>
       <textarea class="field ad-area" id="link-domains" rows="4" placeholder="e.g. pbskids.org">${esc((data.settings.allowedLinkDomains || []).join('\n'))}</textarea>
-    </section>
-    <section class="ad-card">
-      <h3>Sign-in prompt</h3>
-      <label class="switch"><input type="checkbox" id="login-prompt" ${data.settings.showLoginPrompt ? 'checked' : ''}><span></span>Show the log-in box when visitors open Explore (they can close it)</label>
     </section>`;
   },
 
   bulk() {
     return `
-    <div class="ad-head"><div><h2>Add many</h2><p>Add lots of real content at once. New pins go to the top of the list${LIVE ? ' and appear on the site right away' : ' of your draft'}.</p></div></div>
+    <div class="ad-head"><div><h2>Add many</h2><p>Add lots of real content at once. New tiles go to the top of the list${LIVE ? ' and appear on the site right away' : ' of your draft'}.</p></div></div>
     ${LIVE ? `
     <section class="ad-card">
       <h3>Upload pictures</h3>
-      <p class="ad-small">Each picture becomes a pin, titled from its file name (you can edit titles afterwards). PNG, JPEG, GIF or WebP, up to 8 MB each.</p>
+      <p class="ad-small">Each picture becomes a tile, titled from its file name (you can edit titles afterwards). PNG, JPEG, GIF or WebP, up to 8 MB each.</p>
       <div class="ad-fields" style="margin-top:12px">
-        <label class="ad-field"><span>Topic for these pins</span><input class="field" id="bu-cat" list="bu-cats" placeholder="e.g. Food"><datalist id="bu-cats">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <label class="ad-field"><span>Topic for these tiles</span><input class="field" id="bu-cat" list="bu-cats" placeholder="e.g. Food"><datalist id="bu-cats">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="switch"><input type="checkbox" id="bu-visible" checked><span></span>Show them to visitors right away</label>
         <div class="ad-bar"><label class="btn btn-red ad-upload">Choose pictures…<input type="file" id="bu-files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></label></div>
         <p class="ad-small" id="bu-progress" role="status" aria-live="polite"></p>
@@ -283,22 +257,24 @@ const views = {
     </section>` : ''}
     <section class="ad-card">
       <h3>Paste a list</h3>
-      <p class="ad-small">One pin per line, with the parts separated by a vertical bar <b>|</b>: <br><b>Title | picture address | topic | link | description</b><br>Only the title is required. Example:<br><code>Lemon olive oil cake | https://example.com/cake.jpg | Food | https://example.com/recipe | Bright and moist</code></p>
+      <p class="ad-small">One tile per line, with the parts separated by a vertical bar <b>|</b>: <br><b>Title | picture address | topic | link | description</b><br>Only the title is required. Example:<br><code>Lemon olive oil cake | https://example.com/cake.jpg | Food | https://example.com/recipe | Bright and moist</code></p>
       <textarea class="field ad-area" id="bu-list" rows="8" placeholder="Title | https://… | Topic | https://… | Description"></textarea>
-      <div class="ad-bar" style="margin-top:12px"><button class="btn btn-red" data-act="paste-import">Add these pins</button></div>
+      <div class="ad-bar" style="margin-top:12px"><button class="btn btn-red" data-act="paste-import">Add these tiles</button></div>
       <p class="ad-small" id="bu-list-msg" role="status" aria-live="polite"></p>
     </section>`;
   },
 
   queue() {
     return `
-    <div class="ad-head"><div><h2>Review queue</h2><p>Ideas shared by visitors. Nothing appears on the site until you approve it.</p></div></div>
+    <div class="ad-head"><div><h2>Review queue</h2><p>Tiles shared by kids and parents. Only the person who shared a tile (and their parent) can see it until you approve it. Tiles the content filter turned down are under “Not approved”.</p></div></div>
     <div class="ad-bar">${[['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Not approved']].map(([k, l]) => `<button class="btn ${queueStatus === k ? 'btn-red' : 'btn-gray'}" data-qstatus="${k}">${l}${queueCounts[k] ? ` (${queueCounts[k]})` : ''}</button>`).join('')}</div>
     <div id="queue-list" class="ad-queue"><p class="ad-empty">Loading…</p></div>`;
   },
 
+  families: familiesView,
+
   site() {
-    if (LIVE) {
+    {
       return `
     <div class="ad-head"><div><h2>Site &amp; settings</h2><p>Changes save automatically and are live for everyone.</p></div></div>
     <section class="ad-card">
@@ -320,7 +296,7 @@ const views = {
     </section>
     <section class="ad-card">
       <h3>Backup</h3>
-      <p class="ad-small">Download everything visitors see (pins, boards, page text, rules) as one file. Loading a file replaces the current content for everyone.</p>
+      <p class="ad-small">Download everything visitors see (tiles, boards, page text, rules) as one file. Loading a file replaces the current content for everyone.</p>
       <div class="ad-bar" style="margin-top:12px"><button class="btn btn-gray" data-act="download">Download backup</button>
         <label class="btn btn-gray ad-upload">Load a backup file<input type="file" id="import" accept="application/json,.json" hidden></label></div>
     </section>
@@ -330,32 +306,6 @@ const views = {
       <div id="mcp-body" style="margin-top:12px"><p class="ad-empty">Loading…</p></div>
     </section>`;
     }
-    return `
-    <div class="ad-head"><div><h2>Site &amp; publish</h2><p>Your changes save automatically as a draft in this browser and preview on every page here. Visitors only see them after you publish.</p></div></div>
-    <section class="ad-card">
-      <h3>Site</h3>
-      <div class="ad-fields">
-        <label class="ad-field"><span>Site name</span><input class="field" id="site-name" value="${esc(data.site.name)}"></label>
-        <label class="ad-field"><span>Short description</span><input class="field" id="site-tag" value="${esc(data.site.tagline || '')}"></label>
-        <label class="ad-field"><span>Admin password</span><input class="field" id="site-pw" type="text" value="${esc(data.settings.adminPassword || '')}"></label>
-      </div>
-      <p class="ad-small">This password keeps casual visitors out of this page. It is not strong security, because the site has no server.</p>
-    </section>
-    <section class="ad-card">
-      <h3>Publish</h3>
-      <ol class="ad-steps">
-        <li>Download the content file below.</li>
-        <li>Replace the file named <b>content.json</b> at the top of your published site with it (no rebuild needed).</li>
-        <li>Reload the site: every visitor now sees exactly this content.</li>
-      </ol>
-      <div class="ad-bar"><button class="btn btn-red" data-act="download">Download content file</button>
-        <label class="btn btn-gray ad-upload">Load a content file<input type="file" id="import" accept="application/json,.json" hidden></label></div>
-    </section>
-    <section class="ad-card">
-      <h3>Undo</h3>
-      <div class="ad-bar"><button class="btn btn-gray" data-act="discard">Discard draft (go back to published)</button>
-        <button class="btn btn-gray" data-act="logout">Lock admin</button></div>
-    </section>`;
   },
 };
 
@@ -370,7 +320,7 @@ function dialog(html) {
 function pinDialog(pin) {
   editing = pin;
   const host = dialog(`
-    <h2>${data.pins.includes(pin) ? 'Edit pin' : 'New pin'}</h2>
+    <h2>${data.pins.includes(pin) ? 'Edit tile' : 'New tile'}</h2>
     <div class="ad-dlg-grid">
       <img id="dlg-prev" alt="" src="${esc(safeUrl(pin.image) || pinSrc(pin))}">
       <div class="ad-fields">
@@ -384,7 +334,7 @@ function pinDialog(pin) {
       </div>
     </div>
     <div class="ad-dlg-actions">
-      ${data.pins.includes(pin) ? '<button class="btn btn-gray ad-danger" id="f-del">Delete pin</button>' : ''}
+      ${data.pins.includes(pin) ? '<button class="btn btn-gray ad-danger" id="f-del">Delete tile</button>' : ''}
       <span style="flex:1"></span><button class="btn btn-gray" data-close>Cancel</button><button class="btn btn-red" id="f-save">Save</button>
     </div>`);
   const imgIn = host.querySelector('#f-image');
@@ -420,14 +370,14 @@ function pinDialog(pin) {
     });
     if (!data.pins.includes(pin)) data.pins.unshift(pin);
     host.innerHTML = '';
-    persist('Pin saved as draft');
+    persist('Tile saved as draft');
     render();
   });
   host.querySelector('#f-del')?.addEventListener('click', () => {
     if (!confirm(LIVE ? `Delete “${pin.title}” for good? (Hiding it instead keeps it for later.)` : `Delete “${pin.title}”? You can still discard the draft to get it back.`)) return;
     data.pins = data.pins.filter((p) => p !== pin);
     host.innerHTML = '';
-    persist('Pin deleted (draft)');
+    persist('Tile deleted (draft)');
     render();
   });
 }
@@ -441,11 +391,11 @@ function boardDialog(board) {
       <label class="ad-field"><span>Title</span><input class="field" id="b-title" value="${esc(board.title)}"></label>
       <div class="ad-3">
         <label class="ad-field"><span>Shown as made by</span><input class="field" id="b-owner" value="${esc(board.owner)}"></label>
-        <label class="ad-field"><span>Pin count shown</span><input class="field" id="b-count" type="number" min="0" value="${esc(board.pinCount)}"></label>
+        <label class="ad-field"><span>Tile count shown</span><input class="field" id="b-count" type="number" min="0" value="${esc(board.pinCount)}"></label>
         <label class="ad-field"><span>Age shown</span><input class="field" id="b-age" value="${esc(board.age)}"></label>
       </div>
-      <label class="ad-field"><span>Topic (the board page lists approved pins of this topic)</span><input class="field" id="b-cat" list="cat-list2" value="${esc(board.category)}"><datalist id="cat-list2">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
-      <div class="ad-3">${[0, 1, 2].map((i) => `<label class="ad-field"><span>Cover pin ${i + 1}</span><select class="field" data-cover="${i}">${opts((board.cover || [])[i])}</select></label>`).join('')}</div>
+      <label class="ad-field"><span>Topic (the board page lists approved tiles of this topic)</span><input class="field" id="b-cat" list="cat-list2" value="${esc(board.category)}"><datalist id="cat-list2">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <div class="ad-3">${[0, 1, 2].map((i) => `<label class="ad-field"><span>Cover tile ${i + 1}</span><select class="field" data-cover="${i}">${opts((board.cover || [])[i])}</select></label>`).join('')}</div>
       <div class="ad-field"><span>Show on</span><div class="ad-switches">${PLACES.map(([k, l]) => `<label class="check"><input type="checkbox" data-place="${k}" ${(board.places || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
     </div>
     <div class="ad-dlg-actions">
@@ -478,15 +428,6 @@ function boardDialog(board) {
   });
 }
 
-function publishDialog() {
-  const host = dialog(`
-    <h2>Publish your changes</h2>
-    <p class="ad-p">This site has no server, so publishing is one file swap:</p>
-    <ol class="ad-steps"><li>Download the content file.</li><li>Replace <b>content.json</b> at the top of your published site with it.</li><li>Reload: every visitor now sees exactly what you chose.</li></ol>
-    <div class="ad-dlg-actions"><span style="flex:1"></span><button class="btn btn-gray" data-close>Close</button><button class="btn btn-red" id="dl">Download content file</button></div>`);
-  host.querySelector('#dl').addEventListener('click', download);
-}
-
 function download() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -498,6 +439,13 @@ function download() {
 }
 
 // ------------------------------------------------------------ review queue
+// "alcohol (wine); drugs or smoking (vape)"
+function filterReasons(reasons) {
+  const by = new Map();
+  for (const r of reasons || []) by.set(r.label, [...(by.get(r.label) || []), r.word]);
+  return [...by].map(([label, words]) => `${label} (${words.join(', ')})`).join('; ');
+}
+
 async function loadQueue() {
   const el = document.getElementById('queue-list');
   if (!el) return;
@@ -515,10 +463,15 @@ async function loadQueue() {
               : `<h3>${esc(s.pin.title)}</h3><span class="ad-tag">${esc(s.pin.category)}</span>`}
             ${s.pin.description ? `<p class="ad-q-desc">${esc(s.pin.description)}</p>` : ''}
             ${s.pin.link ? `<p class="ad-small">Link: <a href="${esc(safeUrl(s.pin.link))}" target="_blank" rel="noopener noreferrer">${esc(s.pin.link)}</a></p>` : ''}
-            <p class="ad-small">Shared by ${esc(s.email)} on ${new Date(s.created).toLocaleString()}</p>
+            <p class="ad-small">Shared by ${esc(s.sharedBy || 'someone')} on ${new Date(s.created).toLocaleString()}</p>
+            ${s.auto?.blocked ? `<p class="ad-filter">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
+            ${s.screen?.state === 'done' && !s.screen.ok ? `<p class="ad-filter">The picture check is worried: ${esc((s.screen.reasons || []).join(' '))}</p>` : ''}
+            ${s.screen?.state === 'done' && s.screen.ok ? '<p class="ad-small">Picture check: nothing worrying found. Still look at it yourself.</p>' : ''}
+            ${s.screen?.state === 'pending' ? '<p class="ad-small">Picture check still running…</p>' : ''}
             ${s.status === 'pending'
               ? `<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-red" data-approve>Approve</button><button class="btn btn-gray" data-reject>Don’t approve</button></div>`
-              : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>`}
+              : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>
+                 ${s.status === 'rejected' && s.auto?.blocked ? '<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-gray" data-approve>The filter got it wrong: approve</button></div>' : ''}`}
           </div>
         </article>`).join('') + `<datalist id="q-cats">${cats().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`
       : `<p class="ad-empty">${queueStatus === 'pending' ? 'Nothing waiting for review.' : 'Nothing here yet.'}</p>`;
@@ -527,9 +480,9 @@ async function loadQueue() {
       card.querySelector('[data-approve]')?.addEventListener('click', async () => {
         try {
           await saving;
-          await api(`/api/admin/submissions/${id}/approve`, { method: 'POST', body: { title: card.querySelector('[data-q-title]').value, category: card.querySelector('[data-q-cat]').value } });
+          await api(`/api/admin/submissions/${id}/approve`, { method: 'POST', body: { title: card.querySelector('[data-q-title]')?.value, category: card.querySelector('[data-q-cat]')?.value } });
           await reloadFromServer();
-          status('Idea approved: it’s on the site');
+          status('Tile approved: it’s on the site');
           await refreshQueueCount();
           render();
         } catch (err) { status(err.message); }
@@ -539,7 +492,7 @@ async function loadQueue() {
         if (note === null) return;
         try {
           await api(`/api/admin/submissions/${id}/reject`, { method: 'POST', body: { note } });
-          status('Idea not approved');
+          status('Tile not approved');
           await refreshQueueCount();
           render();
         } catch (err) { status(err.message); }
@@ -617,7 +570,7 @@ async function addPins(pins) {
     ratio: 1.5, link: /^https?:\/\//i.test(p.link || '') ? p.link : '', description: p.description || '', visible: p.visible !== false,
   }));
   fresh.reverse().forEach((p) => data.pins.unshift(p));
-  persist('Pins added as draft');
+  persist('Tiles added as draft');
   return { added: fresh.length, skipped: 0 };
 }
 
@@ -672,16 +625,14 @@ function bind() {
     data.settings.allowedLinkDomains = e.target.value.split('\n').map((w) => w.trim()).filter(Boolean);
     persist();
   });
-  document.getElementById('login-prompt')?.addEventListener('change', (e) => { data.settings.showLoginPrompt = e.target.checked; persist(); });
   document.getElementById('site-name')?.addEventListener('change', (e) => { data.site.name = e.target.value.trim() || 'Mosaic'; persist(); render(); });
   document.getElementById('site-tag')?.addEventListener('change', (e) => { data.site.tagline = e.target.value; persist(); });
-  document.getElementById('site-pw')?.addEventListener('change', (e) => { data.settings.adminPassword = e.target.value || 'admin'; persist('Password changed (publish to apply it everywhere)'); });
   document.getElementById('import')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const next = JSON.parse(await file.text());
-      if (!Array.isArray(next.pins) || !Array.isArray(next.boards)) throw new Error('missing pins or boards');
+      if (!Array.isArray(next.pins) || !Array.isArray(next.boards)) throw new Error('missing tiles or boards');
       if (LIVE && !confirm('Replace everything visitors see with this file?')) return;
       data = { ...next, rev: data.rev };
       persist(LIVE ? 'Backup loaded' : 'Content file loaded as draft');
@@ -701,7 +652,10 @@ function bind() {
   });
   app.querySelectorAll('[data-qstatus]').forEach((b) => b.addEventListener('click', () => { queueStatus = b.dataset.qstatus; render(); }));
   if (tab === 'queue') loadQueue();
+  if (tab === 'curators') bindCurators(app);
+  if (tab === 'feedback') bindFeedback(app);
   if (tab === 'site' && LIVE) loadMcp();
+  if (tab === 'families') loadFamilies();
   document.getElementById('bu-files')?.addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
     const prog = document.getElementById('bu-progress');
@@ -717,7 +671,7 @@ function bind() {
     if (pins.length) {
       try {
         const r = await addPins(pins);
-        status(`${r.added} pins added`);
+        status(`${r.added} tiles added`);
       } catch (err) { failed.push(err.message); }
     }
     render();
@@ -729,31 +683,27 @@ function bind() {
 const actions = {
   'add-pin': () => pinDialog({ id: nextId('p', data.pins), title: '', category: cats()[0] || 'General', image: '', palette: PALETTES[data.pins.length % PALETTES.length], ratio: 1.5, link: '', description: '', visible: true }),
   'add-board': () => boardDialog({ id: nextId('b', data.boards), title: '', category: cats()[0] || 'General', owner: data.site.name, pinCount: 0, age: 'new', cover: data.pins.slice(0, 3).map((p) => p.id), places: ['home'], visible: true }),
-  'show-all': () => { data.pins.forEach((p) => { p.visible = true; }); persist('All pins shown'); render(); },
-  'hide-all': () => { if (confirm('Hide every pin? Visitors will see empty spaces until you show some again.')) { data.pins.forEach((p) => { p.visible = false; }); persist('All pins hidden'); render(); } },
-  publish: publishDialog,
+  'show-all': () => { data.pins.forEach((p) => { p.visible = true; }); persist('All tiles shown'); render(); },
+  'hide-all': () => { if (confirm('Hide every tile? Visitors will see empty spaces until you show some again.')) { data.pins.forEach((p) => { p.visible = false; }); persist('All tiles hidden'); render(); } },
   download,
-  discard: () => { if (confirm('Throw away all unpublished changes?')) { clearDraft(); data = structuredClone(published); render(); status('Draft discarded'); } },
   logout: async () => {
-    if (LIVE) { await saving; await logOut(); liveGate(); return; }
-    sessionStorage.removeItem(SESSION);
-    gate();
+    await saving;
+    await logOut();
+    liveGate();
   },
   'paste-import': async () => {
     const box = document.getElementById('bu-list');
     const msg = document.getElementById('bu-list-msg');
     const pins = parseList(box.value);
-    if (!pins.length) { msg.textContent = 'Nothing to add yet: put one pin per line, starting with its title.'; return; }
+    if (!pins.length) { msg.textContent = 'Nothing to add yet: put one tile per line, starting with its title.'; return; }
     try {
       const r = await addPins(pins);
       render();
       const m2 = document.getElementById('bu-list-msg');
-      if (m2) m2.textContent = `${r.added} pins added${r.skipped ? `, ${r.skipped} skipped` : ''}.`;
+      if (m2) m2.textContent = `${r.added} tiles added${r.skipped ? `, ${r.skipped} skipped` : ''}.`;
     } catch (err) { msg.textContent = err.message; }
   },
 };
 
-if (LIVE) {
-  if (currentUser()?.role === 'admin') startLive().catch((err) => liveGate(err.message));
-  else liveGate();
-} else if (sessionStorage.getItem(SESSION)) render(); else gate();
+if (currentUser()?.role === 'admin') startLive().catch((err) => liveGate(err.message));
+else liveGate();

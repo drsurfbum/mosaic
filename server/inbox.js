@@ -1,0 +1,242 @@
+// Import inbox: the way to bring lots of content into Mosaic at once.
+// Every source (a Pinterest board's public feed, any picture feed, the "Add to Mosaic"
+// browser button, picture files or picture addresses) lands here first. Nothing reaches
+// kids until a curator approves it.
+//   1. each picture is copied onto this server (so it can't change after it was checked)
+//   2. the word filter reads its title and description; pictures already on Mosaic are skipped
+//   3. the picture check (screen.js) looks at the picture itself, in the background
+//   4. curators approve or skip items in bulk; held items (word filter or picture check)
+//      can only be approved by the admin, and only on purpose
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fetchImageToUploads, fetchText } from './fetch-image.js';
+import { parseFeed, pinterestFeedUrl, isPinterestUrl } from './feeds.js';
+import { imageSize } from './image-size.js';
+
+const MAX_PER_IMPORT = 100;
+const INBOX_KEEP = 5000;
+const COPY_AT_ONCE = 4;
+
+const webAddress = (u) => (/^https?:\/\/[^\s]+$/i.test(String(u || '').trim()) ? String(u).trim().slice(0, 2000) : '');
+
+export function createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions = {}, log = () => {} }) {
+  S.inbox ||= [];
+  S.imports ||= [];
+
+  const held = (it) => it.wordReasons.length > 0 || (it.screen.state === 'done' && !it.screen.ok);
+  const view = (it) => ({ ...it, held: held(it) });
+
+  function ratioOf(image) {
+    const m = /^\/uploads\/([a-f0-9]{32}\.(png|jpg|gif|webp))$/.exec(image);
+    if (!m) return undefined;
+    try {
+      const size = imageSize(readFileSync(path.join(uploadsDir, m[1])));
+      return size && size.width ? Math.round((size.height / size.width) * 100) / 100 : undefined;
+    } catch { return undefined; }
+  }
+
+  // "Rainy day crafts" -> "Crafts" when that topic exists. The board's name wins over the picture's title.
+  function suggestTopic(...texts) {
+    for (const raw of texts) {
+      const text = ` ${String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+      for (const t of curator.topics()) {
+        const w = t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (!w) continue;
+        const singular = w.endsWith('s') ? w.slice(0, -1) : w;
+        if (text.includes(` ${w} `) || text.includes(` ${singular} `) || text.includes(` ${w}s `)) return t;
+      }
+    }
+    return '';
+  }
+
+  // ------------------------------------------------ picture check queue
+  let checking = 0;
+  function pump() {
+    if (!screener?.enabled) return;
+    while (checking < 2) {
+      const it = S.inbox.find((x) => x.status === 'waiting' && x.screen.state === 'pending' && !x.screen.busy);
+      if (!it) return;
+      it.screen.busy = true;
+      checking += 1;
+      screener.screen(it.image, { title: it.title })
+        .then((r) => {
+          it.screen = r.checked ? { state: 'done', ok: r.ok, reasons: r.reasons } : { state: 'error', ok: false, reasons: r.reasons };
+        })
+        .catch(() => { it.screen = { state: 'error', ok: false, reasons: [] }; })
+        .finally(() => { checking -= 1; db.save(); pump(); });
+    }
+  }
+  const whenIdle = async () => { while (checking > 0) await new Promise((r) => setTimeout(r, 10)); };
+
+  // ------------------------------------------------ adding items
+  async function addItems(me, raw, meta) {
+    const imp = { id: newId('imp'), kind: meta.kind, label: meta.label, url: meta.url || '', by: me.id, name: curator.displayName(me), at: Date.now(), added: 0, duplicates: 0, failed: 0, held: 0 };
+    const known = new Set([...S.content.pins.map((p) => p.image), ...S.inbox.filter((x) => x.status !== 'skipped').map((x) => x.image)]);
+    const failures = [];
+    const list = raw.slice(0, MAX_PER_IMPORT);
+    const copied = new Array(list.length);
+    let next = 0;
+    async function worker() {
+      while (next < list.length) {
+        const i = next++;
+        const r = list[i];
+        const src = str(r.image, 2000);
+        try {
+          if (/^\/uploads\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(src)) copied[i] = src;
+          else {
+            try { copied[i] = await fetchImageToUploads(src, uploadsDir, imageFetchOptions); } catch (e) {
+              if (!r.fallback) throw e;
+              copied[i] = await fetchImageToUploads(str(r.fallback, 2000), uploadsDir, imageFetchOptions);
+            }
+          }
+        } catch (e) {
+          failures.push({ title: str(r.title, 200) || src.slice(0, 80), reason: e.message });
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: COPY_AT_ONCE }, worker));
+
+    const added = [];
+    list.forEach((r, i) => {
+      const image = copied[i];
+      if (!image) { imp.failed += 1; return; }
+      if (known.has(image)) { imp.duplicates += 1; return; }
+      known.add(image);
+      const title = str(r.title, 200);
+      const description = str(r.description, 2000);
+      const topic = str(meta.topic, 60) || suggestTopic(meta.label, title);
+      const it = {
+        id: newId('in'), importId: imp.id, status: 'waiting', title, description, image, ratio: ratioOf(image),
+        source: webAddress(r.source) || webAddress(meta.url), sourceName: meta.label, topic, by: me.id, at: Date.now(),
+        wordReasons: curator.problems({ title, description, category: topic }),
+        screen: screener?.enabled ? { state: 'pending' } : { state: 'off' },
+      };
+      if (held(it)) imp.held += 1;
+      added.push(it);
+    });
+    imp.added = added.length;
+    S.inbox.unshift(...added);
+    if (S.inbox.length > INBOX_KEEP) S.inbox.length = INBOX_KEEP;
+    S.imports.unshift(imp);
+    if (S.imports.length > 200) S.imports.length = 200;
+    curator.log(me, 'imported', { title: `${imp.label}: ${imp.added} pictures` });
+    db.save();
+    pump();
+    return { import: imp, failures: failures.slice(0, 20) };
+  }
+
+  // ------------------------------------------------ deciding
+  async function approve(me, b) {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    if (!ids.length) throw httpError(400, 'Choose some pictures first.');
+    if (ids.length > 100) throw httpError(400, 'Approve up to 100 at a time.');
+    let boardId = b.boardId ? String(b.boardId) : '';
+    if (boardId && !curator.findBoard(boardId)) throw httpError(400, 'That board no longer exists.');
+    const newBoard = str(b.newBoard, 200);
+    if (newBoard) {
+      const why = curator.problems({ title: newBoard });
+      if (why.length) throw httpError(422, why.join(' '));
+      boardId = curator.makeBoard(me, newBoard, str(b.topic, 60)).id;
+    }
+    const results = [];
+    let i = 0;
+    for (const id of ids) {
+      const it = S.inbox.find((x) => x.id === id);
+      if (!it || it.status !== 'waiting') { results.push({ id, ok: false, reasons: ['Already decided.'] }); continue; }
+      if (held(it) && !(me.role === 'admin' && b.override === true)) {
+        results.push({ id, ok: false, reasons: [me.role === 'admin' ? 'This one was held back. Tick “approve held pictures” to approve it anyway.' : 'This one was held back, so only the admin can approve it.'] });
+        continue;
+      }
+      if (it.screen.state === 'pending') { results.push({ id, ok: false, reasons: ['The picture check is still running. Try again in a moment.'] }); continue; }
+      const edits = (b.edits && b.edits[id]) || {};
+      const title = str(edits.title ?? it.title, 200);
+      const category = str(b.topic, 60) || str(edits.topic ?? it.topic, 60);
+      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId }, i++);
+      if (r.ok) {
+        Object.assign(it, { status: 'approved', title, topic: category, decidedBy: me.id, decidedAt: Date.now(), tileId: r.tile.id });
+        if (held(it)) curator.log(me, 'approved held', { tileId: r.tile.id, title, reasons: [...it.wordReasons, ...(it.screen.reasons || [])] });
+      }
+      results.push({ id, ok: r.ok, reasons: r.reasons });
+    }
+    if (results.some((r) => r.ok)) S.rev += 1;
+    db.save();
+    return { approved: results.filter((r) => r.ok).length, results, boardId, rev: S.rev };
+  }
+
+  async function handle(req, res, url) {
+    const p = url.pathname;
+    const m = req.method;
+    const me = curator.needCurator(req);
+
+    if (m === 'GET' && p === '/api/curator/inbox') {
+      const status = url.searchParams.get('status') || 'waiting';
+      const items = S.inbox.filter((x) => x.status === status).slice(0, 500).map(view);
+      const counts = { waiting: 0, held: 0, approved: 0, skipped: 0 };
+      for (const x of S.inbox) { counts[x.status] += 1; if (x.status === 'waiting' && held(x)) counts.held += 1; }
+      return send(res, 200, { items, counts, imports: S.imports.slice(0, 20), screening: !!screener?.enabled });
+    }
+
+    if (m === 'POST' && p === '/api/curator/inbox/feed') {
+      const b = await readJson(req);
+      const input = str(b.url, 2000);
+      if (!input) throw httpError(400, 'Paste the address of a Pinterest board or a picture feed.');
+      let feedUrl = input;
+      if (isPinterestUrl(input)) {
+        feedUrl = pinterestFeedUrl(input);
+        if (!feedUrl) throw httpError(400, 'That’s a Pinterest address, but not a board. Open the board and copy the address from the top of the browser.');
+      }
+      let feed;
+      try { feed = parseFeed(await fetchText(feedUrl, imageFetchOptions)); } catch (e) {
+        if (e.status === 400 && isPinterestUrl(input) && /answered 404/.test(e.message)) throw httpError(400, 'Pinterest didn’t find that board. Check that it’s public (secret boards have no feed).');
+        throw e;
+      }
+      if (!feed.items.length) throw httpError(400, 'That feed has no pictures in it.');
+      const label = str(b.label, 200) || feed.title || 'Feed';
+      const out = await addItems(me, feed.items, { kind: isPinterestUrl(input) ? 'pinterest' : 'feed', label, url: input, topic: b.topic });
+      return send(res, 200, out);
+    }
+
+    if (m === 'POST' && p === '/api/curator/inbox/pictures') {
+      const b = await readJson(req);
+      const items = Array.isArray(b.items) ? b.items : [];
+      if (!items.length) throw httpError(400, 'Nothing to add.');
+      if (items.length > MAX_PER_IMPORT) throw httpError(400, `Add up to ${MAX_PER_IMPORT} pictures at a time.`);
+      const kind = ['button', 'files', 'addresses'].includes(b.kind) ? b.kind : 'addresses';
+      const label = str(b.label, 200) || { button: 'Add to Mosaic button', files: 'Picture files', addresses: 'Picture addresses' }[kind];
+      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source })), { kind, label, url: str(b.url, 2000), topic: b.topic });
+      return send(res, 200, out);
+    }
+
+    if (m === 'POST' && p === '/api/curator/inbox/approve') return send(res, 200, await approve(me, await readJson(req)));
+
+    if (m === 'POST' && p === '/api/curator/inbox/skip') {
+      const b = await readJson(req);
+      const ids = new Set(Array.isArray(b.ids) ? b.ids.map(String) : []);
+      let n = 0;
+      for (const it of S.inbox) if (ids.has(it.id) && it.status === 'waiting') { it.status = 'skipped'; it.decidedBy = me.id; it.decidedAt = Date.now(); n += 1; }
+      db.save();
+      return send(res, 200, { skipped: n });
+    }
+
+    let mm;
+    if (m === 'PATCH' && (mm = p.match(/^\/api\/curator\/inbox\/([a-z0-9]+)$/))) {
+      const it = S.inbox.find((x) => x.id === mm[1]);
+      if (!it || it.status !== 'waiting') throw httpError(404, 'That picture is no longer waiting.');
+      const b = await readJson(req);
+      if (b.title !== undefined) it.title = str(b.title, 200);
+      if (b.description !== undefined) it.description = str(b.description, 2000);
+      if (b.topic !== undefined) it.topic = str(b.topic, 60);
+      it.wordReasons = curator.problems({ title: it.title, description: it.description, category: it.topic });
+      db.save();
+      return send(res, 200, { item: view(it) });
+    }
+
+    throw httpError(404, 'Not found.');
+  }
+
+  // Items still waiting for a picture check after a restart get checked again.
+  for (const it of S.inbox) if (it.screen?.busy) delete it.screen.busy;
+  setImmediate(pump);
+
+  return { handle, whenIdle };
+}

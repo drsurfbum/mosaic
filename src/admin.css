@@ -105,3 +105,16 @@ code { font-size: 12px; background: var(--soft); padding: 2px 4px; border-radius
 .ad-log li { padding: 6px 0; border-bottom: 1px solid #f0f0ec; }
 .ad-log span { color: var(--text-2); }
 .ad-log em { color: #b60c0c; font-style: normal; }
+
+/* content filter notes in the review queue */
+.ad-filter { font-size: 13px; color: #8a1c1c; background: #fbe0e0; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+
+/* Families tab */
+.ad-inv { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.ad-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; background: var(--soft); padding: 2px 6px; border-radius: 6px; user-select: all; }
+.ad-fam { border-top: 1px solid #ecece8; padding: 12px 0; }
+.ad-fam:first-child { border-top: 0; }
+.ad-fam h4 { font-size: 15px; }
+.ad-fam ul { list-style: none; margin: 6px 0 0 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.cu-admin-form { align-items: end; }
+.fb-list li.is-done { opacity: .55; }
