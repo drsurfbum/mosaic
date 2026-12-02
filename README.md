@@ -43,7 +43,9 @@ account and writes its login to `data/admin-login.txt`. Log in at `/admin/`, cha
 password under **Site & settings**, then delete that file.
 
 Optional settings when starting: `PORT` (default 8080), `DATA_DIR` (default `data/`),
-and `ADMIN_EMAIL` / `ADMIN_PASSWORD` to choose the first admin login yourself.
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` to choose the first admin login yourself, and `TRUST_PROXY`
+(the number of proxies in front of Mosaic, e.g. `1` on Render; default `0`) so the login lockout
+counts each visitor separately instead of everyone behind the host's proxy together.
 
 Everything the site stores lives in the `data/` folder: `db.json` (content, accounts,
 submissions) and `uploads/` (pictures). Back up that folder to back up the site. The admin
