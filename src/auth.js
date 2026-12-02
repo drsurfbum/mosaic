@@ -7,6 +7,8 @@ let me = null;
 
 export async function initAuth() {
   try { me = (await api('/api/me')).user; } catch (_) { me = null; }
+  // Kids see their screen time on every page (and the lock screen when it's used up).
+  if (me?.role === 'kid') await import('./screen-time.js').then((m) => m.startScreenTime()).catch(() => {});
 }
 
 export function currentUser() {
