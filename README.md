@@ -142,9 +142,10 @@ then stops.
 
 `render.yaml` describes one Starter web service with a 1 GB disk mounted at `/var/data` (the database, pictures and backups live there).
 
-1. In Render, choose **New → Blueprint** and pick this repository.
-2. Fill in `ADMIN_EMAIL` and `ADMIN_PASSWORD` when asked. They're only used to create the admin login the first time Mosaic starts; change the password afterwards under **Site & settings**.
-3. Deploy. The health check is `/api/health`.
+1. In Render, choose **New → Blueprint** and pick this repository. Pushes to `main` deploy automatically.
+2. The admin login is `admin@mosaic.local` with a password Render generates: find `ADMIN_PASSWORD` on the service's **Environment** page. It's only used the first time Mosaic starts; change it afterwards under **Site & settings**.
+3. Optional: add `ANTHROPIC_API_KEY` on the Environment page to turn on the picture check.
+4. The health check is `/api/health`.
 
 Backups: once a day Mosaic copies its database to `/var/data/backups/db-YYYY-MM-DD.json` and keeps the last 14.
 
