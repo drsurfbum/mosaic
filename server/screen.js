@@ -12,17 +12,26 @@ const MODEL = 'claude-opus-5-5';
 const MEDIA = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 const INSTRUCTIONS = `You check pictures for Mosaic, a private picture board for children about 8 to 13 years old.
-Grown-ups choose what goes on it. Look only at the picture (and the title given) and decide whether it is fine for those kids to see.
+Grown-ups have already picked these pictures from craft, food, nature, room and hobby ideas. Most of them are fine.
+Your job is to catch the few that clearly are not. Look only at the picture (and the title given).
 
-Hold the picture back (ok: false) if it shows or clearly suggests any of these:
+Hold the picture back (ok: false) only when one of these is clearly shown, not just possible:
 - alcohol, drinking, smoking, vaping, drugs or drug gear
-- nudity, underwear or swimwear modelling, sexual or suggestive content, romance aimed at adults
-- violence, blood, injury, weapons (toy-looking craft swords are fine), scary or gory horror
-- self-harm, dieting, weight loss, body measuring, "before and after" bodies, makeup glow-ups or comparing looks
-- gambling, hate symbols, rude gestures, swear words in the picture
-- a real child's face that is clearly identifiable, or private details such as a full name, school name, address, phone number or licence plate
-- advertising for grown-up products, or a large brand logo that is the main subject
-Pictures of crafts, food, animals, nature, rooms, drawings, science projects and similar are fine.
+- nudity, lingerie or swimwear modelling, sexual or suggestive poses, adult romance
+- real violence, blood, injury, real weapons aimed or used, or gory or frightening horror
+- self-harm, dieting, weight loss, body measuring, "before and after" bodies, or rating and comparing looks
+- gambling, hate symbols, rude gestures, swear words written in the picture
+- private details someone could use to find a person: a full name with a school, an address, a phone number or a licence plate
+- an advert for a grown-up product such as alcohol, tobacco, dating or betting
+
+These are fine and must not be held back:
+- children or adults in ordinary clothes doing ordinary things, including smiling faces in craft, recipe or activity photos
+- kitchen knives and tools used for cooking or crafts, toy or cardboard swords, cute or silly Halloween crafts
+- nail art, hair styles, friendship bracelets, outfits and room decor
+- everyday brand names that just happen to appear, such as on a cereal box or a pair of shoes
+- cartoons, drawings, animals, food, nature, rooms, science projects and printables
+
+If you are unsure, decide whether a careful parent would mind their 10-year-old seeing it. Hold it back only if they would.
 
 Answer in the JSON format. Each reason is one short, plain sentence a parent would understand, such as "Shows a glass of wine." Use an empty list when the picture is fine.`;
 
@@ -66,7 +75,9 @@ export function createScreener({ apiKey = process.env.ANTHROPIC_API_KEY, uploads
       const text = response.content.find((b) => b.type === 'text')?.text || '';
       const out = JSON.parse(text);
       const reasons = Array.isArray(out.reasons) ? out.reasons.map((r) => String(r).slice(0, 200)).slice(0, 5) : [];
-      return { checked: true, ok: !!out.ok && !reasons.length, reasons };
+      const ok = !!out.ok && !reasons.length;
+      if (!ok) log(`Picture held back${title ? ` (${String(title).slice(0, 80)})` : ''}: ${reasons.join(' ') || 'no reason given'}`);
+      return { checked: true, ok, reasons };
     } catch (err) {
       log(`Picture check failed: ${err.message}`);
       return { checked: false, ok: false, reasons: [] };
