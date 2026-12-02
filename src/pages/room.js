@@ -6,10 +6,14 @@ import { DEMO_BOARDS } from '../room/demo-boards.js';
 import { loadContent, approvedPins } from '../store.js';
 import { currentUser } from '../auth.js';
 import { api } from '../api.js';
+import { screenTimeStatus, finishEarly } from '../screen-time.js';
 
 async function start() {
   let boards = DEMO_BOARDS;
   const content = await loadContent({ signedOutOk: true });
+  const kid = currentUser()?.role === 'kid';
+  // A kid whose Mosaic time is used up sees only the lock screen, never the room.
+  if (kid && screenTimeStatus()?.locked) return;
   if (currentUser()) {
     try {
       const mine = (await api('/api/my/boards')).boards || [];
@@ -26,6 +30,7 @@ async function start() {
     boards,
     homeHref: '/homefeed/',
     demo: true,
+    screenTime: kid && screenTimeStatus() ? { finishEarly } : null,
   });
 }
 start();

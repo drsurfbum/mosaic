@@ -36,7 +36,9 @@ const HELLOS = ['Hi there!', 'I love my room!', 'Look at my boards!', 'What shou
  * mountRoom(root, { boards, homeHref, tileHref, demo })
  * boards: [{ id, title, tiles: [{ id, title, description, src, palette }] }]
  */
-export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, demo = true, sessionMinutes = 15 } = {}) {
+export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, demo = true, sessionMinutes = 15, screenTime = null } = {}) {
+  // screenTime: the real Mosaic timer for signed-in kids ({ finishEarly }). Without it the
+  // room shows a pretend 15-minute timer, for trying the room out.
   const state = loadState();
   const owned = () => new Set([...STARTER_FURNITURE, ...state.earned.flatMap((g) => rewardsFor(g).filter((r) => r.kind === 'furniture').map((r) => r.id))]);
   const hatUnlocked = (h) => !h.goal || state.earned.includes(h.goal);
@@ -286,9 +288,10 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
   // ---------- goals + rewards
   const queue = [];
   let showing = false;
-  function earn(id) {
+  function earn(id, { later = false } = {}) {
     if (state.earned.includes(id)) return;
     state.earned.push(id);
+    if (later) { state.toastLater = [...(state.toastLater || []), id]; saveState(state); updateBadge(); return; }
     saveState(state);
     queue.push(id);
     updateBadge();
@@ -345,13 +348,39 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     if (panel === b.dataset.panel) closePanel(); else openPanel(b.dataset.panel);
   }));
 
-  // ---------- session timer (stand-in for the grown-up's time limit)
+  // ---------- session timer
+  // Signed-in kids: the real Mosaic timer chip shows instead, and "Bye for now" really ends
+  // the sitting (Mosaic takes its break until a grown-up unlocks it).
   const endsAt = Date.now() + sessionMinutes * 60000;
   const timerEl = $('[data-timer]');
   const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  const timerIv = setInterval(() => { timerEl.textContent = fmt(endsAt - Date.now()); }, 1000);
-  timerEl.textContent = fmt(endsAt - Date.now());
+  let timerIv = 0;
+  if (screenTime) {
+    root.classList.add('has-real-timer');
+    $('.rm-timer').hidden = true;
+  } else {
+    timerIv = setInterval(() => { timerEl.textContent = fmt(endsAt - Date.now()); }, 1000);
+    timerEl.textContent = fmt(endsAt - Date.now());
+  }
+  function realBye() {
+    modal.innerHTML = `<div class="rm-modal-card rm-bye-card" role="dialog" aria-label="Done for now?">
+      <div class="rm-modal-body"><p class="rm-big">👋</p><h2>All done for now?</h2>
+      <p>Mosaic will take a break until a grown-up unlocks it. You’ll earn <b>Good timing</b> for finishing early!</p>
+      <div class="rm-modal-actions"><button type="button" class="rm-btn" data-yes>Yes, bye!</button><button type="button" class="rm-btn rm-btn-soft" data-x>Keep playing</button></div></div></div>`;
+    modal.hidden = false;
+    modal.querySelector('[data-x]').addEventListener('click', () => { modal.hidden = true; });
+    modal.querySelector('[data-yes]').addEventListener('click', () => {
+      modal.hidden = true;
+      closePanel();
+      engine.setView('me');
+      engine.wave();
+      engine.say('Bye! See you later!', 3000);
+      earn('timing', { later: true });
+      setTimeout(() => screenTime.finishEarly().catch((err) => toastQuick(err.message)), 1800);
+    });
+  }
   $('[data-bye]').addEventListener('click', () => {
+    if (screenTime) { realBye(); return; }
     const left = endsAt - Date.now();
     closePanel();
     engine.setView('me');
@@ -371,11 +400,21 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
   // ---------- start
   placeSheet();
   updateBadge();
+  // goals earned just before a break show their celebration next time
+  if (state.toastLater?.length) {
+    queue.push(...state.toastLater);
+    state.toastLater = [];
+    saveState(state);
+    setTimeout(nextToast, 1500);
+  }
   if (boards.length >= 3) setTimeout(() => earn('collector'), 1200);
   setTimeout(() => {
     engine.wave();
     engine.say(state.dressed ? 'Welcome back!' : 'Hi! This is my room!');
   }, 700);
 
-  return { engine, destroy() { clearInterval(timerIv); engine.dispose(); } };
+  const destroy = () => { clearInterval(timerIv); engine.dispose(); };
+  // Mosaic's lock screen covers everything when time is up: stop the room underneath.
+  window.addEventListener('mosaic:lockscreen', () => { destroy(); root.hidden = true; }, { once: true });
+  return { engine, destroy };
 }

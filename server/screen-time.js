@@ -49,7 +49,8 @@ export function createScreenTime(ctx) {
     t.locked = true;
     t.lockedAt = st.now();
     t.why = why;
-    logActivity(kid, why === 'parent' ? 'locked by parent' : 'time limit reached', { minutes: t.limitMin });
+    const left = Math.max(0, Math.round((t.limitMin * 60e3 - t.used) / 60e3));
+    logActivity(kid, why === 'parent' ? 'locked by parent' : why === 'done' ? 'finished early' : 'time limit reached', why === 'done' ? { minutes: t.limitMin, minutesLeft: left } : { minutes: t.limitMin });
   }
 
   // Count time since this kid's device last checked in. Returns the kid's timer.
@@ -75,7 +76,8 @@ export function createScreenTime(ctx) {
     return {
       locked: !!t.locked,
       lockedAt: t.lockedAt || null,
-      lockedBy: t.locked ? (t.why === 'parent' ? 'parent' : 'time') : null,
+      lockedBy: t.locked ? (t.why === 'parent' || t.why === 'done' ? t.why : 'time') : null,
+      leftWhenDone: t.locked && t.why === 'done' ? Math.max(0, t.limitMin * 60e3 - t.used) : null,
       limitMin: t.limitMin,
       usedMs: Math.min(t.used, limitMs),
       remainingMs: t.locked ? 0 : Math.max(0, limitMs - t.used),
@@ -137,6 +139,16 @@ export function createScreenTime(ctx) {
     if (p === '/api/time/beat' && m === 'POST') {
       const u = needUser(req);
       if (u.role !== 'kid') return send(res, 200, { time: null });
+      db.save();
+      return send(res, 200, { time: status(u) });
+    }
+    // The kid says "bye for now" before the time is up: Mosaic takes its break right away,
+    // like when time runs out, so finishing early can never be used to get more time.
+    if (p === '/api/time/done' && m === 'POST') {
+      const u = needUser(req);
+      if (u.role !== 'kid') throw httpError(403, 'This is for kids’ accounts.');
+      touch(u);
+      lock(u, 'done');
       db.save();
       return send(res, 200, { time: status(u) });
     }
