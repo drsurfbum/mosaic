@@ -19,6 +19,7 @@ import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
 import { createCurator } from './curator.js';
 import { createBeta } from './beta.js';
+import { createMyBoards } from './my-boards.js';
 import { createInbox } from './inbox.js';
 import { createScreener } from './screen.js';
 
@@ -277,6 +278,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const accounts = createAccounts({
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, newId,
   });
+  const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
@@ -298,6 +300,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     }
     if ((await accounts.route(req, res, url)) !== false) return;
     if ((await beta.route(req, res, url)) !== false) return;
+    if ((await myBoards.route(req, res, url)) !== false) return;
 
     if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);

@@ -9,8 +9,9 @@
     "test:server": "node server/selftest.mjs",
     "test:curator": "node server/curator-test.mjs",
     "test:beta": "node server/beta-test.mjs",
-    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta && npm run -s test:inbox",
-    "test:inbox": "node server/inbox-test.mjs"
+    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta && npm run -s test:inbox && npm run -s test:boards",
+    "test:inbox": "node server/inbox-test.mjs",
+    "test:boards": "node server/boards-test.mjs"
   },
   "devDependencies": {
     "vite": "^6.0.0"

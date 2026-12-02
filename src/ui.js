@@ -3,6 +3,7 @@ import { approvedSrc, approvedPin, pinSrc } from './images.js';
 import { approvedPins } from './store.js';
 import { currentUser, logIn, logOut, isSaved, toggleSave } from './auth.js';
 import './feedback.js';
+import { openPicker } from './my-boards.js';
 
 export { currentUser };
 
@@ -250,7 +251,8 @@ export function openPin(content, id) {
     <article class="closeup">
       <div class="cu-img"><img alt="${esc(pin.title)}" src="${esc(src)}"></div>
       <div class="cu-side">
-        <div class="cu-bar"><button class="btn cu-save ${isSaved(pin.id) ? 'is-saved' : 'btn-red'}" data-save="${esc(pin.id)}">${isSaved(pin.id) ? 'Saved' : 'Save'}</button></div>
+        <div class="cu-bar">${currentUser() ? `<button class="btn btn-gray" data-board-pick="${esc(pin.id)}">Save to a board</button>` : ''}<button class="btn cu-save ${isSaved(pin.id) ? 'is-saved' : 'btn-red'}" data-save="${esc(pin.id)}">${isSaved(pin.id) ? 'Saved' : 'Save'}</button></div>
+        <div class="mb-picker" hidden></div>
         ${link ? `<a class="cu-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(link.replace(/^https?:\/\//, '').split('/')[0])}</a>` : ''}
         <h2 class="cu-title">${esc(pin.title)}</h2>
         <p class="cu-desc">${esc(pin.description || '')}</p>
@@ -266,6 +268,23 @@ export function bindPinDetails(content) {
     if (d) {
       e.preventDefault();
       openPin(content, d.dataset.detail);
+      return;
+    }
+    const bp = e.target.closest('[data-board-pick]');
+    if (bp) {
+      e.preventDefault();
+      const host = bp.closest('.cu-side').querySelector('.mb-picker');
+      if (!host.hidden) { host.hidden = true; return; }
+      openPicker(host, bp.dataset.boardPick, (saved) => {
+        const me = currentUser();
+        if (me) me.saved = saved;
+        document.querySelectorAll(`[data-save="${CSS.escape(bp.dataset.boardPick)}"]`).forEach((b) => {
+          const on = saved.includes(bp.dataset.boardPick);
+          b.textContent = on ? 'Saved' : 'Save';
+          b.classList.toggle('is-saved', on);
+          b.classList.toggle('btn-red', !on);
+        });
+      }, (id) => approvedSrc(content, id, 1));
       return;
     }
     const s = e.target.closest('[data-save]');

@@ -92,6 +92,7 @@ export function createAccounts(ctx) {
         return p ? { id, title: p.title, category: p.category, image: p.image || '', shown: p.visible !== false } : { id, title: '(removed tile)', category: '', image: '', shown: false };
       }),
       tiles: S.submissions.filter((s) => s.userId === kid.id).map(submissionForOwner),
+      boards: (kid.boards || []).map((b) => ({ title: b.title, created: b.created, tiles: b.pins.map((id) => tileTitle(id) || '(removed tile)') })),
       activity: S.activity.filter((a) => a.userId === kid.id).slice(0, 300).map(({ userId, ...a }) => a),
     };
   }

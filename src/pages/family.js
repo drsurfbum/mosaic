@@ -27,6 +27,11 @@ const ACTIVITY = {
   login: 'Logged in',
   'saved tile': 'Saved a tile',
   'unsaved tile': 'Removed a saved tile',
+  'made board': 'Made a board',
+  'renamed board': 'Renamed a board',
+  'deleted board': 'Deleted a board',
+  'saved tile to board': 'Saved a tile to a board',
+  'removed tile from board': 'Took a tile off a board',
   'uploaded picture': 'Uploaded a picture',
   'shared tile': 'Shared a tile for review',
   'tile turned down by filter': 'A tile was turned down by the filter',
@@ -80,7 +85,7 @@ function render() {
   shell(`
   <section class="cr-card">
     <h1>${esc(me.displayName)}’s family</h1>
-    <p class="cr-sub">You can see everything your kids do on Mosaic: the tiles they save, every tile they share (even ones that weren’t approved), and when they log in. There are no hidden or private tiles.</p>
+    <p class="cr-sub">You can see everything your kids do on Mosaic: the tiles they save, the boards they make, every tile they share (even ones that weren’t approved), and when they log in. There are no hidden or private tiles.</p>
     <div class="fam-kids">${kids.length ? kids.map(kidRow).join('') : '<p class="cr-empty">No kid accounts yet. Add one below.</p>'}</div>
   </section>
   ${openKid && kids.some((k) => k.id === openKid) ? '<section class="cr-card" id="fam-audit" aria-live="polite"><p class="cr-empty">Loading…</p></section>' : ''}
@@ -162,6 +167,9 @@ async function loadAudit(id) {
 
     <h3 class="fam-h">Saved tiles (${a.saved.length})</h3>
     ${a.saved.length ? `<div class="fam-saved">${a.saved.map((s) => `<figure>${img(s.image, s.title)}<figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>` : '<p class="cr-empty">None yet.</p>'}
+
+    <h3 class="fam-h">Boards (${(a.boards || []).length})</h3>
+    ${(a.boards || []).length ? `<ul class="fam-boards">${a.boards.map((b) => `<li><b>${esc(b.title)}</b> <span class="cr-date">${b.tiles.length} ${b.tiles.length === 1 ? 'tile' : 'tiles'}</span>${b.tiles.length ? `<br><span class="cr-date">${b.tiles.slice(0, 12).map(esc).join(' · ')}${b.tiles.length > 12 ? ' …' : ''}</span>` : ''}</li>`).join('')}</ul>` : '<p class="cr-empty">None yet.</p>'}
 
     <h3 class="fam-h">Activity</h3>
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {

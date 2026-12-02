@@ -31,3 +31,4 @@
   .fam-log li { flex-direction: column; gap: 0; }
   .fam-pw { flex-direction: column; align-items: stretch; }
 }
+.fam-boards { margin: 0; padding-left: 20px; line-height: 1.6; }
