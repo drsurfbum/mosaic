@@ -65,7 +65,15 @@ export function cleanPin(p, i = 0) {
     description: str(p.description, 2000),
     visible: p.visible !== false,
     ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 40) } : {}),
+    ...goesWith(p.goesWith),
   };
+}
+
+// Tiles a curator picked to go with this one; they show first under it.
+function goesWith(list) {
+  if (!Array.isArray(list)) return {};
+  const ids = [...new Set(list.map((x) => str(x, 40)).filter((x) => /^[a-z0-9_-]{1,40}$/i.test(x)))].slice(0, 12);
+  return ids.length ? { goesWith: ids } : {};
 }
 
 function cleanBoard(b) {
