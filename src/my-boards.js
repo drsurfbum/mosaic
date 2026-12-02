@@ -12,6 +12,30 @@ export async function loadBoards(force = false) {
 }
 export const myBoards = () => boards || [];
 
+// Pages that show board cards listen for this and redraw them.
+const changed = () => document.dispatchEvent(new CustomEvent('mosaic:boards-changed'));
+
+// After an unsave: the server took the tile off these boards, so do the same here.
+export function dropTile(pinId) {
+  if (!boards) return;
+  boards = boards.map((b) => {
+    if (!b.pins.includes(pinId)) return b;
+    const pins = b.pins.filter((x) => x !== pinId);
+    return { ...b, pins, count: pins.length };
+  });
+  changed();
+}
+
+// Puts a tile on a board (never takes it off). Returns { board, saved, already }.
+export async function addToBoard(boardId, pinId) {
+  const before = myBoards().find((b) => b.id === boardId);
+  const already = !!before?.pins.includes(pinId);
+  const r = await api(`/api/my/boards/${boardId}/tiles`, { method: 'POST', body: { pinId, add: true } });
+  boards = myBoards().map((x) => (x.id === r.board.id ? r.board : x));
+  changed();
+  return { ...r, already };
+}
+
 function pickerHtml(pinId, msg = '', srcFor = () => '') {
   const list = myBoards();
   return `
@@ -40,6 +64,7 @@ export async function openPicker(host, pinId, onSaved, srcFor) {
       try {
         const r = await api(`/api/my/boards/${b.dataset.mbToggle}/tiles`, { method: 'POST', body: { pinId } });
         boards = boards.map((x) => (x.id === r.board.id ? r.board : x));
+        changed();
         onSaved?.(r.saved);
         paint(r.board.pins.includes(pinId) ? `Saved to ${r.board.title}!` : `Taken off ${r.board.title}.`);
       } catch (err) { paint(err.message); }
@@ -50,6 +75,7 @@ export async function openPicker(host, pinId, onSaved, srcFor) {
       try {
         const r = await api('/api/my/boards', { method: 'POST', body: { title, pinId } });
         boards = r.boards;
+        changed();
         onSaved?.(r.saved);
         paint(`Made ${r.board.title} and saved this tile to it!`);
       } catch (err) { paint(err.message); }
@@ -60,13 +86,14 @@ export async function openPicker(host, pinId, onSaved, srcFor) {
 
 // Board cards for the saved-tiles page.
 // cover lists are tile ids; srcFor turns an id into its picture address.
+// Your own boards carry data-mb-drop so a saved tile can be dropped (or tapped) onto them.
 export function boardCards(list, savedCount, savedCover, srcFor) {
-  const card = (href, title, count, cover) => `
-    <li class="board"><a class="board-link" href="${href}">
+  const card = (href, title, count, cover, id) => `
+    <li class="board"${id ? ` data-mb-drop="${esc(id)}" data-mb-title="${esc(title)}"` : ''}><a class="board-link" href="${href}">
       <div class="board-cover mb-cover">${[0, 1, 2].map((i) => (cover[i] ? `<img class="${['bc-main', 'bc-top', 'bc-bot'][i]}" alt="" src="${esc(srcFor(cover[i]))}">` : `<span class="${['bc-main', 'bc-top', 'bc-bot'][i]} mb-blank"></span>`)).join('')}</div>
       <div class="board-meta"><h2 class="board-title">${esc(title)}</h2><div class="board-count">${count} ${count === 1 ? 'tile' : 'tiles'}</div></div>
     </a></li>`;
-  return `<ul class="mb-boards">${card('/homefeed/?saved=1&all=1', 'All saved tiles', savedCount, savedCover)}${list.map((b) => card(`/homefeed/?myboard=${encodeURIComponent(b.id)}`, b.title, b.count, b.pins.slice(0, 3))).join('')}</ul>`;
+  return `<ul class="mb-boards">${card('/homefeed/?saved=1&all=1', 'All saved tiles', savedCount, savedCover)}${list.map((b) => card(`/homefeed/?myboard=${encodeURIComponent(b.id)}`, b.title, b.count, b.pins.slice(0, 3), b.id)).join('')}</ul>`;
 }
 
 export async function renameBoard(id, title) {

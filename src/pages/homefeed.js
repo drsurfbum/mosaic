@@ -1,110 +1,582 @@
+// Home: the calm grid with your mosaics across the top, tile pages where related tiles flow
+// on underneath, search, the canvas and your own page. Built for fingers first.
+// Pages stack on top of home and follow the address (#tile/p1, #mosaic/mb…, #search, …),
+// so the phone's back gesture steps back one page.
 import '../styles.css';
+import '../mz/mz.css';
 import { loadContent, feedPins, approvedBoards, approvedPins } from '../store.js';
-import {
-  esc, icon, appShell, masonry, bindOpeners, bindForms, bindSearch, bindPinDetails, setTitle,
-} from '../ui.js';
-import { currentUser } from '../auth.js';
-import { approvedSrc } from '../images.js';
-import { loadBoards, boardCards, renameBoard, deleteBoard } from '../my-boards.js';
+import { esc, safeUrl, mark, setTitle } from '../ui.js';
+import { currentUser, isSaved, toggleSave } from '../auth.js';
+import { pinSrc } from '../images.js';
+import { api } from '../api.js';
+import { loadBoards, myBoards, addToBoard, dropTile, renameBoard, deleteBoard } from '../my-boards.js';
+import { relatedTiles, similarToSet, searchTiles, tilesInColor, isPick, curatorBoardsOf } from '../related.js';
+import { makeCanvas } from '../mz/canvas.js';
 
 const content = await loadContent();
-const params = new URLSearchParams(location.search);
-const q = (params.get('q') || '').trim();
-const boardId = params.get('board');
 const user = currentUser();
-const savedView = params.has('saved');
-const myBoardId = params.get('myboard');
-const myBoards = user && (savedView || myBoardId) ? await loadBoards() : [];
-const myBoard = myBoardId ? myBoards.find((b) => b.id === myBoardId) : null;
-let cat = params.get('category') || 'All';
+const isKid = user?.role === 'kid';
+await loadBoards();
+document.documentElement.classList.add('mz-on');
 
-const allFeed = feedPins(content);
-const board = boardId ? approvedBoards(content).find((b) => b.id === boardId) : null;
+const pins = approvedPins(content);
+const byId = new Map(pins.map((p) => [p.id, p]));
+const srcOf = (p) => safeUrl(p.image) || pinSrc(p);
+const COLORS = [['Pink', '#e8a0b4'], ['Red', '#c0392b'], ['Orange', '#e07b2c'], ['Yellow', '#e6c12e'], ['Green', '#4f9a4a'], ['Blue', '#2e6fb0'], ['Purple', '#6246ea']];
 
-function basePins() {
-  let pins = allFeed;
-  if (myBoard) return myBoard.pins.map((id) => allFeed.find((p) => p.id === id)).filter(Boolean);
-  if (savedView) {
-    const order = user?.saved || [];
-    return order.map((id) => allFeed.find((p) => p.id === id)).filter(Boolean);
-  }
-  if (board?.pins) {
-    // Boards made by curators list their own tiles.
-    const shown = approvedPins(content);
-    pins = board.pins.map((id) => shown.find((p) => p.id === id)).filter(Boolean);
-  } else if (board) {
-    const cover = new Set(board.cover || []);
-    pins = [...pins.filter((p) => cover.has(p.id)), ...pins.filter((p) => !cover.has(p.id) && p.category === board.category)];
-  }
-  if (q) {
-    const t = q.toLowerCase();
-    pins = pins.filter((p) => `${p.title} ${p.category} ${p.description}`.toLowerCase().includes(t));
-  }
-  return pins;
+// Tiles this person asked to see less of, or flagged, stay out of their grids on this device.
+const HIDE_KEY = 'mz-hidden';
+const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '[]'); } catch { return []; } })());
+const hideTile = (id) => { hidden.add(id); try { localStorage.setItem(HIDE_KEY, JSON.stringify([...hidden])); } catch { /* private mode */ } };
+const shown = (list) => list.filter((p) => p && !hidden.has(p.id));
+const tilesOf = (ids) => shown(ids.map((id) => byId.get(id)));
+
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const btn = (cls, text, on, label) => { const b = h('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); if (on) b.addEventListener('click', on); return b; };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// ------------------------------------------------------------------ shell
+const app = document.getElementById('app');
+app.innerHTML = `
+  <a class="skip" href="#mz-home">Skip to tiles</a>
+  <main class="mz-home" id="mz-home"></main>
+  <nav class="mz-nav" aria-label="Mosaic">
+    <button type="button" data-go="home" class="is-on"><i aria-hidden="true">${mark(20)}</i>Home</button>
+    <button type="button" data-go="search"><i aria-hidden="true">⌕</i>Search</button>
+    <button type="button" data-go="mosaics"><i aria-hidden="true">▤</i>Mosaics</button>
+    <button type="button" data-go="me"><i aria-hidden="true" class="mz-av-s">${esc((user?.displayName || user?.username || 'M')[0].toUpperCase())}</i>Me</button>
+  </nav>
+  <div class="mz-pill mz-mbar" hidden></div>
+  <div class="mz-pages"></div>
+  <div class="mz-dim"></div>
+  <div class="mz-sheet" role="dialog" aria-modal="true"></div>
+  <div class="mz-toast" role="status" aria-live="polite"></div>`;
+const homeEl = app.querySelector('.mz-home');
+const nav = app.querySelector('.mz-nav');
+const mbar = app.querySelector('.mz-mbar');
+const pagesEl = app.querySelector('.mz-pages');
+
+nav.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
+  if (!b) return;
+  const go = b.dataset.go;
+  if (go === 'home') { homeTab = 'for'; drawHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (go === 'search') goTo('#search');
+  if (go === 'mosaics') mosaicsSheet();
+  if (go === 'me') goTo('#me');
+});
+
+// ------------------------------------------------------------------ grids
+function grid(list, { picks = [], loading = false } = {}) {
+  const wrap = h('div', 'mz-grid');
+  const cols = Math.max(2, Math.min(6, Math.floor((Math.min(window.innerWidth, 1200) - 16) / 190)));
+  const colEls = Array.from({ length: cols }, () => h('div', 'mz-col'));
+  const heights = new Array(cols).fill(0);
+  wrap.append(...colEls);
+  list.forEach((p, i) => {
+    const b = h('a', `mz-t${loading ? ' is-wait' : ''}`);
+    b.href = `#tile/${encodeURIComponent(p.id)}`;
+    b.style.aspectRatio = `1 / ${Math.min(2, Math.max(0.6, p.ratio || 1.4))}`;
+    b.style.background = p.palette?.[0] || '';
+    const img = new Image();
+    img.alt = p.title;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = srcOf(p);
+    b.append(img);
+    if (picks.includes(p.id)) b.append(h('span', 'mz-pick', 'Picked'));
+    if (loading) setTimeout(() => b.classList.remove('is-wait'), 300 + i * 40);
+    const k = heights.indexOf(Math.min(...heights));
+    colEls[k].append(b);
+    heights[k] += p.ratio || 1.4;
+  });
+  return wrap;
+}
+function endCard(title, text, action) {
+  const c = h('div', 'mz-end');
+  c.append(h('b', null, title), h('p', null, text));
+  if (action) c.append(btn('mz-btn', action[0], action[1]));
+  return c;
 }
 
-const cats = ['All', ...new Set(basePins().map((p) => p.category))];
-if (!cats.includes(cat)) cat = 'All';
-const filtered = () => basePins().filter((p) => cat === 'All' || p.category === cat);
+// ------------------------------------------------------------------ home
+const params = new URLSearchParams(location.search);
+let homeTab = params.has('myboard') ? params.get('myboard') : params.has('saved') ? 'saved' : 'for';
 
-setTitle(content, myBoard ? myBoard.title : savedView ? 'Your boards' : board ? board.title : q ? `${q} tiles` : 'Home feed');
+function drawHome() {
+  const list = myBoards();
+  if (homeTab !== 'for' && homeTab !== 'saved' && !list.some((b) => b.id === homeTab)) homeTab = 'for';
+  const tabs = h('div', 'mz-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const tab = (id, label) => {
+    const b = btn(`mz-tab${homeTab === id ? ' is-on' : ''}`, label, () => { homeTab = id; drawHome(); window.scrollTo({ top: 0 }); });
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(homeTab === id));
+    return b;
+  };
+  tabs.append(tab('for', 'For you'));
+  if (user) tabs.append(tab('saved', 'Saved'), ...list.map((b) => tab(b.id, b.title)), btn('mz-tab mz-tab-add', '+ New mosaic', () => newMosaicSheet()));
+  const nodes = [tabs];
+  if (homeTab === 'for') {
+    setTitle(content, 'Home');
+    const feed = shown(feedPins(content));
+    const head = h('div', 'mz-head');
+    head.append(h('h1', null, 'For you'), h('p', null, 'New from the curators, and every tile was checked by a grown-up.'));
+    nodes.push(head, feed.length ? grid(feed) : endCard('No tiles yet', 'The curators are adding the first ones. Check back soon!'));
+    if (feed.length) nodes.push(endCard('You’re all caught up', 'That’s every tile for now. Tap one you like and Mosaic finds more like it.'));
+  } else if (homeTab === 'saved') {
+    setTitle(content, 'Saved');
+    const saved = tilesOf(user?.saved || []);
+    const head = h('div', 'mz-head');
+    head.append(h('h1', null, 'Saved'), h('p', null, `${plural(saved.length, 'tile')} · only you and your grown-up can see these`));
+    nodes.push(head, saved.length ? grid(saved) : endCard('Nothing saved yet', 'Press Save on any tile and it shows up here.'));
+  } else {
+    const b = list.find((x) => x.id === homeTab);
+    setTitle(content, b.title);
+    nodes.push(...mosaicBody(b));
+  }
+  homeEl.replaceChildren(...nodes);
+  tabs.querySelector('.is-on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  const inMosaic = homeTab !== 'for' && homeTab !== 'saved';
+  if (inMosaic) {
+    const b = list.find((x) => x.id === homeTab);
+    mbar.replaceChildren(btn('mz-pb', '⌂', () => { homeTab = 'for'; drawHome(); }, 'Back to For you'), ...mosaicTools(b));
+  }
+  mbar.hidden = !inMosaic;
+  nav.hidden = inMosaic;
+  nav.querySelectorAll('[data-go]').forEach((x) => x.classList.toggle('is-on', x.dataset.go === 'home'));
+}
+document.addEventListener('mosaic:boards-changed', () => { if (!stack.length) drawHome(); });
 
-const savedPins = () => (user?.saved || []).map((id) => allFeed.find((p) => p.id === id)).filter(Boolean);
-const heading = myBoard
-  ? `<h1>${esc(myBoard.title)}</h1><span class="feed-chip">${myBoard.count} ${myBoard.count === 1 ? 'tile' : 'tiles'} · only you and your grown-up can see it</span><a class="feed-chip" href="/homefeed/?saved=1">All your boards</a><button class="feed-chip" data-mb-rename>Rename</button><button class="feed-chip" data-mb-delete>Delete board</button>`
-  : myBoardId
-  ? `<h1>That board is gone</h1><a class="feed-chip" href="/homefeed/?saved=1">All your boards</a>`
-  : savedView
-  ? `<h1>Your boards</h1><a class="feed-chip" href="/homefeed/">Back to feed</a><button class="feed-chip show-xs" data-feedback>Tell us</button><button class="feed-chip show-xs" data-logout>Log out</button>`
-  : board
-  ? `<h1>${esc(board.title)}</h1><span class="feed-chip">${esc(board.pinCount)} tiles${board.owner ? ` · ${esc(board.owner)}` : ''}</span><a class="feed-chip" href="/homefeed/">${icon.close} Clear</a>`
-  : q
-    ? `<h1>Results for “${esc(q)}”</h1><a class="feed-chip" href="/homefeed/">${icon.close} Clear search</a>`
-    : '';
+function mosaicBody(b, { page = false } = {}) {
+  const tiles = tilesOf(b.pins);
+  const head = h('div', 'mz-head mz-head-row');
+  const t = h('div');
+  t.append(h('h1', null, b.title), h('p', null, `${plural(tiles.length, 'tile')} · only you and your grown-up can see it`));
+  head.append(t, btn('mz-ib mz-ib-soft', '•••', () => mosaicMenu(b, page), `Rename or delete ${b.title}`));
+  const nodes = [head, tiles.length ? grid(tiles) : endCard('This mosaic is empty', 'Open any tile and press Save to put it here.', ['Find tiles', () => goTo('#search')])];
+  if (tiles.length) nodes.push(endCard('Want more like these?', 'Similar finds tiles that suit this whole mosaic.', ['See similar', () => goTo(`#similar/mosaic/${b.id}`)]));
+  return nodes;
+}
+function mosaicTools(b) {
+  return [
+    btn('mz-pb', 'Canvas', () => (b.pins[0] ? goTo(`#canvas/${b.pins[0]}`) : toast('Save a tile here first, then the canvas grows from it'))),
+    btn('mz-pb', 'Add', () => openSheet([h('h2', null, `Add to “${b.title}”`),
+      row({ name: 'Find tiles', small: 'Search, then press Save on a tile', icon: '⌕' }, () => { closeSheet(); goTo('#search'); }),
+      row({ name: 'Add your own picture', small: 'A grown-up checks it before anyone else sees it', icon: '+' }, () => { location.href = '/create/'; })])),
+    btn('mz-pb mz-pb-pri', 'Similar', () => goTo(`#similar/mosaic/${b.id}`)),
+    btn('mz-pb', 'Share', () => openSheet([h('h2', null, `Share “${b.title}”`),
+      h('p', 'mz-sheet-note', 'Your grown-up can already see all your mosaics, any time.'),
+      row({ name: 'Send to a friend', small: 'Coming after the beta, only to friends your grown-up says yes to', icon: '›' }, () => { closeSheet(); toast('Sharing with friends is coming after the beta'); })])),
+  ];
+}
+function mosaicMenu(b, page) {
+  openSheet([h('h2', null, b.title),
+    row({ name: 'Rename', icon: '✎' }, () => newMosaicSheet({ rename: b })),
+    row({ name: 'Delete this mosaic', small: 'The tiles stay in Saved', icon: '!', red: true }, () => openSheet([
+      h('h2', null, `Delete “${b.title}”?`), h('p', 'mz-sheet-note', 'The tiles stay in Saved. This can’t be undone.'),
+      row({ name: 'Yes, delete it', icon: '!', red: true }, async () => {
+        try { await deleteBoard(b.id); closeSheet(); toast(`Deleted ${b.title}`); if (page) goBack(); homeTab = 'for'; drawHome(); } catch (err) { toast(err.message); }
+      }),
+      row({ name: 'Keep it', icon: '‹' }, closeSheet)]))]);
+}
 
-document.getElementById('app').innerHTML = `
-  <a class="skip" href="#main">Skip to content</a>
-  ${appShell(content, 'home')}
-  <main id="main" class="app-main feed-wrap" role="main">
-    ${heading ? `<div class="feed-head">${heading}</div>` : ''}
-    ${savedView && user ? `${boardCards(myBoards, savedPins().length, savedPins().slice(0, 3).map((p) => p.id), (id) => approvedSrc(content, id, 1))}<h2 class="mb-sub">All saved tiles</h2>` : ''}
-    ${cats.length > 2 ? `<div class="chips" role="tablist" aria-label="Filter by topic">${cats.map((c) => `<button class="chip ${c === cat ? 'is-active' : ''}" role="tab" aria-selected="${c === cat}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-    <div class="masonry" id="feed" aria-label="Tiles"></div>
-  </main>
-`;
+// ------------------------------------------------------------------ page stack + routes
+const stack = []; // { hash, el }
+let pushes = 0;
+function goTo(hash) { pushes++; location.hash = hash; }
+function goBack() {
+  if (pushes > 0) { pushes--; history.back(); } else { history.replaceState(null, '', location.pathname + location.search); route(); }
+}
+function closeAll() {
+  if (pushes > 0) { const n = pushes; pushes = 0; history.go(-n); } else { history.replaceState(null, '', location.pathname + location.search); route(); }
+}
+function pushPage(hash, el) {
+  el.classList.add('mz-pg');
+  pagesEl.append(el);
+  stack.push({ hash, el });
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-on')));
+  document.documentElement.classList.add('mz-paged');
+  el.start?.();
+}
+function popPage() {
+  const top = stack.pop();
+  if (!top) return;
+  top.el.classList.remove('is-on');
+  setTimeout(() => top.el.remove(), 320);
+  if (!stack.length) { document.documentElement.classList.remove('mz-paged'); drawHome(); }
+}
+function route() {
+  closeSheet();
+  const hash = location.hash.length > 1 ? location.hash : '';
+  if (!hash) { while (stack.length) popPage(); return; }
+  if (stack.length && stack[stack.length - 1].hash === hash) return;
+  const at = stack.findIndex((s) => s.hash === hash);
+  if (at >= 0) { while (stack.length > at + 1) popPage(); return; }
+  const el = build(hash);
+  if (el) pushPage(hash, el);
+  else { history.replaceState(null, '', location.pathname + location.search); while (stack.length) popPage(); }
+}
+window.addEventListener('hashchange', route);
 
-const searchInput = document.querySelector('.top-search input');
-if (q && searchInput) searchInput.value = q;
+function build(hash) {
+  const [kind, a, b] = hash.slice(1).split('/').map(decodeURIComponent);
+  if (kind === 'tile' && byId.has(a)) return tilePage(byId.get(a));
+  if (kind === 'mosaic') { const m = myBoards().find((x) => x.id === a); return m ? mosaicPage(m) : null; }
+  if (kind === 'board') { const cb = approvedBoards(content).find((x) => x.id === a); return cb ? curatorBoardPage(cb) : null; }
+  if (kind === 'similar') return similarPage(a, b);
+  if (kind === 'search') return a === 'q' ? resultsPage(b) : searchPage();
+  if (kind === 'color') return resultsPage(null, `#${a}`);
+  if (kind === 'canvas') return canvasPage(a && byId.has(a) ? { id: a } : a?.startsWith('c-') ? { color: `#${a.slice(2)}` } : null);
+  if (kind === 'me') return mePage();
+  return null;
+}
 
-const grid = masonry(document.getElementById('feed'), filtered(), {
-  onEmpty: () => `<div class="empty-note"><h2>Nothing here yet</h2><p>${myBoard ? 'Open any tile and press “Save to a board” to add it here.' : savedView ? 'Press Save on any tile and it will appear here.' : q ? 'No tiles match this search.' : 'No tiles here yet. Check back soon!'}</p></div>`,
-});
+function pageBar({ title, plain = true, close = false } = {}) {
+  const bar = h('div', `mz-bar${plain ? ' is-plain' : ''}`);
+  bar.append(btn('mz-ib', '‹', goBack, 'Back'));
+  const mid = h('div', 'mz-bar-title');
+  if (title) mid.append(...[].concat(title));
+  bar.append(mid);
+  bar.append(close ? btn('mz-ib', '✕', closeAll, 'Close') : h('span', 'mz-ib-gap'));
+  return bar;
+}
 
-document.querySelectorAll('.chip').forEach((b) =>
-  b.addEventListener('click', () => {
-    cat = b.dataset.cat;
-    document.querySelectorAll('.chip').forEach((x) => {
-      x.classList.toggle('is-active', x === b);
-      x.setAttribute('aria-selected', String(x === b));
+// ---- tile page
+function tilePage(t) {
+  setTitle(content, t.title);
+  const pg = h('div');
+  const sc = h('div', 'mz-scroll');
+  const bar = pageBar({ plain: false, close: true });
+  const mini = new Image(); mini.className = 'mz-mini'; mini.alt = ''; mini.src = srcOf(t);
+  bar.querySelector('.mz-bar-title').append(mini);
+  const hero = h('div', 'mz-hero');
+  const big = new Image(); big.alt = t.title; big.src = srcOf(t);
+  hero.style.background = t.palette?.[0] || '';
+  hero.append(big);
+  const cap = h('div', 'mz-cap');
+  cap.append(h('h1', null, t.title));
+  if (t.description) cap.append(h('p', null, t.description));
+  const chips = h('div', 'mz-chips');
+  const topic = h('a', 'mz-chip', t.category); topic.href = `#search/q/${encodeURIComponent(t.category)}`;
+  chips.append(topic);
+  for (const cb of curatorBoardsOf(content, t.id).filter((x) => x.visible !== false)) {
+    const c = h('a', 'mz-chip', `From “${cb.title}”`); c.href = `#board/${encodeURIComponent(cb.id)}`; chips.append(c);
+  }
+  if (/^https?:\/\//i.test(t.link || '')) {
+    const l = h('a', 'mz-chip', `${t.link.replace(/^https?:\/\//, '').split('/')[0]} ↗`); l.href = t.link; l.target = '_blank'; l.rel = 'noopener noreferrer'; chips.append(l);
+  }
+  cap.append(chips);
+  const rel = shown(relatedTiles(content, pins, t));
+  const picks = rel.filter((p) => isPick(t, p)).map((p) => p.id);
+  const sub = h('h2', 'mz-sub', 'More like this');
+  sub.append(h('small', null, picks.length ? `${picks.length} picked by a curator, then ${plural(rel.length - picks.length, 'close match', 'close matches')}` : plural(rel.length, 'close match', 'close matches')));
+  sc.append(hero, cap);
+  if (rel.length) sc.append(sub, grid(rel, { picks }));
+  sc.append(endCard(rel.length ? 'That’s all the tiles like this one' : 'Nothing like this one yet', 'Want to wander around it?', ['Open the canvas', () => goTo(`#canvas/${t.id}`)]));
+  const up = btn('mz-ib mz-up', '↑', () => sc.scrollTo({ top: 0, behavior: 'smooth' }), 'Back to the top');
+  sc.addEventListener('scroll', () => {
+    const past = sc.scrollTop > hero.offsetHeight * 0.7;
+    bar.classList.toggle('is-solid', past); mini.classList.toggle('is-on', past); up.classList.toggle('is-on', past);
+  }, { passive: true });
+  const pill = h('div', 'mz-pill');
+  const save = btn('mz-pb mz-pb-pri', '', () => saveSheet(t, paintSave));
+  const paintSave = () => { save.textContent = isSaved(t.id) ? '✓ Saved' : 'Save'; };
+  paintSave();
+  pill.append(btn('mz-pb', 'Canvas', () => goTo(`#canvas/${t.id}`)), save, btn('mz-pb', '•••', () => tileMenu(t), 'More'));
+  pg.append(sc, bar, up, pill);
+  return pg;
+}
+function tileMenu(t) {
+  openSheet([
+    row({ name: 'See the canvas around this', icon: '▦' }, () => { closeSheet(); goTo(`#canvas/${t.id}`); }),
+    row({ name: 'Show me fewer like this', small: 'Hides this tile for you', icon: '−' }, () => { hideTile(t.id); closeSheet(); toast('Got it. You won’t see that one again.'); goBack(); }),
+    row({ name: 'Something feels wrong', small: 'Hides it and tells the grown-ups who run Mosaic', icon: '!', red: true }, async () => {
+      hideTile(t.id); closeSheet();
+      try { await api('/api/feedback', { method: 'POST', body: { message: `Something feels wrong with the tile “${t.title}” (${t.id}).`, page: `/homefeed/#tile/${t.id}` } }); } catch { /* still hidden here */ }
+      toast('Hidden. A grown-up will take a look.'); goBack();
+    }),
+  ]);
+}
+
+// ---- mosaic pages
+function mosaicPage(b) {
+  setTitle(content, b.title);
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  sc.append(pageBar(), ...mosaicBody(b, { page: true }));
+  const pill = h('div', 'mz-pill'); pill.append(...mosaicTools(b));
+  pg.append(sc, pill);
+  return pg;
+}
+function curatorBoardPage(cb) {
+  setTitle(content, cb.title);
+  const tiles = tilesOf(cb.pins || []);
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  const head = h('div', 'mz-head');
+  head.append(h('h1', null, cb.title), h('p', null, `${plural(tiles.length, 'tile')}${cb.owner ? ` · picked by ${cb.owner}` : ' · picked by the curators'}`));
+  sc.append(pageBar(), head, grid(tiles), endCard('Want more like these?', 'Similar finds tiles that suit this whole set.', ['See similar', () => goTo(`#similar/board/${cb.id}`)]));
+  const pill = h('div', 'mz-pill');
+  pill.append(btn('mz-pb', 'Canvas', () => tiles[0] && goTo(`#canvas/${tiles[0].id}`)), btn('mz-pb mz-pb-pri', 'Similar', () => goTo(`#similar/board/${cb.id}`)));
+  pg.append(sc, pill);
+  return pg;
+}
+function similarPage(kind, id) {
+  const set = kind === 'mosaic' ? myBoards().find((x) => x.id === id) : approvedBoards(content).find((x) => x.id === id);
+  if (!set) return null;
+  const ids = set.pins || [];
+  const list = shown(similarToSet(content, pins, ids));
+  const sw = new Image(); sw.className = 'mz-sw-img'; sw.alt = '';
+  if (byId.get(ids[0])) sw.src = srcOf(byId.get(ids[0]));
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  sc.append(pageBar({ title: ['Similar to', sw, set.title] }));
+  sc.append(list.length ? grid(list, { loading: true }) : endCard('Nothing similar yet', 'New tiles show up here as the curators add them.'));
+  if (list.length) sc.append(endCard('That’s all for now', 'New tiles show up here as the curators add them.'));
+  pg.append(sc);
+  return pg;
+}
+
+// ---- search
+function searchPage() {
+  setTitle(content, 'Search');
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  const body = h('div', 'mz-search');
+  const form = h('form', 'mz-sbar');
+  form.innerHTML = '<span aria-hidden="true">⌕</span><input id="mz-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search tiles" aria-label="Search tiles">';
+  const input = form.querySelector('input');
+  const closeBtn = btn('mz-ib', '✕', goBack, 'Close search');
+  const barWrap = h('div', 'mz-sbar-wrap'); barWrap.append(form, closeBtn);
+  const cats = [...new Set(pins.map((p) => p.category))].slice(0, 12);
+  const boards = approvedBoards(content).filter((b) => (b.pins || []).length).slice(0, 5);
+  const idle = () => {
+    const nodes = [h('h1', null, 'Find your next idea')];
+    if (boards.length) {
+      nodes.push(h('h2', 'mz-lbl', 'Picked by the curators'));
+      for (const b of boards) {
+        const first = byId.get(b.pins[0]);
+        nodes.push(row({ name: b.title, small: plural(tilesOf(b.pins).length, 'tile'), thumb: first && srcOf(first) }, () => goTo(`#board/${encodeURIComponent(b.id)}`)));
+      }
+    }
+    nodes.push(h('h2', 'mz-lbl', 'Topics'));
+    const chips = h('div', 'mz-chips');
+    for (const c of cats) { const a = h('a', 'mz-chip', c); a.href = `#search/q/${encodeURIComponent(c)}`; chips.append(a); }
+    nodes.push(chips, h('h2', 'mz-lbl', 'Search by colour'));
+    const sws = h('div', 'mz-swatches');
+    for (const [name, c] of COLORS) { const a = h('a', 'mz-swatch'); a.href = `#color/${c.slice(1)}`; a.style.background = c; a.setAttribute('aria-label', `${name} tiles`); sws.append(a); }
+    nodes.push(sws);
+    body.replaceChildren(...nodes);
+  };
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    if (!q) return idle();
+    const ql = q.toLowerCase();
+    const hits = [...new Set([...cats.filter((c) => c.toLowerCase().includes(ql)), ...searchTiles(content, pins, q).slice(0, 6).map((p) => p.title)])].slice(0, 7);
+    const nodes = [h('h2', 'mz-lbl', 'Suggestions')];
+    for (const s of hits) nodes.push(row({ name: s, icon: '⌕' }, () => goTo(`#search/q/${encodeURIComponent(s)}`)));
+    if (!hits.length) nodes.push(h('p', 'mz-sheet-note', `Press search to look for “${q}”.`));
+    body.replaceChildren(...nodes);
+  });
+  form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (q) goTo(`#search/q/${encodeURIComponent(q)}`); });
+  idle();
+  sc.append(body);
+  pg.append(sc, barWrap);
+  pg.start = () => setTimeout(() => input.focus({ preventScroll: true }), 350);
+  return pg;
+}
+function resultsPage(q, color) {
+  setTitle(content, q || 'Colour');
+  const list = shown(color ? tilesInColor(pins, color) : searchTiles(content, pins, q));
+  let title = [`“${q}”`];
+  if (color) { const dot = h('span', 'mz-dot'); dot.style.background = color; title = [dot, 'Tiles in this colour']; }
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  sc.append(pageBar({ title }));
+  if (!list.length) sc.append(endCard('No tiles for that yet', 'Try another word, or a topic like crafts, animals or baking. The curators add new tiles every week.', ['Search again', goBack]));
+  else sc.append(grid(list, { loading: true }), endCard(`That’s all ${plural(list.length, 'tile')}`, 'Only tiles a grown-up has checked show up here.'));
+  pg.append(sc);
+  return pg;
+}
+
+// ---- canvas
+function canvasPage(focus) {
+  if (!pins.length) return null;
+  setTitle(content, 'Canvas');
+  return makeCanvas({ content, pins: shown(pins), srcOf, focus, onOpen: (t) => goTo(`#tile/${t.id}`), onBack: goBack });
+}
+
+// ---- me
+function mePage() {
+  setTitle(content, 'Me');
+  const pg = h('div'); const sc = h('div', 'mz-scroll');
+  const box = h('div', 'mz-me');
+  const name = user?.displayName || user?.username || 'You';
+  const top = h('div', 'mz-me-head');
+  const av = h('div', 'mz-av', name[0].toUpperCase());
+  const who = h('div');
+  who.append(h('b', null, name), h('span', null, isKid ? 'Kid account · set up by your grown-up' : user?.role === 'parent' ? 'Parent account' : user?.role === 'admin' ? 'Runs this Mosaic' : 'Curator'));
+  top.append(av, who);
+  box.append(top);
+  if (isKid) {
+    const time = h('div', 'mz-time');
+    time.append(h('b', null, 'Checking your time…'));
+    box.append(time);
+    import('../screen-time.js').then(({ screenTimeStatus }) => {
+      const s = screenTimeStatus();
+      if (!s || !s.limitMin) { time.remove(); return; }
+      const left = Math.max(0, Math.ceil(s.remainingMs / 60e3));
+      const bar = h('div', 'mz-time-bar'); bar.style.setProperty('--f', `${Math.min(100, (left / s.limitMin) * 100)}%`);
+      time.replaceChildren(h('b', null, `${plural(left, 'minute')} left`), bar, h('span', null, `Your grown-up set ${s.limitMin >= 60 ? `${s.limitMin / 60} hour${s.limitMin === 60 ? '' : 's'}` : `${s.limitMin} minutes`} at a time. Tap the timer to see more.`));
+    }).catch(() => time.remove());
+  }
+  const list = myBoards();
+  const firstThumb = (b) => { const p = byId.get(b?.pins?.[0]); return p && srcOf(p); };
+  if (!user) {
+    box.append(row({ name: 'Log in', small: 'To save tiles and make mosaics', icon: '→' }, () => { location.href = '/'; }));
+    sc.append(pageBar({ title: 'Me' }), box);
+    pg.append(sc);
+    return pg;
+  }
+  if (isKid) box.append(row({ name: 'My room', small: 'Your little 3D room with your mosaics on the walls', icon: '⌂' }, () => { location.href = '/room/'; }));
+  box.append(
+    row({ name: 'My mosaics', small: plural(list.length, 'mosaic'), thumb: firstThumb(list[0]) }, () => mosaicsSheet()),
+    row({ name: 'Saved', small: plural(tilesOf(user?.saved || []).length, 'tile'), icon: '♡' }, () => { homeTab = 'saved'; closeAll(); }),
+    row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
+  );
+  if (user?.role === 'parent') box.append(row({ name: 'My family', small: 'Kids’ accounts, time limits and activity', icon: '⌂' }, () => { location.href = '/family/'; }));
+  if (user?.role === 'curator' || user?.role === 'admin') box.append(row({ name: 'Curator tools', icon: '✎' }, () => { location.href = '/curator/'; }));
+  if (user?.role === 'admin') box.append(row({ name: 'Admin', icon: '⚙' }, () => { location.href = '/admin/'; }));
+  const fb = row({ name: 'Tell us what you think', icon: '✉' }, () => {}); fb.setAttribute('data-feedback', '');
+  const out = row({ name: 'Log out', icon: '→' }, () => {}); out.setAttribute('data-logout', '');
+  box.append(row({ name: 'Help', small: 'How Mosaic works', icon: '?' }, () => { location.href = '/guide/'; }), fb, out);
+  if (isKid) box.append(h('p', 'mz-sheet-note', 'Your grown-up looks after your password and your time limit.'));
+  sc.append(pageBar({ title: 'Me' }), box);
+  pg.append(sc);
+  return pg;
+}
+
+// ------------------------------------------------------------------ sheets + toast
+const sheet = app.querySelector('.mz-sheet');
+const dim = app.querySelector('.mz-dim');
+function openSheet(nodes) {
+  sheet.replaceChildren(...nodes);
+  sheet.classList.add('is-on'); dim.classList.add('is-on');
+  sheet.querySelector('input, button')?.focus({ preventScroll: true });
+}
+function closeSheet() { sheet.classList.remove('is-on'); dim.classList.remove('is-on'); }
+dim.addEventListener('click', closeSheet);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.classList.contains('is-on')) closeSheet(); else if (stack.length) goBack(); } });
+
+function row({ name, small, icon, thumb, right, red, on }, fn) {
+  const r = btn(`mz-row${red ? ' is-red' : ''}`, null, fn);
+  const th = h('span', 'mz-row-th');
+  if (thumb) { const im = new Image(); im.alt = ''; im.src = thumb; th.append(im); } else if (icon) th.textContent = icon;
+  const nm = h('span', 'mz-row-nm', name);
+  if (small) nm.append(h('small', null, small));
+  r.append(th, nm);
+  if (right) r.append(h('span', `mz-row-r${on ? ' is-on' : ''}`, right));
+  return r;
+}
+
+const toastEl = app.querySelector('.mz-toast');
+let toastT = 0;
+function toast(text, { thumb, action, onAction, ms = 3000 } = {}) {
+  const nodes = [];
+  if (thumb) { const im = new Image(); im.alt = ''; im.src = thumb; nodes.push(im); }
+  nodes.push(h('span', null, text));
+  if (action) nodes.push(btn(null, action, () => { toastEl.classList.remove('is-on'); onAction(); }));
+  toastEl.replaceChildren(...nodes);
+  toastEl.classList.add('is-on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => toastEl.classList.remove('is-on'), action ? Math.max(ms, 5000) : ms);
+}
+
+function saveSheet(t, repaint) {
+  const draw = () => {
+    const saved = isSaved(t.id);
+    const nodes = [h('h2', null, 'Save to'),
+      row({ name: 'Saved', small: 'All your saved tiles', icon: '♡', right: saved ? '✓' : '+', on: saved }, () => {
+        if (!saved) {
+          toggleSave(t.id, () => { repaint(); draw(); });
+          repaint(); closeSheet(); toast('Saved', { thumb: srcOf(t), action: 'View', onAction: () => { homeTab = 'saved'; closeAll(); } });
+        } else unsave(t, () => { repaint(); draw(); });
+      }),
+      ...myBoards().map((b) => {
+        const on = b.pins.includes(t.id);
+        return row({ name: b.title, small: plural(b.count ?? b.pins.length, 'tile'), thumb: byId.get(b.pins[0]) && srcOf(byId.get(b.pins[0])), right: on ? '✓' : '+', on }, async () => {
+          try {
+            const r = await api(`/api/my/boards/${b.id}/tiles`, { method: 'POST', body: { pinId: t.id } });
+            await loadBoards(true);
+            if (user && r.saved) user.saved = r.saved;
+            repaint();
+            if (r.board.pins.includes(t.id)) { closeSheet(); toast(`Saved to ${b.title}`, { thumb: srcOf(t), action: 'View', onAction: () => goTo(`#mosaic/${b.id}`) }); } else { toast(`Taken off ${b.title}`); draw(); }
+          } catch (err) { toast(err.message); }
+        });
+      }),
+      row({ name: 'New mosaic', small: 'Give it a name', icon: '+' }, () => newMosaicSheet({ pin: t, after: repaint })),
+    ];
+    openSheet(nodes);
+  };
+  draw();
+}
+
+// Unsaving takes the tile off every mosaic too, so offer Undo.
+function unsave(t, repaint) {
+  toggleSave(t.id, repaint, (r) => {
+    if (r.saved) return;
+    const from = r.removedFrom || [];
+    if (from.length) dropTile(t.id);
+    repaint();
+    const where = from.length === 1 ? ` and from ${from[0].title}` : from.length > 1 ? ` and from ${from.length} mosaics` : '';
+    toast(`Removed from Saved${where}`, {
+      action: 'Undo',
+      onAction: async () => {
+        try {
+          if (from.length) { let saved = null; for (const b of from) saved = (await addToBoard(b.id, t.id)).saved; if (user && saved) user.saved = saved; }
+          else toggleSave(t.id, repaint);
+          repaint(); toast('Put back!');
+        } catch (err) { toast(err.message); }
+      },
     });
-    const url = new URL(location.href);
-    if (cat === 'All') url.searchParams.delete('category'); else url.searchParams.set('category', cat);
-    history.replaceState(null, '', url);
-    grid.refresh(filtered());
-  }),
-);
+  });
+  repaint();
+}
 
-document.querySelector('[data-mb-rename]')?.addEventListener('click', async () => {
-  const title = (prompt('New name for this board', myBoard.title) || '').trim();
-  if (!title) return;
-  try { await renameBoard(myBoard.id, title); location.reload(); } catch (err) { alert(err.message); }
-});
-document.querySelector('[data-mb-delete]')?.addEventListener('click', async () => {
-  if (!confirm(`Delete “${myBoard.title}”? The tiles stay in your saved tiles.`)) return;
-  try { await deleteBoard(myBoard.id); location.href = '/homefeed/?saved=1'; } catch (err) { alert(err.message); }
-});
+function newMosaicSheet({ pin, after, rename } = {}) {
+  const form = h('form', 'mz-newform');
+  form.innerHTML = `<input class="field" name="title" maxlength="60" required placeholder="Like “Slime ideas”" aria-label="Mosaic name"><button class="mz-btn" type="submit">${rename ? 'Rename' : 'Make it'}</button>`;
+  const msg = h('p', 'mz-sheet-note');
+  if (rename) form.title.value = rename.title;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = form.title.value.trim();
+    if (!title) return;
+    try {
+      if (rename) { await renameBoard(rename.id, title); await loadBoards(true); closeSheet(); toast(`Renamed to ${title}`); drawHome(); if (stack.length) closeAll(); return; }
+      const r = await api('/api/my/boards', { method: 'POST', body: { title, ...(pin ? { pinId: pin.id } : {}) } });
+      await loadBoards(true);
+      if (user && r.saved) user.saved = r.saved;
+      after?.();
+      closeSheet();
+      toast(pin ? `Made ${r.board.title} and saved this tile to it` : `Made ${r.board.title}`, { action: 'View', onAction: () => goTo(`#mosaic/${r.board.id}`) });
+      if (!stack.length) drawHome();
+    } catch (err) { msg.textContent = err.message; }
+  });
+  openSheet([h('h2', null, rename ? 'Rename mosaic' : 'New mosaic'), form, msg, h('p', 'mz-sheet-note', 'Only you and your grown-up can see your mosaics.')]);
+}
 
-bindOpeners(content);
-bindForms();
-bindSearch(content);
-bindPinDetails(content);
+function mosaicsSheet() {
+  const list = myBoards();
+  openSheet([h('h2', null, 'Your mosaics'),
+    ...list.map((b) => row({ name: b.title, small: `${plural(b.count ?? b.pins.length, 'tile')} · only you and your grown-up`, thumb: byId.get(b.pins[0]) && srcOf(byId.get(b.pins[0])), right: '›' }, () => goTo(`#mosaic/${b.id}`))),
+    row({ name: 'Saved', small: plural(tilesOf(user?.saved || []).length, 'tile'), icon: '♡', right: '›' }, () => { closeSheet(); homeTab = 'saved'; closeAll(); drawHome(); }),
+    row({ name: 'New mosaic', small: 'Give it a name', icon: '+' }, () => newMosaicSheet())]);
+}
+
+// ------------------------------------------------------------------ start
+// Old addresses from other pages still land in the right place.
+const oldQ = params.get('q') || params.get('category');
+const oldBoard = params.get('board');
+if (oldQ || oldBoard) {
+  history.replaceState(null, '', location.pathname);
+  location.hash = oldBoard ? `#board/${encodeURIComponent(oldBoard)}` : `#search/q/${encodeURIComponent(oldQ)}`;
+} else if (params.has('saved') || params.has('myboard')) history.replaceState(null, '', location.pathname + location.hash);
+drawHome();
+route();
