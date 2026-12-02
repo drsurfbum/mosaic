@@ -148,6 +148,16 @@ then stops.
 
 Backups: once a day Mosaic copies its database to `/var/data/backups/db-YYYY-MM-DD.json` and keeps the last 14.
 
+## Seeding content: the Import inbox
+
+Curators (and the admin) bring content in on the curator page under **Import inbox**:
+
+- **A Pinterest board:** paste a public board's address. Mosaic reads the feed Pinterest publishes for that board (its newest pins, about 25); it never reads Pinterest's web pages.
+- **The Add to Mosaic button:** a bookmark for the browser's bookmarks bar. On any web page it gathers the big pictures and opens them on the curator page to pick from.
+- **Picture files or picture addresses.**
+
+Every picture is copied onto Mosaic, duplicates are skipped, the word filter reads its title, and (when `ANTHROPIC_API_KEY` is set) the picture check looks at the picture itself. Nothing reaches kids until a curator approves it; pictures held back by either check can only be approved by the admin. The picture check also runs on tiles kids share, and the admin sees its result in the review queue.
+
 ## Feedback during the beta
 
 Everyone who's signed in has a **Tell us** button (the speech bubble in the side or bottom bar, and on the curator page). Notes land in **Admin → Feedback**.

@@ -9,12 +9,16 @@
     "test:server": "node server/selftest.mjs",
     "test:curator": "node server/curator-test.mjs",
     "test:beta": "node server/beta-test.mjs",
-    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta"
+    "test": "npm run -s test:server && npm run -s test:curator && npm run -s test:beta && npm run -s test:inbox",
+    "test:inbox": "node server/inbox-test.mjs"
   },
   "devDependencies": {
     "vite": "^6.0.0"
   },
   "engines": {
     "node": ">=20.11"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
   }
 }

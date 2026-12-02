@@ -25,3 +25,6 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional: turns on the picture check (Claude looks at every imported or shared picture).
+      - key: ANTHROPIC_API_KEY
+        sync: false

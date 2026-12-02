@@ -8,6 +8,7 @@ import '../admin.css';
 import '../curator.css';
 import { api } from '../api.js';
 import { esc, mark } from '../ui.js';
+import { inboxView, bindInbox } from './curator-inbox.js';
 
 const app = document.getElementById('app');
 const DRAFTS_KEY = 'mosaic.curator.drafts.v1';
@@ -16,7 +17,7 @@ const CHUNK = 25;
 
 let me = null;
 let info = { topics: [], boards: [], bans: [], blockedWords: [], counts: {} };
-let tab = 'add';
+let tab = 'inbox';
 let drafts = loadDrafts();
 let defaults = { category: '', boardId: '' };
 let notice = null; // { kind: 'good' | 'bad', text }
@@ -175,6 +176,7 @@ async function start() {
 // ------------------------------------------------------------ shell
 function render() {
   const tabs = [
+    ['inbox', 'Import inbox'],
     ['add', `Add tiles${drafts.length ? ` (${drafts.length})` : ''}`],
     ['tiles', 'Tiles'],
     ['organize', 'Topics & boards'],
@@ -209,7 +211,20 @@ function status(text) {
 }
 
 // ------------------------------------------------------------ views
+const inboxCtx = {
+  get me() { return me; },
+  topicOptions: (sel, opts) => topicOptions(sel, opts),
+  boardOptions: (sel) => boardOptions(sel),
+  newTopic: () => newTopic(),
+  refreshInfo: () => refreshInfo(),
+  preparePicture: (f) => preparePicture(f),
+  titleFromFile: (n) => titleFromFile(n),
+  isActive: () => tab === 'inbox' && !!me,
+  rerender: () => { if (tab !== 'inbox' || !me) return; const y = window.scrollY; const main = document.getElementById('cu-main'); if (!main) return; main.innerHTML = inboxView(inboxCtx); bindInbox(inboxCtx); window.scrollTo(0, y); },
+};
+
 const views = {
+  inbox: () => inboxView(inboxCtx),
   add() {
     const ready = drafts.filter((d) => d.status !== 'adding').length;
     return `
@@ -322,6 +337,7 @@ function draftCard(d, i) {
 
 // ------------------------------------------------------------ behaviour per view
 const binders = {
+  inbox: () => bindInbox(inboxCtx),
   add() {
     const files = document.getElementById('cu-files');
     files.addEventListener('change', () => { addFiles([...files.files]); files.value = ''; });

@@ -6,7 +6,7 @@ import { esc } from '../ui.js';
 export function curatorsView() {
   return `
   <div class="ad-head"><div><h2>Curators</h2>
-    <p>Curators are trusted grown-ups who add tiles for the kids at <a class="ad-link" href="/curator/" target="_blank">${esc(location.origin)}/curator/</a>. Their tiles go live right away unless the built-in content bans refuse them, and you can hide or edit any of them under Pins.</p></div></div>
+    <p>Curators are trusted grown-ups who add tiles for the kids at <a class="ad-link" href="/curator/" target="_blank">${esc(location.origin)}/curator/</a>. Pictures they bring in through the Import inbox wait there until a curator approves them; pictures the checks hold back need you. Tiles they add one by one on “Add tiles” go live right away unless the content bans refuse them. You can hide or edit any tile under Tiles.</p></div></div>
   <section class="ad-card">
     <h3>Add a curator</h3>
     <form class="ad-3 cu-admin-form" id="cur-form">

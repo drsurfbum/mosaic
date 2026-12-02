@@ -465,6 +465,9 @@ async function loadQueue() {
             ${s.pin.link ? `<p class="ad-small">Link: <a href="${esc(safeUrl(s.pin.link))}" target="_blank" rel="noopener noreferrer">${esc(s.pin.link)}</a></p>` : ''}
             <p class="ad-small">Shared by ${esc(s.sharedBy || 'someone')} on ${new Date(s.created).toLocaleString()}</p>
             ${s.auto?.blocked ? `<p class="ad-filter">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
+            ${s.screen?.state === 'done' && !s.screen.ok ? `<p class="ad-filter">The picture check is worried: ${esc((s.screen.reasons || []).join(' '))}</p>` : ''}
+            ${s.screen?.state === 'done' && s.screen.ok ? '<p class="ad-small">Picture check: nothing worrying found. Still look at it yourself.</p>' : ''}
+            ${s.screen?.state === 'pending' ? '<p class="ad-small">Picture check still running…</p>' : ''}
             ${s.status === 'pending'
               ? `<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-red" data-approve>Approve</button><button class="btn btn-gray" data-reject>Don’t approve</button></div>`
               : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>

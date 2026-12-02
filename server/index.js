@@ -19,6 +19,8 @@ import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
 import { createCurator } from './curator.js';
 import { createBeta } from './beta.js';
+import { createInbox } from './inbox.js';
+import { createScreener } from './screen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -177,7 +179,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, imageFetchOptions } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, imageFetchOptions, screener: screenerOpt } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -297,6 +299,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if ((await accounts.route(req, res, url)) !== false) return;
     if ((await beta.route(req, res, url)) !== false) return;
 
+    if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
     let mm;
@@ -344,6 +347,14 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const sub = { id: newId('s'), userId: u.id, status: auto.blocked ? 'rejected' : 'pending', note: auto.blocked ? kidNote(auto.reasons) : '', created: Date.now(), pin, auto };
       if (auto.blocked) sub.reviewed = Date.now();
       S.submissions.unshift(sub);
+      // The picture check looks at the picture itself; the result is shown to the admin in the review queue.
+      if (!auto.blocked && screener.enabled) {
+        sub.screen = { state: 'pending' };
+        screener.screen(pin.image, { title: pin.title })
+          .then((r) => { sub.screen = r.checked ? { state: 'done', ok: r.ok, reasons: r.reasons } : { state: 'error', ok: false, reasons: r.reasons }; })
+          .catch(() => { sub.screen = { state: 'error', ok: false, reasons: [] }; })
+          .finally(() => db.save());
+      }
       accounts.logActivity(u, auto.blocked ? 'tile turned down by filter' : 'shared tile', { title: pin.title, submission: sub.id, ...(auto.blocked ? { reasons: auto.reasons.map((r) => r.label) } : {}) });
       db.save();
       return send(res, 200, { submission: accounts.submissionForOwner(sub) });
@@ -451,6 +462,8 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const curator = createCurator({
     S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions,
   });
+  const screener = screenerOpt || createScreener({ uploadsDir, log });
+  const inbox = createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions, log });
 
   const mcp = createMcp({
     S, db, uploadsDir, cleanPin, cleanBoard, cleanContent, sniffImage, httpError, str, reviewSubmission, publicContent, sharedBy,
@@ -545,7 +558,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   if (autoBackup) setImmediate(() => { try { beta.backup(); } catch (e) { log(e); } });
   server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); });
   setImmediate(copyPictures);
-  return { server, db, localizer, beta };
+  return { server, db, localizer, beta, inbox };
 }
 
 // Started directly: `node server/index.js`

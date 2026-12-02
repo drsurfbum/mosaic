@@ -53,7 +53,7 @@ function fail(status, message) {
   return e;
 }
 
-function get(url, allowPrivate) {
+function get(url, allowPrivate, { accept = 'image/*', maxBytes = MAX_BYTES, what = 'picture' } = {}) {
   return new Promise((resolve, reject) => {
     const lib = url.protocol === 'https:' ? https : http;
     // Checking inside lookup means the address we check is the one we connect to.
@@ -64,45 +64,57 @@ function get(url, allowPrivate) {
       if (!allowPrivate && list.some((a) => isPrivateAddress(a.address))) return cb(fail(400, 'That picture address points to a private network.'));
       return Array.isArray(address) ? cb(null, address) : cb(null, address, family);
     });
-    const req = lib.get(url, { lookup, timeout: TIMEOUT_MS, headers: { 'User-Agent': 'Mosaic-image-copier/1.0', Accept: 'image/*' } }, (res) => {
+    const req = lib.get(url, { lookup, timeout: TIMEOUT_MS, headers: { 'User-Agent': 'Mosaic-image-copier/1.0', Accept: accept } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         return resolve({ redirect: new URL(res.headers.location, url) });
       }
       if (res.statusCode !== 200) {
         res.resume();
-        return reject(fail(400, `That picture address didn’t work (the other site answered ${res.statusCode}).`));
+        return reject(fail(400, `That ${what} address didn’t work (the other site answered ${res.statusCode}).`));
       }
-      if (Number(res.headers['content-length']) > MAX_BYTES) {
+      if (Number(res.headers['content-length']) > maxBytes) {
         res.destroy();
-        return reject(fail(413, 'That picture is larger than 8 MB.'));
+        return reject(fail(413, `That ${what} is too large.`));
       }
       const chunks = [];
       let size = 0;
       res.on('data', (c) => {
         size += c.length;
-        if (size > MAX_BYTES) { res.destroy(); reject(fail(413, 'That picture is larger than 8 MB.')); return; }
+        if (size > maxBytes) { res.destroy(); reject(fail(413, `That ${what} is too large.`)); return; }
         chunks.push(c);
       });
       res.on('end', () => resolve({ body: Buffer.concat(chunks) }));
       res.on('error', reject);
     });
-    req.on('timeout', () => req.destroy(fail(504, 'That picture took too long to download.')));
-    req.on('error', (e) => reject(e.status ? e : fail(400, 'That picture address couldn’t be reached.')));
+    req.on('timeout', () => req.destroy(fail(504, `That ${what} took too long to download.`)));
+    req.on('error', (e) => reject(e.status ? e : fail(400, `That ${what} address couldn’t be reached.`)));
   });
 }
 
-export async function fetchImageToUploads(address, uploadsDir, { allowPrivate = false } = {}) {
+async function safeGet(address, allowPrivate, opts) {
+  const what = opts.what;
   let url;
-  try { url = new URL(String(address || '').trim()); } catch { throw fail(400, 'That picture address isn’t a web address.'); }
+  try { url = new URL(String(address || '').trim()); } catch { throw fail(400, `That ${what} address isn’t a web address.`); }
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
-    if (!/^https?:$/.test(url.protocol)) throw fail(400, 'Picture addresses must start with https://');
-    if (url.username || url.password) throw fail(400, 'That picture address isn’t allowed.');
+    if (!/^https?:$/.test(url.protocol)) throw fail(400, `${what[0].toUpperCase()}${what.slice(1)} addresses must start with https://`);
+    if (url.username || url.password) throw fail(400, `That ${what} address isn’t allowed.`);
     const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (net.isIP(host) && !allowPrivate && isPrivateAddress(host)) throw fail(400, 'That picture address points to a private network.');
-    const r = await get(url, allowPrivate);
+    if (net.isIP(host) && !allowPrivate && isPrivateAddress(host)) throw fail(400, `That ${what} address points to a private network.`);
+    const r = await get(url, allowPrivate, opts);
     if (r.redirect) { url = r.redirect; continue; }
-    return storeImage(r.body, uploadsDir);
+    return r.body;
   }
-  throw fail(400, 'That picture address redirects too many times.');
+  throw fail(400, `That ${what} address redirects too many times.`);
+}
+
+export async function fetchImageToUploads(address, uploadsDir, { allowPrivate = false } = {}) {
+  const body = await safeGet(address, allowPrivate, { what: 'picture' });
+  return storeImage(body, uploadsDir);
+}
+
+// Reads a small text document (such as a board's RSS feed) with the same network rules.
+export async function fetchText(address, { allowPrivate = false, maxBytes = 2 * 1024 * 1024 } = {}) {
+  const body = await safeGet(address, allowPrivate, { what: 'feed', accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5', maxBytes });
+  return body.toString('utf8');
 }

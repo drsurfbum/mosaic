@@ -140,6 +140,14 @@ export function createCurator(ctx) {
     return { ok: true, tile: tileView(pin, me) };
   }
 
+  function makeBoard(me, title, category) {
+    const board = cleanBoard({ title, category, owner: displayName(me), pinCount: 0, age: '', cover: [], places: [], visible: true, pins: [] });
+    S.content.boards.push(board);
+    if (category && !S.content.categories.includes(category)) S.content.categories.push(category);
+    log(me, 'added board', { title });
+    return board;
+  }
+
   async function handle(req, res, url) {
     const p = url.pathname;
     const m = req.method;
@@ -301,10 +309,7 @@ export function createCurator(ctx) {
       if (!title) throw httpError(400, 'Give the board a name.');
       const why = problems({ title, category });
       if (why.length) throw httpError(422, why.join(' '));
-      const board = cleanBoard({ title, category, owner: displayName(me), pinCount: 0, age: '', cover: [], places: [], visible: true, pins: [] });
-      S.content.boards.push(board);
-      if (category && !S.content.categories.includes(category)) S.content.categories.push(category);
-      log(me, 'added board', { title });
+      const board = makeBoard(me, title, category);
       S.rev += 1;
       db.save();
       return send(res, 200, { board: { id: board.id, title: board.title, category: board.category, count: 0, visible: true }, rev: S.rev });
@@ -313,5 +318,5 @@ export function createCurator(ctx) {
     throw httpError(404, 'Not found.');
   }
 
-  return { handle, problems };
+  return { handle, problems, addTile, needCurator, needAdmin, findBoard, topics, makeBoard, log, displayName };
 }
