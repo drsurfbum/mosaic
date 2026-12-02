@@ -156,6 +156,14 @@ await step('pictures from the browser button land in the inbox with their page',
   assert.equal(it.sourceName, 'Craft blog');
 });
 
+await step('only web addresses are kept as sources', async () => {
+  const r = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { url: 'javascript:alert(1)', items: [{ image: `${base}/pic/21.png`, title: 'Odd', source: 'javascript:alert(1)' }] } });
+  assert.equal(r.json.import.added, 1);
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.title === 'Odd');
+  assert.equal(it.source, '');
+  await curator('/api/curator/inbox/skip', { method: 'POST', body: { ids: [it.id] } });
+});
+
 await step('edits re-run the word filter', async () => {
   const it = (await curator('/api/curator/inbox')).json.items[0];
   const r = await curator(`/api/curator/inbox/${it.id}`, { method: 'PATCH', body: { title: 'Pom pom beer monsters' } });

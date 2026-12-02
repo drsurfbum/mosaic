@@ -17,6 +17,8 @@ const MAX_PER_IMPORT = 100;
 const INBOX_KEEP = 5000;
 const COPY_AT_ONCE = 4;
 
+const webAddress = (u) => (/^https?:\/\/[^\s]+$/i.test(String(u || '').trim()) ? String(u).trim().slice(0, 2000) : '');
+
 export function createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions = {}, log = () => {} }) {
   S.inbox ||= [];
   S.imports ||= [];
@@ -105,7 +107,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const topic = str(meta.topic, 60) || suggestTopic(meta.label, title);
       const it = {
         id: newId('in'), importId: imp.id, status: 'waiting', title, description, image, ratio: ratioOf(image),
-        source: str(r.source || meta.url, 2000), sourceName: meta.label, topic, by: me.id, at: Date.now(),
+        source: webAddress(r.source) || webAddress(meta.url), sourceName: meta.label, topic, by: me.id, at: Date.now(),
         wordReasons: curator.problems({ title, description, category: topic }),
         screen: screener?.enabled ? { state: 'pending' } : { state: 'off' },
       };
