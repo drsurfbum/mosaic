@@ -18,6 +18,7 @@ export default defineConfig({
         ideas: r('ideas/index.html'),
         admin: r('admin/index.html'),
         curator: r('curator/index.html'),
+        curatorHelp: r('curator/help/index.html'),
         create: r('create/index.html'),
         guide: r('guide/index.html'),
         room: r('room/index.html'),
