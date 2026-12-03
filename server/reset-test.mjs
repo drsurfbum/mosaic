@@ -120,6 +120,24 @@ await step('paused parents get no email', async () => {
   await ask('pat@example.com'); await tick();
   assert.equal(outbox.length, 0);
 });
+await step('an extra admin starts with no usable password, resets it by email, and lands as admin', async () => {
+  const own = await startApp({ mailer: fakeMailer, publicUrl: 'https://mosaic.example/', extraAdmins: ['Owner@Example.com ', 'not-an-email', ''] });
+  const u = own.db.state.users.find((x) => x.email === 'owner@example.com');
+  assert.equal(u?.role, 'admin');
+  assert.equal(own.db.state.users.filter((x) => x.role === 'admin').length, 2, 'bad entries are skipped');
+  outbox.length = 0;
+  await ask('owner@example.com', own.client());
+  await tick();
+  const token = linkToken(outbox[0]);
+  assert.ok(token, 'a reset email went out');
+  const r = await own.client()('/api/password-reset/confirm', { method: 'POST', body: { token, password: 'owner-pass-123' } });
+  assert.equal(r.json.user.role, 'admin');
+  const c = own.client();
+  assert.equal((await c.login('owner@example.com', ' owner-pass-123 ')).status, 200, 'spaces around a pasted password are forgiven');
+  assert.equal((await c('/api/admin/submissions?status=pending')).status, 200);
+  own.server.close();
+});
+
 app.server.close();
 
 await step('without email set up, nothing is sent and the page says so', async () => {

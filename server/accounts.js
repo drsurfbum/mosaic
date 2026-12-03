@@ -120,7 +120,10 @@ export function createAccounts(ctx) {
       throttleLogin(req);
       const b = await readJson(req);
       const user = findLogin(b.login ?? b.email);
-      if (!user || !checkPassword(String(b.password || ''), user.hash)) throw failedLogin(req, 'That name and password don’t match an account.');
+      // Phones often add a space when a password is pasted or autofilled, so a password with
+      // spaces around it also counts if it matches without them.
+      const pw = String(b.password || '');
+      if (!user || !(checkPassword(pw, user.hash) || (pw.trim() !== pw && checkPassword(pw.trim(), user.hash)))) throw failedLogin(req, 'That name and password don’t match an account.');
       if (user.disabled) throw httpError(403, user.role === 'kid' ? 'Your account is paused. Ask your parent.' : 'This account is paused. Contact the site admin.');
       user.lastLogin = Date.now();
       logActivity(user, 'login');

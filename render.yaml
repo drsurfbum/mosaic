@@ -5,6 +5,8 @@
 # Optional: add ANTHROPIC_API_KEY on the Environment page to turn on the picture check.
 # Optional: add RESEND_API_KEY and MAIL_FROM (a sender on a domain verified at resend.com)
 # to turn on password reset emails for parents. Render supplies the site address itself.
+# Optional: EXTRA_ADMINS (comma-separated emails) adds personal admin accounts. Each one
+# sets its own password with "Forgot password", which needs the email settings above.
 services:
   - type: web
     name: mosaic

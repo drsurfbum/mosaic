@@ -192,7 +192,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, imageFetchOptions, screener: screenerOpt, mailer: mailerOpt, publicUrl = '' } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, extraAdmins = [], imageFetchOptions, screener: screenerOpt, mailer: mailerOpt, publicUrl = '' } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -212,6 +212,22 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       writeFileSync(note, `Admin login for your site\nEmail: ${email}\nPassword: ${pw}\n\nLog in at /admin/, then change this password under "Site & settings" and delete this file.\n`, { mode: 0o600 });
       log(`Admin account created. Login details are in ${note}`);
     }
+  }
+
+  // Personal admin accounts named in EXTRA_ADMINS (emails). They start with no usable
+  // password: the owner sets one from the "Forgot password" email. An email that already
+  // belongs to another kind of account is left alone, so a parent never becomes an admin by accident.
+  for (const raw of extraAdmins) {
+    const email = String(raw || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+    const existing = S.users.find((u) => u.email === email);
+    if (existing) {
+      if (existing.role !== 'admin') log(`EXTRA_ADMINS: ${email} is already a ${existing.role} account, so it was not made an admin.`);
+      continue;
+    }
+    S.users.push({ id: newId('u'), email, displayName: 'Admin', hash: hashPassword(crypto.randomBytes(24).toString('base64url')), role: 'admin', saved: [], created: Date.now() });
+    db.save();
+    log(`Admin account added for ${email}. Set its password with "Forgot password" on the login page.`);
   }
 
   // Older databases: open sign-up "members" become paused accounts until the admin
@@ -615,6 +631,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     dataDir: process.env.DATA_DIR || undefined,
     adminEmail: process.env.ADMIN_EMAIL,
     adminPassword: process.env.ADMIN_PASSWORD,
+    extraAdmins: String(process.env.EXTRA_ADMINS || '').split(','),
     trustProxy: Math.max(0, Number(process.env.TRUST_PROXY) || 0),
     // Password reset emails: see server/mailer.js. Render sets RENDER_EXTERNAL_URL itself.
     mailer: createMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM }),
