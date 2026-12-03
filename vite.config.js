@@ -20,6 +20,7 @@ export default defineConfig({
         curator: r('curator/index.html'),
         create: r('create/index.html'),
         guide: r('guide/index.html'),
+        curatorGuide: r('guide/curators/index.html'),
         room: r('room/index.html'),
       },
     },

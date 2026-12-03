@@ -191,15 +191,21 @@ function render() {
     <a href="/curator/" class="ad-brand">${mark(24)}<span>Mosaic curators</span></a>
     <span class="ad-status" id="cu-status" role="status" aria-live="polite"></span>
     <div class="ad-top-r">
-      <span class="cu-hi">Hi, ${esc(me.name)}</span>
+      <a class="btn cu-help" href="/guide/curators/" target="_blank" rel="noopener"><span aria-hidden="true">?</span> How-to guide</a>
       ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
-      <a class="btn btn-gray" href="/homefeed/" target="_blank" rel="noopener">View site</a>
-      <button class="btn btn-gray" data-act="account">Password</button>
-      <a class="btn btn-gray" href="/guide/#curators" target="_blank" rel="noopener">Help</a>
-      <button class="btn btn-gray" type="button" data-feedback>Tell us</button>
-      <button class="btn btn-gray" data-act="logout">Log out</button>
+      <div class="cu-me">
+        <button class="cu-me-b" type="button" aria-haspopup="menu" aria-expanded="false" data-act="me"><span class="cu-av" aria-hidden="true">${esc((me.name || 'C')[0].toUpperCase())}</span><span class="cu-me-n">${esc(me.name)}</span><span aria-hidden="true">▾</span></button>
+        <div class="cu-menu" role="menu" hidden>
+          <a class="cu-mi is-pri" role="menuitem" href="/guide/curators/" target="_blank" rel="noopener"><b>How-to guide</b><small>Every step, with pictures</small></a>
+          <a class="cu-mi" role="menuitem" href="/homefeed/" target="_blank" rel="noopener">See Mosaic like a kid</a>
+          <button class="cu-mi" role="menuitem" type="button" data-act="account">Change password</button>
+          <button class="cu-mi" role="menuitem" type="button" data-feedback>Tell us what you think</button>
+          <button class="cu-mi" role="menuitem" type="button" data-act="logout">Log out</button>
+        </div>
+      </div>
     </div>
   </header>
+  ${welcomeCard()}
   <nav class="cu-tabs" role="tablist">
     ${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${l}</button>`).join('')}
   </nav>
@@ -207,8 +213,25 @@ function render() {
   <div id="ad-dialog"></div>`;
   app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; openBoard = null; render(); }));
   app.querySelector('[data-act="logout"]').addEventListener('click', logOut);
-  app.querySelector('[data-act="account"]').addEventListener('click', () => passwordDialog(false));
+  app.querySelector('[data-act="account"]').addEventListener('click', () => { closeMenu(); passwordDialog(false); });
+  const meBtn = app.querySelector('[data-act="me"]');
+  const menu = app.querySelector('.cu-menu');
+  const closeMenu = () => { menu.hidden = true; meBtn.setAttribute('aria-expanded', 'false'); };
+  meBtn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; meBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a,[data-feedback]')) closeMenu(); });
+  document.onclick = (e) => { if (!e.target.closest('.cu-me')) closeMenu(); };
+  document.onkeydown = (e) => { if (e.key === 'Escape') closeMenu(); };
+  app.querySelector('[data-act="hide-welcome"]')?.addEventListener('click', () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* fine */ } app.querySelector('.cu-welcome')?.remove(); });
   binders[tab]?.();
+}
+// A friendly pointer to the how-to guide until the curator closes it.
+const WELCOME_KEY = 'mosaic.curator.guideSeen';
+function welcomeCard() {
+  try { if (localStorage.getItem(WELCOME_KEY)) return ''; } catch { /* show it */ }
+  return `<aside class="cu-welcome"><span class="cu-welcome-i" aria-hidden="true">?</span>
+    <p><b>New here?</b> The how-to guide shows every step with pictures: bringing pictures in, boards, “Goes with” and more. You can always find it under your name, top right.</p>
+    <a class="btn btn-red" href="/guide/curators/" target="_blank" rel="noopener">Open the guide</a>
+    <button class="cu-x" type="button" data-act="hide-welcome" aria-label="Close">✕</button></aside>`;
 }
 function status(text) {
   const el = document.getElementById('cu-status');

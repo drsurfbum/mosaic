@@ -441,7 +441,10 @@ function mePage() {
     row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
   );
   if (user?.role === 'parent') box.append(row({ name: 'My family', small: 'Kids’ accounts, time limits and activity', icon: '⌂' }, () => { location.href = '/family/'; }));
-  if (user?.role === 'curator' || user?.role === 'admin') box.append(row({ name: 'Curator tools', icon: '✎' }, () => { location.href = '/curator/'; }));
+  if (user?.role === 'curator' || user?.role === 'admin') box.append(
+    row({ name: 'Curator tools', small: 'Bring pictures in, boards and picks', icon: '✎' }, () => { location.href = '/curator/'; }),
+    row({ name: 'Curator how-to guide', small: 'Every step, with pictures', icon: '?' }, () => { location.href = '/guide/curators/'; }),
+  );
   if (user?.role === 'admin') box.append(row({ name: 'Admin', icon: '⚙' }, () => { location.href = '/admin/'; }));
   const fb = row({ name: 'Tell us what you think', icon: '✉' }, () => {}); fb.setAttribute('data-feedback', '');
   const out = row({ name: 'Log out', icon: '→' }, () => {}); out.setAttribute('data-logout', '');

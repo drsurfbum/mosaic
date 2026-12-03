@@ -110,3 +110,26 @@ body { background: #fbfbf9; }
 .cu-bcover > :first-child { grid-row: span 2; }
 .cu-bcard b { font-size: 16px; }
 .cu-bcard span { font-size: 13px; color: var(--text-2); }
+
+/* ---------- header: how-to guide and the profile menu */
+.cu-help { background: #efeaff; color: #4a2fd1; font-weight: 600; }
+.cu-help span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; background: #6246ea; color: #fff; font-size: 13px; font-weight: 700; }
+.cu-help:hover { background: #e2daff; }
+.cu-me { position: relative; }
+.cu-me-b { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px 0 6px; border-radius: var(--r); background: var(--btn-gray); font-size: 15px; font-weight: 600; }
+.cu-me-b:hover { background: #dadad4; }
+.cu-av { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #6246ea; color: #fff; font-weight: 700; }
+.cu-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 260px; padding: 8px; border-radius: var(--r); background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, .18); border: 1px solid #ecece8; }
+.cu-mi { display: block; width: 100%; text-align: left; padding: 11px 12px; border-radius: 10px; font-size: 15px; color: #000; }
+.cu-mi:hover { background: var(--soft); }
+.cu-mi.is-pri { background: #efeaff; margin-bottom: 4px; }
+.cu-mi.is-pri b { display: block; color: #4a2fd1; }
+.cu-mi small { display: block; font-size: 13px; color: var(--text-2); }
+.cu-welcome { position: relative; display: flex; align-items: center; gap: 16px; max-width: 1136px; margin: 16px auto 0; padding: 16px 56px 16px 16px; border-radius: var(--r); background: #efeaff; color: #211922; font-size: 15px; line-height: 21px; }
+.cu-welcome p { flex: 1; }
+.cu-welcome-i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #6246ea; color: #fff; font-size: 20px; font-weight: 800; }
+.cu-welcome .cu-x { top: 50%; transform: translateY(-50%); }
+@media (max-width: 767px) {
+  .cu-welcome { margin: 12px 12px 0; flex-wrap: wrap; }
+  .cu-me-n { display: none; }
+}
