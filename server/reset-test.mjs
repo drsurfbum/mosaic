@@ -120,7 +120,7 @@ await step('paused parents get no email', async () => {
   await ask('pat@example.com'); await tick();
   assert.equal(outbox.length, 0);
 });
-await step('an extra admin starts with no usable password, resets it by email, and lands as admin', async () => {
+await step('an extra admin sets its password by email and is admin, curator and parent in one login', async () => {
   const own = await startApp({ mailer: fakeMailer, publicUrl: 'https://mosaic.example/', extraAdmins: ['Owner@Example.com ', 'not-an-email', ''] });
   const u = own.db.state.users.find((x) => x.email === 'owner@example.com');
   assert.equal(u?.role, 'admin');
@@ -135,6 +135,13 @@ await step('an extra admin starts with no usable password, resets it by email, a
   const c = own.client();
   assert.equal((await c.login('owner@example.com', ' owner-pass-123 ')).status, 200, 'spaces around a pasted password are forgiven');
   assert.equal((await c('/api/admin/submissions?status=pending')).status, 200);
+  // the same login is also a parent: it can make a kid account and set its time limit
+  const kid = await c('/api/family/kids', { method: 'POST', body: { username: 'olive1', password: 'kid-password-1' } });
+  assert.equal(kid.status, 200);
+  assert.equal((await c('/api/family')).json.kids.length, 1);
+  assert.equal((await c('/api/family/pin', { method: 'POST', body: { pin: '1234', password: 'owner-pass-123' } })).status, 200);
+  assert.equal((await c(`/api/family/kids/${kid.json.kid.id}/time`, { method: 'POST', body: { action: 'max', minutes: 60 } })).status, 200);
+  assert.equal((await c('/api/admin/families')).json.parents.length, 1, 'an admin with kids shows under Families');
   own.server.close();
 });
 

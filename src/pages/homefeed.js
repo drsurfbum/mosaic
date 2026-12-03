@@ -440,7 +440,7 @@ function mePage() {
     row({ name: 'Saved', small: plural(tilesOf(user?.saved || []).length, 'tile'), icon: '♡' }, () => { homeTab = 'saved'; closeAll(); }),
     row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
   );
-  if (user?.role === 'parent') box.append(row({ name: 'My family', small: 'Kids’ accounts, time limits and activity', icon: '⌂' }, () => { location.href = '/family/'; }));
+  if (user?.role === 'parent' || user?.role === 'admin') box.append(row({ name: 'My family', small: 'Kids’ accounts, time limits and activity', icon: '⌂' }, () => { location.href = '/family/'; }));
   if (user?.role === 'curator' || user?.role === 'admin') box.append(
     row({ name: 'Curator tools', small: 'Bring pictures in, boards and picks', icon: '✎' }, () => { location.href = '/curator/'; }),
     row({ name: 'Curator how-to guide', small: 'Every step, with pictures', icon: '?' }, () => { location.href = '/curator/help/'; }),
