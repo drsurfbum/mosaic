@@ -195,13 +195,18 @@ function render() {
     <a href="/curator/" class="ad-brand">${mark(24)}<span>Mosaic curators</span></a>
     <span class="ad-status" id="cu-status" role="status" aria-live="polite"></span>
     <div class="ad-top-r">
-      <span class="cu-hi">Hi, ${esc(me.name)}</span>
       <a class="btn cu-help" href="${GUIDE}" target="_blank" rel="noopener" data-help><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.2 9a3 3 0 0 1 5.6 1c0 2-3 2.6-3 4.4"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg>Help</a>
       ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
-      <a class="btn btn-gray" href="/homefeed/" target="_blank" rel="noopener">View site</a>
-      <button class="btn btn-gray" data-act="account">Password</button>
-      <button class="btn btn-gray" type="button" data-feedback>Tell us</button>
-      <button class="btn btn-gray" data-act="logout">Log out</button>
+      <div class="cu-me">
+        <button class="cu-me-b" type="button" aria-haspopup="menu" aria-expanded="false" data-act="me"><span class="cu-av" aria-hidden="true">${esc((me.name || 'C')[0].toUpperCase())}</span><span class="cu-me-n">${esc(me.name)}</span><span aria-hidden="true">▾</span></button>
+        <div class="cu-menu" role="menu" hidden>
+          <a class="cu-mi is-pri" role="menuitem" href="${GUIDE}" target="_blank" rel="noopener" data-help><b>How-to guide</b><small>Every step, with pictures</small></a>
+          <a class="cu-mi" role="menuitem" href="/homefeed/" target="_blank" rel="noopener">See Mosaic like a kid</a>
+          <button class="cu-mi" role="menuitem" type="button" data-act="account">Change password</button>
+          <button class="cu-mi" role="menuitem" type="button" data-feedback>Tell us what you think</button>
+          <button class="cu-mi" role="menuitem" type="button" data-act="logout">Log out</button>
+        </div>
+      </div>
     </div>
   </header>
   <nav class="cu-tabs" role="tablist">
@@ -217,7 +222,15 @@ function render() {
   <div id="ad-dialog"></div>`;
   app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; openBoard = null; render(); }));
   app.querySelector('[data-act="logout"]').addEventListener('click', logOut);
-  app.querySelector('[data-act="account"]').addEventListener('click', () => passwordDialog(false));
+  // The menu under your name: guide first, then the rest of your account.
+  const meBtn = app.querySelector('[data-act="me"]');
+  const menu = app.querySelector('.cu-menu');
+  const closeMenu = () => { menu.hidden = true; meBtn.setAttribute('aria-expanded', 'false'); };
+  meBtn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; meBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a,[data-feedback]')) closeMenu(); });
+  document.onclick = (e) => { if (!e.target.closest('.cu-me')) closeMenu(); };
+  document.onkeydown = (e) => { if (e.key === 'Escape') closeMenu(); };
+  app.querySelector('[data-act="account"]').addEventListener('click', () => { closeMenu(); passwordDialog(false); });
   // Opening the guide or closing the tip hides the tip for good on this device.
   app.querySelectorAll('[data-help], [data-act="tip-x"]').forEach((el) => el.addEventListener('click', () => {
     hideTip();
