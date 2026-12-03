@@ -464,8 +464,8 @@ async function loadQueue() {
             ${s.pin.description ? `<p class="ad-q-desc">${esc(s.pin.description)}</p>` : ''}
             ${s.pin.link ? `<p class="ad-small">Link: <a href="${esc(safeUrl(s.pin.link))}" target="_blank" rel="noopener noreferrer">${esc(s.pin.link)}</a></p>` : ''}
             <p class="ad-small">Shared by ${esc(s.sharedBy || 'someone')} on ${new Date(s.created).toLocaleString()}</p>
-            ${s.auto?.blocked ? `<p class="ad-filter">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
-            ${s.screen?.state === 'done' && !s.screen.ok ? `<p class="ad-filter">The picture check is worried: ${esc((s.screen.reasons || []).join(' '))}</p>` : ''}
+            ${s.auto?.blocked ? `<p class="ad-filter-note">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
+            ${s.screen?.state === 'done' && !s.screen.ok ? `<p class="ad-filter-note">The picture check is worried: ${esc((s.screen.reasons || []).join(' '))}</p>` : ''}
             ${s.screen?.state === 'done' && s.screen.ok ? '<p class="ad-small">Picture check: nothing worrying found. Still look at it yourself.</p>' : ''}
             ${s.screen?.state === 'pending' ? '<p class="ad-small">Picture check still running…</p>' : ''}
             ${s.status === 'pending'

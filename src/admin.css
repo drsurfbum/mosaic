@@ -107,7 +107,7 @@ code { font-size: 12px; background: var(--soft); padding: 2px 4px; border-radius
 .ad-log em { color: #b60c0c; font-style: normal; }
 
 /* content filter notes in the review queue */
-.ad-filter { font-size: 13px; color: #8a1c1c; background: #fbe0e0; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.ad-filter-note { font-size: 13px; color: #8a1c1c; background: #fbe0e0; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
 
 /* Families tab */
 .ad-inv { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
