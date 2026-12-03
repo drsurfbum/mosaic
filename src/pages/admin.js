@@ -92,11 +92,11 @@ function liveGate(error = '') {
       ${mark(40)}
       <h1>Admin</h1>
       <p>Log in with the admin account to choose what visitors see.</p>
-      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email" autocapitalize="none">
+      <input class="field" type="email" id="em" placeholder="Admin email" autocomplete="username" aria-label="Admin email" autocapitalize="none" autocorrect="off" spellcheck="false">
       <input class="field" type="password" id="pw" placeholder="Password" autocomplete="current-password" aria-label="Password">
       <button class="btn btn-red btn-block" type="submit">Log in</button>
       <p class="ad-err" id="gate-err" role="alert">${esc(error)}</p>
-      <p class="ad-small">The first admin login is in the file <b>data/admin-login.txt</b> next to the server.</p>
+      <p class="ad-small">Forgot your password? <a href="/reset/">Get a reset email</a> (for admins with a real email address).</p>
       <a class="ad-small" href="/">← Back to the site</a>
     </form>
   </main>`;

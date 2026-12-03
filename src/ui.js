@@ -11,7 +11,7 @@ function userButtons() {
   const u = currentUser();
   if (!u) return `<a class="btn btn-red" href="/">Log in</a>`;
   const name = u.displayName || u.username || 'You';
-  return `${u.role === 'parent' ? '<a class="btn btn-gray hide-xs" href="/family/">My family</a>' : ''}
+  return `${u.role === 'parent' || u.role === 'admin' ? '<a class="btn btn-gray hide-xs" href="/family/">My family</a>' : ''}
     ${u.role === 'admin' ? '<a class="btn btn-gray hide-xs" href="/admin/">Admin</a>' : ''}
     <a class="avatar" href="/homefeed/?saved=1" title="Your boards (${esc(name)})" aria-label="Your boards">${esc(name[0].toUpperCase())}</a>
     <button class="btn btn-gray" data-logout>Log out</button>`;
@@ -78,7 +78,7 @@ export function appShell(content, active) {
     ${item('/ideas', 'ideas', icon.compass, 'Explore')}
     ${currentUser() ? item('/homefeed/?saved=1', 'boards', icon.boards, 'My boards') : ''}
     ${item('/create/', 'create', icon.plus, 'Add a tile')}
-    ${currentUser()?.role === 'parent' ? item('/family/', 'family', icon.family, 'My family') : ''}
+    ${['parent', 'admin'].includes(currentUser()?.role) ? item('/family/', 'family', icon.family, 'My family') : ''}
     ${currentUser() ? item('/guide/', 'guide', icon.help, 'Help: how Mosaic works') : ''}
     ${currentUser() ? `<button type="button" class="side-item" data-feedback aria-label="Tell us what you think" title="Tell us what you think">${icon.chat}</button>` : ''}
     ${currentUser()?.role === 'admin' ? `<a class="side-item side-bottom" href="/admin/" aria-label="Admin" title="Admin">${icon.gear}</a>` : ''}

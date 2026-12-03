@@ -70,7 +70,7 @@ function shell(inner) {
   bindSearch(content);
 }
 
-if (me.role !== 'parent') {
+if (me.role !== 'parent' && me.role !== 'admin') {
   shell(`<div class="cr-card cr-note"><h1>My family</h1><p>This page is for parents. ${me.role === 'kid' ? 'Ask your parent if you need help with your account.' : ''}</p></div>`);
 } else {
   await load();

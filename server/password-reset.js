@@ -19,7 +19,8 @@ const SELF_MINUTES = 60;
 const ADMIN_HOURS = 24;
 const PER_EMAIL_PER_HOUR = 3;
 const PER_VISITOR_PER_15_MIN = 10;
-const RESETTABLE = ['parent', 'curator'];
+// Admins with a real email can reset too (the built-in admin@mosaic.local can't get mail).
+const RESETTABLE = ['parent', 'curator', 'admin'];
 
 const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -137,7 +138,7 @@ export function createPasswordReset(ctx) {
       const admin = needUser(req);
       if (admin.role !== 'admin') throw httpError(403, 'Only the admin can do that.');
       const user = S.users.find((u) => u.id === mm[1]);
-      if (!user || !RESETTABLE.includes(user.role)) throw httpError(404, 'Reset links are for parent and curator accounts. Kids’ passwords are changed by their parent.');
+      if (!user || user.role === 'admin' || !RESETTABLE.includes(user.role)) throw httpError(404, 'Reset links are for parent and curator accounts. Kids’ passwords are changed by their parent.');
       if (user.disabled) throw httpError(400, 'That account is paused. Unpause it first.');
       const path = makeLink(user, { minutes: ADMIN_HOURS * 60, by: 'admin' });
       logActivity(user, 'admin made a password reset link');

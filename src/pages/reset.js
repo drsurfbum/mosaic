@@ -54,7 +54,7 @@ if (token) {
       try {
         const { user } = await api('/api/password-reset/confirm', { method: 'POST', body: { token, password: document.getElementById('rs-pass').value } });
         msg.textContent = 'Saved. Taking you in…';
-        location.replace(user.role === 'parent' ? '/family/' : user.role === 'curator' ? '/curator/' : '/homefeed/');
+        location.replace(user.role === 'parent' ? '/family/' : user.role === 'curator' ? '/curator/' : user.role === 'admin' ? '/admin/' : '/homefeed/');
       } catch (err) {
         msg.textContent = err.message;
         msg.classList.add('is-error');

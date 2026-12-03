@@ -120,7 +120,10 @@ export function createAccounts(ctx) {
       throttleLogin(req);
       const b = await readJson(req);
       const user = findLogin(b.login ?? b.email);
-      if (!user || !checkPassword(String(b.password || ''), user.hash)) throw failedLogin(req, 'That name and password don’t match an account.');
+      // Phones often add a space when a password is pasted or autofilled, so a password with
+      // spaces around it also counts if it matches without them.
+      const pw = String(b.password || '');
+      if (!user || !(checkPassword(pw, user.hash) || (pw.trim() !== pw && checkPassword(pw.trim(), user.hash)))) throw failedLogin(req, 'That name and password don’t match an account.');
       if (user.disabled) throw httpError(403, user.role === 'kid' ? 'Your account is paused. Ask your parent.' : 'This account is paused. Contact the site admin.');
       user.lastLogin = Date.now();
       logActivity(user, 'login');
@@ -166,11 +169,11 @@ export function createAccounts(ctx) {
 
     // ---------------- parents
     if (p === '/api/family' && m === 'GET') {
-      const parent = needRole(req, 'parent');
+      const parent = needRole(req, 'parent', 'admin');
       return send(res, 200, { kids: kidsOf(parent).map(kidSummary) });
     }
     if (p === '/api/family/kids' && m === 'POST') {
-      const parent = needRole(req, 'parent');
+      const parent = needRole(req, 'parent', 'admin');
       const b = await readJson(req);
       if (kidsOf(parent).length >= KIDS_PER_PARENT) throw httpError(400, `A family can have up to ${KIDS_PER_PARENT} kid accounts.`);
       const username = str(b.username, 24).toLowerCase();
@@ -183,7 +186,7 @@ export function createAccounts(ctx) {
       return send(res, 200, { kid: kidSummary(kid) });
     }
     if ((mm = p.match(/^\/api\/family\/kids\/([a-z0-9]+)(?:\/(password|pause))?$/))) {
-      const parent = needRole(req, 'parent');
+      const parent = needRole(req, 'parent', 'admin');
       const kid = kidsOf(parent).find((k) => k.id === mm[1]);
       if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
       if (m === 'GET' && !mm[2]) return send(res, 200, kidAudit(kid));
@@ -208,7 +211,7 @@ export function createAccounts(ctx) {
     // ---------------- admin: invites and families
     if (p === '/api/admin/families' && m === 'GET') {
       needRole(req, 'admin');
-      const parents = S.users.filter((u) => u.role === 'parent').map((par) => ({
+      const parents = S.users.filter((u) => u.role === 'parent' || (u.role === 'admin' && kidsOf(u).length)).map((par) => ({
         id: par.id, email: par.email, displayName: displayName(par), created: par.created, paused: !!par.disabled, lastLogin: par.lastLogin || null,
         kids: kidsOf(par).map(kidSummary),
       }));
