@@ -7,8 +7,10 @@ import '../styles.css';
 import '../admin.css';
 import '../curator.css';
 import { api } from '../api.js';
-import { esc, mark } from '../ui.js';
+import { esc, mark, safeUrl } from '../ui.js';
+import { pinSrc } from '../images.js';
 import { inboxView, bindInbox } from './curator-inbox.js';
+import { loadCatalog, picksDialog, boardCards, boardPage, bindBoardPage, findBoard } from './curator-organize.js';
 
 const app = document.getElementById('app');
 const DRAFTS_KEY = 'mosaic.curator.drafts.v1';
@@ -24,6 +26,7 @@ let notice = null; // { kind: 'good' | 'bad', text }
 let tileWho = 'mine';
 let tileQuery = '';
 let busy = false;
+let openBoard = null; // id of the board page that's open on the Boards tab
 
 // ------------------------------------------------------------ small helpers
 function loadDrafts() {
@@ -179,7 +182,8 @@ function render() {
     ['inbox', 'Import inbox'],
     ['add', `Add tiles${drafts.length ? ` (${drafts.length})` : ''}`],
     ['tiles', 'Tiles'],
-    ['organize', 'Topics & boards'],
+    ['boards', 'Boards'],
+    ['organize', 'Topics'],
     ['rules', 'What’s not allowed'],
   ];
   app.innerHTML = `
@@ -201,7 +205,7 @@ function render() {
   </nav>
   <main class="cu-main" id="cu-main">${views[tab]()}</main>
   <div id="ad-dialog"></div>`;
-  app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; render(); }));
+  app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; openBoard = null; render(); }));
   app.querySelector('[data-act="logout"]').addEventListener('click', logOut);
   app.querySelector('[data-act="account"]').addEventListener('click', () => passwordDialog(false));
   binders[tab]?.();
@@ -275,27 +279,31 @@ const views = {
     <div id="cu-tile-list" class="ad-pins"><p class="ad-empty">Loading…</p></div>`;
   },
 
+  boards() {
+    if (openBoard) return '<div id="cu-board-page"><p class="ad-empty">Loading…</p></div>';
+    return `
+    <div class="ad-head"><div><h2>Boards</h2><p>Boards are collections, like “Rainy day crafts”. Open one to arrange its tiles: Similar suggests tiles that suit it, one tap adds them. The admin chooses which boards appear on the start page.</p></div></div>
+    <section class="ad-card">
+      <form class="cu-board-form" id="cu-board-form">
+        <label class="ad-field"><span>New board</span><input class="field" id="cu-board-title" placeholder="e.g. Rainy day crafts"></label>
+        <label class="ad-field"><span>Topic</span><select class="field" id="cu-board-cat">${topicOptions('', { blank: 'No topic' })}</select></label>
+        <button class="btn btn-red" type="submit">Make board</button>
+      </form>
+      <p class="ad-small" id="cu-board-msg" role="status"></p>
+    </section>
+    <div id="cu-bcards"><p class="ad-empty">Loading…</p></div>`;
+  },
+
   organize() {
     return `
-    <div class="ad-head"><div><h2>Topics &amp; boards</h2><p>Topics are how kids browse (Animals, Crafts, Slime…). Boards are collections, like “Rainy day crafts”. The admin chooses which boards appear on the start page.</p></div></div>
+    <div class="ad-head"><div><h2>Topics</h2><p>Topics are how kids browse (Animals, Crafts, Slime…). Every tile has one.</p></div></div>
     <section class="ad-card">
-      <h3>Topics</h3>
       <div class="cu-chips">${info.topics.map((t) => `<span class="cu-chip">${esc(t)}</span>`).join('') || '<p class="ad-empty">No topics yet.</p>'}</div>
       <form class="ad-bar" id="cu-topic-form" style="margin:16px 0 0">
         <input class="field ad-filter" id="cu-topic" placeholder="New topic, e.g. Horses" aria-label="New topic">
         <button class="btn btn-red" type="submit">Add topic</button>
       </form>
       <p class="ad-small" id="cu-topic-msg" role="status"></p>
-    </section>
-    <section class="ad-card">
-      <h3>Boards</h3>
-      <ul class="cu-boards">${info.boards.map((b) => `<li><b>${esc(b.title)}</b><span>${esc(b.category || 'No topic')} · ${plural(b.count, 'tile')}${b.visible ? '' : ' · hidden by admin'}</span></li>`).join('') || '<li class="ad-empty">No boards yet.</li>'}</ul>
-      <form class="cu-board-form" id="cu-board-form">
-        <label class="ad-field"><span>Board name</span><input class="field" id="cu-board-title" placeholder="e.g. Rainy day crafts"></label>
-        <label class="ad-field"><span>Topic</span><select class="field" id="cu-board-cat">${topicOptions('', { blank: 'No topic' })}</select></label>
-        <button class="btn btn-red" type="submit">Make board</button>
-      </form>
-      <p class="ad-small" id="cu-board-msg" role="status"></p>
     </section>`;
   },
 
@@ -404,6 +412,43 @@ const binders = {
     loadTiles();
   },
 
+  async boards() {
+    const main = document.getElementById('cu-main');
+    try { await loadCatalog(true); } catch (err) { main.innerHTML = `<p class="ad-empty">${esc(err.message)}</p>`; return; }
+    if (tab !== 'boards') return;
+    if (openBoard) {
+      const board = findBoard(openBoard);
+      if (!board) { openBoard = null; render(); return; }
+      const draw = (q = '') => {
+        const y = window.scrollY;
+        main.innerHTML = boardPage(board, { q });
+        bindBoardPage(main, board, { redraw: draw, back: () => { openBoard = null; render(); window.scrollTo(0, 0); }, status });
+        window.scrollTo(0, y);
+      };
+      draw();
+      return;
+    }
+    const cards = document.getElementById('cu-bcards');
+    const { boards } = await loadCatalog();
+    cards.innerHTML = boards.length ? boardCards(boards) : '<p class="ad-empty">No boards yet. Make the first one above.</p>';
+    cards.querySelectorAll('[data-open-board]').forEach((b) => b.addEventListener('click', () => { openBoard = b.dataset.openBoard; render(); window.scrollTo(0, 0); }));
+    document.getElementById('cu-board-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('cu-board-msg');
+      const sel = document.getElementById('cu-board-cat');
+      try {
+        const r = await api('/api/curator/boards', { method: 'POST', body: { title: document.getElementById('cu-board-title').value, category: sel.value === '__new' ? '' : sel.value } });
+        await refreshInfo();
+        openBoard = r.board.id;
+        render();
+        status(`Board “${r.board.title}” made. Add tiles from Similar below.`);
+      } catch (err) { msg.textContent = err.message; }
+    });
+    document.getElementById('cu-board-cat').addEventListener('change', async (e) => {
+      if (e.target.value === '__new') e.target.innerHTML = topicOptions(await newTopic(), { blank: 'No topic' });
+    });
+  },
+
   organize() {
     document.getElementById('cu-topic-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -415,20 +460,6 @@ const binders = {
         render();
         status(`Topic “${r.topic}” is ready`);
       } catch (err) { msg.textContent = err.message; }
-    });
-    document.getElementById('cu-board-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const msg = document.getElementById('cu-board-msg');
-      const sel = document.getElementById('cu-board-cat');
-      try {
-        const r = await api('/api/curator/boards', { method: 'POST', body: { title: document.getElementById('cu-board-title').value, category: sel.value === '__new' ? '' : sel.value } });
-        await refreshInfo();
-        render();
-        status(`Board “${r.board.title}” made. Choose it when you add tiles.`);
-      } catch (err) { msg.textContent = err.message; }
-    });
-    document.getElementById('cu-board-cat').addEventListener('change', async (e) => {
-      if (e.target.value === '__new') e.target.innerHTML = topicOptions(await newTopic(), { blank: 'No topic' });
     });
   },
 };
@@ -554,10 +585,11 @@ async function loadTiles() {
       ? `${r.total > r.tiles.length ? `<p class="ad-small cu-span">Showing ${r.tiles.length} of ${r.total}. Search to find others.</p>` : ''}
         ${r.tiles.map((t) => `
         <article class="ad-pin ${t.visible ? '' : 'is-off'}">
-          <img alt="" src="${esc(t.image)}" loading="lazy">
+          <img alt="" src="${esc(safeUrl(t.image) || pinSrc(t))}" loading="lazy">
           <div class="ad-pin-b">
             <h3>${esc(t.title)}</h3><span class="ad-tag">${esc(t.category)}</span>
             <p class="ad-small cu-by">Added by ${t.mine ? 'you' : esc(t.addedBy)}${t.added ? ` · ${new Date(t.added).toLocaleDateString()}` : ''}</p>
+            <button class="ad-link cu-gw" data-picks="${esc(t.id)}">Goes with${t.goesWith?.length ? ` (${t.goesWith.length} picked)` : '…'}</button>
             ${t.mine || me.role === 'admin' ? `
             <div class="ad-pin-row">
               <label class="switch"><input type="checkbox" data-vis="${esc(t.id)}" ${t.visible ? 'checked' : ''}><span></span>${t.visible ? 'Shown' : 'Hidden'}</label>
@@ -573,6 +605,7 @@ async function loadTiles() {
         loadTiles();
       } catch (err) { status(err.message); cb.checked = !cb.checked; }
     }));
+    el.querySelectorAll('[data-picks]').forEach((b) => b.addEventListener('click', () => picksDialog(dialog, b.dataset.picks, { status, onDone: loadTiles })));
     el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editDialog(tileCache.find((t) => t.id === b.dataset.edit))));
   } catch (err) {
     el.innerHTML = `<p class="ad-empty">${esc(err.message)}</p>`;
@@ -592,7 +625,7 @@ function editDialog(t) {
   const host = dialog(`
     <h2>Edit tile</h2>
     <div class="ad-dlg-grid">
-      <img alt="" src="${esc(t.image)}">
+      <img alt="" src="${esc(safeUrl(t.image) || pinSrc(t))}">
       <div class="ad-fields">
         <label class="ad-field"><span>Title</span><input class="field" id="e-title" value="${esc(t.title)}" maxlength="200"></label>
         <label class="ad-field"><span>Topic</span><select class="field" id="e-cat">${topicOptions(t.category)}</select></label>

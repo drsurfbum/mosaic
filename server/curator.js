@@ -95,9 +95,10 @@ export function createCurator(ctx) {
     const by = S.users.find((u) => u.id === c.by);
     return {
       id: p.id, title: p.title, category: p.category, image: p.image, description: p.description, link: p.link,
-      ratio: p.ratio, visible: p.visible !== false, added: c.at || null, addedBy: c.by ? displayName(by) : 'Starter content',
+      ratio: p.ratio, palette: p.palette, visible: p.visible !== false, added: c.at || null, addedBy: c.by ? displayName(by) : 'Starter content',
       mine: !!c.by && c.by === me.id,
       boards: S.content.boards.filter((b) => b.pins?.includes(p.id)).map((b) => b.id),
+      goesWith: p.goesWith || [],
     };
   }
   const canEdit = (me, pinId) => me.role === 'admin' || S.curation[pinId]?.by === me.id;
@@ -284,6 +285,50 @@ export function createCurator(ctx) {
         db.save();
         return send(res, 200, { ok: true, rev: S.rev });
       }
+    }
+
+    // Everything curators need to organize: every tile (with colours and picks) and every
+    // board with its tiles, so the page can suggest matches the same way the kids' app does.
+    if (m === 'GET' && p === '/api/curator/catalog') {
+      return send(res, 200, {
+        pins: S.content.pins.map((x) => ({
+          id: x.id, title: x.title, category: x.category, image: x.image, ratio: x.ratio, palette: x.palette,
+          description: x.description, goesWith: x.goesWith || [], visible: x.visible !== false,
+        })),
+        boards: S.content.boards.map((b) => ({ id: b.id, title: b.title, category: b.category, owner: b.owner, pins: b.pins || [], visible: b.visible !== false })),
+      });
+    }
+
+    // "Goes with" picks: tiles a curator hand-picks to show first under this one. Any
+    // curator can pick for any tile; picks only point at tiles already on Mosaic.
+    if ((mm = p.match(/^\/api\/curator\/tiles\/([A-Za-z0-9_-]{1,40})\/goes-with$/)) && m === 'PUT') {
+      const pin = S.content.pins.find((x) => x.id === mm[1]);
+      if (!pin) throw httpError(404, 'That tile no longer exists.');
+      const b = await readJson(req);
+      if (!Array.isArray(b.ids)) throw httpError(400, 'Send the picked tiles as a list.');
+      const ids = [...new Set(b.ids.map((x) => str(x, 40)))].filter((id) => id !== pin.id && S.content.pins.some((x) => x.id === id));
+      if (ids.length > 12) throw httpError(400, 'Pick up to 12 tiles.');
+      if (ids.length) pin.goesWith = ids; else delete pin.goesWith;
+      log(me, 'picked goes-with', { tileId: pin.id, title: pin.title, count: ids.length });
+      S.rev += 1;
+      db.save();
+      return send(res, 200, { goesWith: ids, rev: S.rev });
+    }
+
+    // Put a tile on a curator board, or take it off. Any curator can arrange boards.
+    if ((mm = p.match(/^\/api\/curator\/boards\/([A-Za-z0-9_-]{1,40})\/tiles$/)) && m === 'POST') {
+      const board = findBoard(mm[1]);
+      if (!board) throw httpError(404, 'That board no longer exists.');
+      const b = await readJson(req);
+      const pin = S.content.pins.find((x) => x.id === str(b.pinId, 40));
+      if (!pin) throw httpError(404, 'That tile no longer exists.');
+      const has = (board.pins || []).includes(pin.id);
+      if (b.add !== false && !has) addToBoard(board, pin.id);
+      if (b.add === false && has) { board.pins = board.pins.filter((x) => x !== pin.id); syncBoard(board); }
+      log(me, b.add === false ? 'took off board' : 'put on board', { tileId: pin.id, title: pin.title, board: board.title });
+      S.rev += 1;
+      db.save();
+      return send(res, 200, { board: { id: board.id, title: board.title, pins: board.pins }, rev: S.rev });
     }
 
     if (m === 'POST' && p === '/api/curator/topics') {
