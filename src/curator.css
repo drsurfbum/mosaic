@@ -110,3 +110,19 @@ body { background: #fbfbf9; }
 .cu-bcover > :first-child { grid-row: span 2; }
 .cu-bcard b { font-size: 16px; }
 .cu-bcard span { font-size: 13px; color: var(--text-2); }
+
+/* Help: a coloured button in the top bar, plus a one-time tip that points at it. */
+.cu-help { display: inline-flex; align-items: center; gap: 6px; background: #ece8ff; color: #4a32d4; font-weight: 600; }
+.cu-help:hover { background: #ddd6ff; }
+.cu-tip { display: flex; align-items: center; gap: 14px; max-width: 1136px; margin: 16px auto 0; padding: 14px 16px; border-radius: var(--r); background: #f3f0ff; border: 1px solid #ddd6ff; color: #000; }
+.cu-tip-i { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #6246ea; color: #fff; font-weight: 800; font-size: 18px; display: grid; place-items: center; }
+.cu-tip p { flex: 1; font-size: 15px; line-height: 21px; }
+.cu-tip .btn { flex: none; }
+.cu-tip-x { flex: none; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; color: #555; }
+.cu-tip-x:hover { background: #e6e1ff; }
+@media (max-width: 1200px) { .cu-tip { margin: 16px 32px 0; } }
+@media (max-width: 767px) {
+  .cu-tip { flex-wrap: wrap; margin: 12px 16px 0; }
+  .cu-tip p { flex-basis: calc(100% - 100px); }
+  .cu-tip .btn { order: 3; width: 100%; }
+}

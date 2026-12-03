@@ -38,6 +38,10 @@ function loadDrafts() {
 function saveDrafts() {
   try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts.filter((d) => d.image))); } catch { /* private window: drafts just aren't remembered */ }
 }
+const GUIDE = '/curator/help/';
+const TIP_KEY = 'mosaic.curator.guideTip.v1';
+function tipSeen() { try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return true; } }
+function hideTip() { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private window */ } }
 const key = () => Math.random().toString(36).slice(2, 10);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -192,10 +196,10 @@ function render() {
     <span class="ad-status" id="cu-status" role="status" aria-live="polite"></span>
     <div class="ad-top-r">
       <span class="cu-hi">Hi, ${esc(me.name)}</span>
+      <a class="btn cu-help" href="${GUIDE}" target="_blank" rel="noopener" data-help><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.2 9a3 3 0 0 1 5.6 1c0 2-3 2.6-3 4.4"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg>Help</a>
       ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
       <a class="btn btn-gray" href="/homefeed/" target="_blank" rel="noopener">View site</a>
       <button class="btn btn-gray" data-act="account">Password</button>
-      <a class="btn btn-gray" href="/guide/#curators" target="_blank" rel="noopener">Help</a>
       <button class="btn btn-gray" type="button" data-feedback>Tell us</button>
       <button class="btn btn-gray" data-act="logout">Log out</button>
     </div>
@@ -203,11 +207,22 @@ function render() {
   <nav class="cu-tabs" role="tablist">
     ${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${l}</button>`).join('')}
   </nav>
+  ${tipSeen() ? '' : `<aside class="cu-tip" role="note">
+    <span class="cu-tip-i" aria-hidden="true">?</span>
+    <p><b>New here?</b> The curator guide shows every step with pictures. You can always find it under <b>Help</b> at the top.</p>
+    <a class="btn btn-red" href="${GUIDE}" target="_blank" rel="noopener" data-help>Open the guide</a>
+    <button class="cu-tip-x" type="button" data-act="tip-x" aria-label="Hide this tip">✕</button>
+  </aside>`}
   <main class="cu-main" id="cu-main">${views[tab]()}</main>
   <div id="ad-dialog"></div>`;
   app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; openBoard = null; render(); }));
   app.querySelector('[data-act="logout"]').addEventListener('click', logOut);
   app.querySelector('[data-act="account"]').addEventListener('click', () => passwordDialog(false));
+  // Opening the guide or closing the tip hides the tip for good on this device.
+  app.querySelectorAll('[data-help], [data-act="tip-x"]').forEach((el) => el.addEventListener('click', () => {
+    hideTip();
+    app.querySelector('.cu-tip')?.remove();
+  }));
   binders[tab]?.();
 }
 function status(text) {
