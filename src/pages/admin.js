@@ -7,6 +7,7 @@ import { modeBar, bindModeBar } from '../modebar.js';
 import { api, uploadPicture } from '../api.js';
 import { initAuth, currentUser, logIn, logOut } from '../auth.js';
 import { familiesView, loadFamilies } from './admin-families.js';
+import { ageBandsView, loadAgeBands } from './admin-age-bands.js';
 import { curatorsView, bindCurators } from './admin-curators.js';
 import { feedbackView, bindFeedback } from './admin-feedback.js';
 
@@ -126,7 +127,7 @@ async function refreshQueueCount() {
 
 // ------------------------------------------------------------ shell
 function render() {
-  const tabs = [['pins', 'Tiles'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators'], ['families', 'Families'], ['feedback', 'Feedback'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
+  const tabs = [['pins', 'Tiles'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators'], ['families', 'Families'], ['ages', 'Age bands'], ['feedback', 'Feedback'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
   ${modeBar({
     user: { name: currentUser()?.displayName || 'Admin', role: 'admin' },
@@ -273,6 +274,7 @@ const views = {
   },
 
   families: familiesView,
+  ages: ageBandsView,
 
   site() {
     {
@@ -677,6 +679,7 @@ function bind() {
   if (tab === 'feedback') bindFeedback(app);
   if (tab === 'site' && LIVE) loadMcp();
   if (tab === 'families') loadFamilies();
+  if (tab === 'ages') loadAgeBands();
   document.getElementById('bu-files')?.addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
     const prog = document.getElementById('bu-progress');

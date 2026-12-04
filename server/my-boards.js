@@ -2,25 +2,26 @@
 // private: only its owner, the owner's parent and the admin can see it. Saving a tile to a
 // board also saves the tile. Board names go through the same word filter as shared tiles.
 import { autoReview } from './moderation.js';
-import { filterForVisitors } from './safety.js';
+import { filterForViewer } from './kid-filters.js';
 
 const MAX_BOARDS = 100;
 const MAX_TILES = 500;
 
 export function createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity }) {
-  const live = () => {
-    const pins = filterForVisitors(S.content).pins;
+  // Tiles this person may see (a kid's filters leave some out).
+  const live = (u) => {
+    const pins = filterForViewer(S, u).pins;
     return new Map(pins.map((p) => [p.id, p]));
   };
 
-  function boardView(b, shown = live()) {
+  function boardView(b, shown) {
     const tiles = b.pins.filter((id) => shown.has(id));
     return {
       id: b.id, title: b.title, created: b.created, updated: b.updated, pins: tiles, count: tiles.length,
       cover: tiles.slice(0, 3).map((id) => shown.get(id).image || ''),
     };
   }
-  const list = (u) => { const shown = live(); return (u.boards || []).map((b) => boardView(b, shown)); };
+  const list = (u) => { const shown = live(u); return (u.boards || []).map((b) => boardView(b, shown)); };
 
   function checkTitle(raw) {
     const title = str(raw, 60).replace(/\s+/g, ' ').trim();
@@ -35,7 +36,7 @@ export function createMyBoards({ S, db, httpError, str, readJson, send, needUser
     return b;
   }
   function addTile(u, b, pinId) {
-    if (!live().has(pinId)) throw httpError(404, 'That tile isn’t on Mosaic.');
+    if (!live(u).has(pinId)) throw httpError(404, 'That tile isn’t on Mosaic.');
     if (!b.pins.includes(pinId)) {
       if (b.pins.length >= MAX_TILES) throw httpError(400, 'That board is full.');
       b.pins.unshift(pinId);
@@ -65,7 +66,7 @@ export function createMyBoards({ S, db, httpError, str, readJson, send, needUser
       logActivity(u, 'made board', { title });
       if (b.pinId) logActivity(u, 'saved tile to board', { tile: str(b.pinId, 40), title });
       db.save();
-      return send(res, 200, { board: boardView(board), boards: list(u), saved: u.saved || [] });
+      return send(res, 200, { board: boardView(board, live(u)), boards: list(u), saved: u.saved || [] });
     }
 
     let mm;
@@ -78,7 +79,7 @@ export function createMyBoards({ S, db, httpError, str, readJson, send, needUser
         board.title = title;
         board.updated = Date.now();
         db.save();
-        return send(res, 200, { board: boardView(board) });
+        return send(res, 200, { board: boardView(board, live(u)) });
       }
       if (m === 'DELETE') {
         u.boards = u.boards.filter((x) => x !== board);
@@ -101,7 +102,7 @@ export function createMyBoards({ S, db, httpError, str, readJson, send, needUser
         logActivity(u, 'saved tile to board', { tile: pinId, title: board.title });
       }
       db.save();
-      return send(res, 200, { board: boardView(board), saved: u.saved || [] });
+      return send(res, 200, { board: boardView(board, live(u)), saved: u.saved || [] });
     }
     throw httpError(404, 'Not found.');
   }

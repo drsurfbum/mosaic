@@ -312,3 +312,4 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-topline .mz-tabs { position: static; flex: 1; min-width: 0; background: none; backdrop-filter: none; }
 .mz-switch { flex: none; padding-right: 4px; }
 .mz-row-th svg { width: 22px; height: 22px; }
+.mz-sheet-go { display: block; width: calc(100% - 12px); margin: 12px 6px 4px; }

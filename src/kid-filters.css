@@ -1,0 +1,35 @@
+/* What a kid sees: age band and the parent's own choices */
+.fam-filters { margin-top: 8px; padding: 4px 16px 16px; border-radius: var(--r-lg); background: var(--soft); }
+.fam-filters .fam-h { margin-top: 16px; }
+.kf-sum { font-size: 15px; margin-bottom: 4px; }
+.kf-band { max-width: 280px; margin: 12px 0 6px; }
+.kf-h { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
+.kf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.kf-chips:empty { display: none; }
+.kf-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 10px; border-radius: 999px; border: 2px solid transparent; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; text-align: left; }
+.kf-chip i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.kf-chip span { display: flex; flex-direction: column; line-height: 1.15; }
+.kf-chip small { font-size: 11px; font-weight: 500; color: var(--text-2); }
+.kf-chip.is-on { background: var(--bg, #fff); border-color: #2cb67d; }
+.kf-chip.is-on i { background: #2cb67d; color: #fff; }
+.kf-chip.is-off { background: var(--bg, #fff); border-color: var(--line, rgba(0,0,0,.12)); color: var(--text-2); }
+.kf-chip b { font-weight: 600; }
+.kf-chip.is-off b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.kf-chip.is-off i { background: var(--red); color: #fff; }
+.kf-mine { cursor: default; padding-right: 6px; }
+.kf-mine b { text-decoration: none !important; }
+.kf-mine button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--soft); font: inherit; font-size: 13px; cursor: pointer; }
+.kf-add { display: flex; gap: 8px; align-items: end; margin-top: 12px; flex-wrap: wrap; }
+.kf-add .ad-field { flex: 1; min-width: 180px; max-width: 320px; }
+.kf-tiles { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kf-tiles li { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r-md); background: var(--bg, #fff); }
+.kf-tiles img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--tile); flex: none; }
+.kf-tiles span { flex: 1; min-width: 0; font-size: 14px; }
+.kf-all { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.kf-all .cr-sub { margin: 0; }
+.fam-filters > .cr-msg { margin-top: 12px; }
+@media (max-width: 767px) { .kf-all .btn, .kf-add .btn { width: 100%; } .kf-add .ad-field { max-width: none; } }
+.ab-card .cr-msg { font-size: 14px; color: var(--link-blue); min-height: 18px; margin-top: 10px; }
+.ab-card .cr-msg.is-error { color: #b60c0c; }
+.ab-card .kf-chip { background: var(--soft); }
+.kf-all .btn { white-space: normal; height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; line-height: 1.25; }
