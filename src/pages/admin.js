@@ -3,6 +3,7 @@ import '../admin.css';
 import { emptyContent } from '../store.js';
 import { pinSrc } from '../images.js';
 import { esc, mark, safeUrl } from '../ui.js';
+import { modeBar, bindModeBar } from '../modebar.js';
 import { api, uploadPicture } from '../api.js';
 import { initAuth, currentUser, logIn, logOut } from '../auth.js';
 import { familiesView, loadFamilies } from './admin-families.js';
@@ -127,14 +128,14 @@ async function refreshQueueCount() {
 function render() {
   const tabs = [['pins', 'Tiles'], ['boards', 'Boards'], ['bulk', 'Add many'], ['queue', `Review queue${queueCounts.pending ? ` (${queueCounts.pending})` : ''}`], ['curators', 'Curators'], ['families', 'Families'], ['feedback', 'Feedback'], ['pages', 'Page sections'], ['feed', 'Feed rules'], ['site', LIVE ? 'Site & settings' : 'Site & publish']];
   app.innerHTML = `
-  <header class="ad-top">
-    <a href="/" class="ad-brand">${mark(24)}<span>${esc(data.site.name)} admin</span></a>
-    <span class="ad-status" id="ad-status">${LIVE ? 'Changes save automatically and are live for everyone' : changed() ? 'Unpublished changes (previewing in this browser)' : 'Everything matches the published site'}</span>
-    <div class="ad-top-r">
-      <a class="btn btn-gray" href="/homefeed/" target="_blank">View site</a>
-      ${LIVE ? '<button class="btn btn-gray" data-act="logout">Log out</button>' : '<button class="btn btn-red" data-act="publish">Publish…</button>'}
-    </div>
-  </header>
+  ${modeBar({
+    user: { name: currentUser()?.displayName || 'Admin', role: 'admin' },
+    mode: 'admin',
+    title: 'Admin',
+    status: 'ad-status',
+    statusText: LIVE ? 'Changes save automatically and are live for everyone' : changed() ? 'Unpublished changes (previewing in this browser)' : 'Everything matches the published site',
+    right: LIVE ? '' : '<button class="btn btn-red" data-act="publish">Publish…</button>',
+  })}
   <div class="ad-layout">
     <nav class="ad-tabs" role="tablist">
       ${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${l}</button>`).join('')}
@@ -578,6 +579,7 @@ const titleFromFile = (name) => name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+
 
 // ------------------------------------------------------------ events
 function bind() {
+  bindModeBar();
   app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
   app.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]?.()));
   const filter = document.getElementById('pin-filter');

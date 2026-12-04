@@ -6,6 +6,7 @@ import '../styles.css';
 import '../mz/mz.css';
 import { loadContent, feedPins, approvedBoards, approvedPins } from '../store.js';
 import { esc, safeUrl, mark, setTitle } from '../ui.js';
+import { switcher, bindModeBar, placesFor, placeIcon } from '../modebar.js';
 import { currentUser, isSaved, toggleSave } from '../auth.js';
 import { pinSrc } from '../images.js';
 import { api } from '../api.js';
@@ -116,7 +117,16 @@ function drawHome() {
   };
   tabs.append(tab('for', 'For you'));
   if (user) tabs.append(tab('saved', 'Saved'), ...list.map((b) => tab(b.id, b.title)), btn('mz-tab mz-tab-add', '+ New mosaic', () => newMosaicSheet()));
-  const nodes = [tabs];
+  // Grown-ups get the same circle as on every grown-up page, top right, to switch places.
+  let top = tabs;
+  if (user && user.role !== 'kid') {
+    top = h('div', 'mz-topline');
+    const sw = h('div', 'mz-switch');
+    sw.innerHTML = switcher({ user: { name: user.displayName || user.username, role: user.role }, mode: 'home' });
+    top.append(tabs, sw);
+    bindModeBar();
+  }
+  const nodes = [top];
   if (homeTab === 'for') {
     setTitle(content, 'Home');
     const feed = shown(feedPins(content));
@@ -440,12 +450,16 @@ function mePage() {
     row({ name: 'Saved', small: plural(tilesOf(user?.saved || []).length, 'tile'), icon: '♡' }, () => { homeTab = 'saved'; closeAll(); }),
     row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
   );
-  if (user?.role === 'parent' || user?.role === 'admin') box.append(row({ name: 'My family', small: 'Kids’ accounts, time limits and activity', icon: '⌂' }, () => { location.href = '/family/'; }));
-  if (user?.role === 'curator' || user?.role === 'admin') box.append(
-    row({ name: 'Curator tools', small: 'Bring pictures in, boards and picks', icon: '✎' }, () => { location.href = '/curator/'; }),
-    row({ name: 'Curator how-to guide', small: 'Every step, with pictures', icon: '?' }, () => { location.href = '/curator/help/'; }),
-  );
-  if (user?.role === 'admin') box.append(row({ name: 'Admin', icon: '⚙' }, () => { location.href = '/admin/'; }));
+  // Grown-up places: the same list, order and words as the circle menu on their pages.
+  const places = placesFor(user?.role).filter((p) => p.key !== 'home');
+  if (places.length) {
+    box.append(h('h2', 'mz-lbl', 'Grown-up places'));
+    for (const p of places) {
+      const r = row({ name: p.label, small: p.sub }, () => { location.href = p.href; });
+      r.querySelector('.mz-row-th').innerHTML = placeIcon(p.key);
+      box.append(r);
+    }
+  }
   const fb = row({ name: 'Tell us what you think', icon: '✉' }, () => {}); fb.setAttribute('data-feedback', '');
   const out = row({ name: 'Log out', icon: '→' }, () => {}); out.setAttribute('data-logout', '');
   box.append(row({ name: 'Help', small: 'How Mosaic works', icon: '?' }, () => { location.href = '/guide/'; }), fb, out);
