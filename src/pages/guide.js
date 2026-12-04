@@ -39,6 +39,8 @@ const Q = [
   ['par', 'How do I see which parent changed something?', 'Each kid’s activity log says who did it: “by you” or the other parent’s name.'],
   ['par', 'Can my kid message other kids?', 'Not at the moment. Mosaic has no messaging; kids see and save tiles that grown-ups have approved.'],
   ['cur', 'I lost my starting password.', 'Ask the admin. They can make a new starting password, and your old one stops working.'],
+  ['cur', 'Can I bring in a Cosmos collection?', 'Yes, on a computer. Cosmos doesn’t let other apps read a collection from a pasted link, so open the collection, scroll down so all its pictures load, then press the Add to Mosaic bookmark and send the pictures to your inbox.'],
+  ['cur', 'Why do some Pinterest pictures arrive without words?', 'Pinterest only shares what the pinner typed. When a pin has a caption but no title, Mosaic now makes a short title from the caption. Pins with neither come in blank, so add a title before approving.'],
   ['cur', 'Why does my Pinterest board only bring in some pins?', 'Pinterest only shares a board’s newest 25 or so pins. Import big boards one section at a time (share the section’s link), or on a computer use the Add to Mosaic button on the pages you like.'],
   ['cur', 'What does “held back” mean?', 'The word filter or the picture check wasn’t sure about that picture. Only the admin can approve it, so you can leave it.'],
   ['cur', 'Do kids see that I added a tile?', 'No. Who added a tile is kept on the server and never shown to kids.'],

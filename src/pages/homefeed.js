@@ -46,6 +46,7 @@ app.innerHTML = `
     <button type="button" data-go="home" class="is-on"><i aria-hidden="true">${mark(20)}</i>Home</button>
     <button type="button" data-go="search"><i aria-hidden="true">⌕</i>Search</button>
     <button type="button" data-go="mosaics"><i aria-hidden="true">▤</i>Mosaics</button>
+    ${isKid ? `<button type="button" data-go="room"><i aria-hidden="true">${placeIcon('room')}</i>My room</button>` : ''}
     <button type="button" data-go="me"><i aria-hidden="true" class="mz-av-s">${esc((user?.displayName || user?.username || 'M')[0].toUpperCase())}</i>Me</button>
   </nav>
   <div class="mz-pill mz-mbar" hidden></div>
@@ -66,6 +67,7 @@ nav.addEventListener('click', (e) => {
   if (go === 'search') goTo('#search');
   if (go === 'mosaics') mosaicsSheet();
   if (go === 'me') goTo('#me');
+  if (go === 'room') location.href = '/room/';
 });
 
 // ------------------------------------------------------------------ grids

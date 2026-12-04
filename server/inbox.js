@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fetchImageToUploads, fetchText, followLink } from './fetch-image.js';
-import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml } from './feeds.js';
+import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml, isCosmosUrl, titleFrom } from './feeds.js';
 import { imageSize } from './image-size.js';
 
 const MAX_PER_IMPORT = 100;
@@ -102,8 +102,8 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       if (!image) { imp.failed += 1; return; }
       if (known.has(image)) { imp.duplicates += 1; return; }
       known.add(image);
-      const title = str(r.title, 200);
       const description = str(r.description, 2000);
+      const title = titleFrom(str(r.title, 200), description);
       const topic = str(meta.topic, 60) || suggestTopic(meta.label, title);
       const it = {
         id: newId('in'), importId: imp.id, status: 'waiting', title, description, image, ratio: ratioOf(image),
@@ -181,6 +181,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const pasted = str(b.url, 2000);
       if (!pasted) throw httpError(400, 'Paste the link to a Pinterest board or a picture feed.');
       let input = pickAddress(pasted);
+      if (isCosmosUrl(input)) throw httpError(400, 'Cosmos doesn’t let other apps read its collections from a link. On a computer, open the Cosmos collection, scroll so its pictures load, then press the Add to Mosaic button in your bookmarks bar to pick them.');
       // pin.it links (the Pinterest app's Share > Copy link) redirect to the board's real address.
       if (isPinterestShortLink(input)) {
         let r;
