@@ -27,6 +27,7 @@ import { createInbox } from './inbox.js';
 import { createScreener } from './screen.js';
 import { createMailer } from './mailer.js';
 import { createPasswordReset } from './password-reset.js';
+import { cleanMedia, tileText, LOCAL_IMAGE, LOCAL_VIDEO, MAX_PICTURES } from './tile-media.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,7 +36,7 @@ const SESSION_DAYS = 30;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 
 // ------------------------------------------------------------------ helpers
@@ -70,6 +71,8 @@ export function cleanPin(p, i = 0) {
     visible: p.visible !== false,
     ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 40) } : {}),
     ...goesWith(p.goesWith),
+    // carousel pictures, how-to steps, credit and video (tile-media.js)
+    ...cleanMedia(p, imageUrl),
   };
 }
 
@@ -371,6 +374,25 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
     let mm;
+    // A tile's link to another website. Sites on the admin's allowed list open straight
+    // away. Any other site opens for a kid only after a parent enters their PIN on the
+    // kid's device, and every opening is written to the kid's activity for the parent.
+    if (m === 'POST' && (mm = p.match(/^\/api\/tiles\/([A-Za-z0-9_-]{1,40})\/link$/))) {
+      const u = needUser(req);
+      const pin = filterForVisitors(S.content).pins.find((x) => x.id === mm[1]);
+      const raw = S.content.pins.find((x) => x.id === mm[1])?.link;
+      if (!pin || !raw) throw httpError(404, 'That tile has no link.');
+      const allowed = linkAllowed(raw, S.content.settings?.allowedLinkDomains);
+      let site = '';
+      try { site = new URL(raw).hostname.replace(/^www\./, ''); } catch { throw httpError(404, 'That tile has no link.'); }
+      if (u.role === 'kid') {
+        const b = await readJson(req);
+        const byParent = allowed ? null : screenTime.checkPin(u, b.pin);
+        accounts.logActivity(u, allowed ? 'opened link' : 'opened link with parent PIN', { tile: pin.id, title: pin.title, site, url: raw, ...(byParent ? { byId: byParent.id } : {}) });
+        db.save();
+      }
+      return send(res, 200, { url: raw, site });
+    }
     if (m === 'POST' && (mm = p.match(/^\/api\/saves\/([A-Za-z0-9_-]{1,40})$/))) {
       const u = needUser(req);
       u.saved ||= [];
@@ -405,10 +427,13 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const today = S.submissions.filter((s) => s.userId === u.id && s.created > Date.now() - 864e5).length;
       if (today >= LIMITS.submissionsPerDay && u.role !== 'admin') throw httpError(429, 'You’ve shared a lot today. Please try again tomorrow.');
       const b = await readJson(req);
-      const pin = cleanPin({ ...b, id: undefined, palette: undefined, visible: true });
+      // Kids can share a picture or a few (a carousel); steps and videos are for curators.
+      const pin = cleanPin({ ...b, id: undefined, palette: undefined, visible: true, steps: undefined, video: undefined, frames: undefined, credit: undefined });
       if (!pin) throw httpError(400, 'Give your tile a title.');
       // Pictures must be uploaded here, so what gets approved is exactly what kids see.
-      if (!/^\/uploads\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(pin.image)) throw httpError(400, 'Add a picture by uploading one.');
+      if (!LOCAL_IMAGE.test(pin.image)) throw httpError(400, 'Add a picture by uploading one.');
+      if (Array.isArray(b.pictures) && b.pictures.length > MAX_PICTURES - 1) throw httpError(400, `A tile can have up to ${MAX_PICTURES} pictures.`);
+      if ((pin.pictures || []).some((x) => !LOCAL_IMAGE.test(x))) throw httpError(400, 'Add every picture by uploading it.');
       const links = S.content.settings?.allowedLinkDomains || [];
       if (pin.link && !linkAllowed(pin.link, links)) {
         throw httpError(400, links.length ? `Links can only go to: ${links.join(', ')}.` : 'Links aren’t allowed on tiles yet. Remove the link and try again.');
@@ -417,14 +442,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const sub = { id: newId('s'), userId: u.id, status: auto.blocked ? 'rejected' : 'pending', note: auto.blocked ? kidNote(auto.reasons) : '', created: Date.now(), pin, auto };
       if (auto.blocked) sub.reviewed = Date.now();
       S.submissions.unshift(sub);
-      // The picture check looks at the picture itself; the result is shown to the admin in the review queue.
-      if (!auto.blocked && screener.enabled) {
-        sub.screen = { state: 'pending' };
-        screener.screen(pin.image, { title: pin.title })
-          .then((r) => { sub.screen = r.checked ? { state: 'done', ok: r.ok, reasons: r.reasons } : { state: 'error', ok: false, reasons: r.reasons }; })
-          .catch(() => { sub.screen = { state: 'error', ok: false, reasons: [] }; })
-          .finally(() => db.save());
-      }
+      if (!auto.blocked) screenSubmission(sub);
       accounts.logActivity(u, auto.blocked ? 'tile turned down by filter' : 'shared tile', { title: pin.title, submission: sub.id, ...(auto.blocked ? { reasons: auto.reasons.map((r) => r.label) } : {}) });
       db.save();
       return send(res, 200, { submission: accounts.submissionForOwner(sub) });
@@ -497,6 +515,21 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     throw httpError(404, 'Not found.');
   }
 
+  // The picture check looks at every picture on the tile (and the stills from a video).
+  // One worry about any of them is shown to the admin; nothing is approved by it alone.
+  function screenSubmission(sub) {
+    if (!screener.enabled) return;
+    const list = [...new Set([sub.pin.image, ...(sub.pin.pictures || []), ...(sub.pin.steps || []).map((s) => s.image), ...(sub.pin.frames || [])].filter(Boolean))];
+    sub.screen = { state: 'pending' };
+    Promise.all(list.map((img, i) => screener.screen(img, { title: `${sub.pin.title}${list.length > 1 ? ` (picture ${i + 1} of ${list.length})` : ''}` }).catch(() => ({ checked: false, ok: false, reasons: [] }))))
+      .then((rs) => {
+        const reasons = [...new Set(rs.flatMap((r) => r.reasons || []))];
+        sub.screen = rs.every((r) => r.checked) ? { state: 'done', ok: rs.every((r) => r.ok), reasons } : { state: 'error', ok: false, reasons };
+      })
+      .catch(() => { sub.screen = { state: 'error', ok: false, reasons: [] }; })
+      .finally(() => db.save());
+  }
+
   function reviewSubmission(id, action, { title, category, note } = {}) {
     const sub = S.submissions.find((s) => s.id === id);
     if (!sub) throw httpError(404, 'That submission no longer exists.');
@@ -508,6 +541,8 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       sub.status = 'approved';
       sub.note = '';
       sub.pinId = pin.id;
+      // A curator's video tile counts as theirs, and goes on the board they chose.
+      if (sub.curator) curator.approvedVideo(sub, pin);
       S.rev += 1;
     } else if (action === 'reject') {
       sub.status = 'rejected';
@@ -530,7 +565,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   }
 
   const curator = createCurator({
-    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions,
+    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions, screenSubmission,
   });
   const screener = screenerOpt || createScreener({ uploadsDir, log });
   const inbox = createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions, log });
@@ -572,6 +607,32 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     createReadStream(file).pipe(res);
   }
 
+  function serveVideo(req, res, file) {
+    const size = statSync(file).size;
+    const head = {
+      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Accept-Ranges': 'bytes',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) {
+        res.writeHead(416, { ...head, 'Content-Range': `bytes */${size}` });
+        return res.end();
+      }
+      start = Math.max(0, start); end = Math.max(start, end);
+      res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      return createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { ...head, 'Content-Length': size });
+    if (req.method === 'HEAD') return res.end();
+    return createReadStream(file).pipe(res);
+  }
+
   function staticFiles(req, res, url) {
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Bad address'); }
@@ -585,6 +646,8 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const name = path.basename(p);
       const file = path.join(uploadsDir, name);
       if (/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name) && existsSync(file)) return serveFile(res, file, 'private, max-age=31536000, immutable');
+      // Videos are sent in pieces when asked (phones, Safari above all, won't play them otherwise).
+      if (/^[a-f0-9]{32}\.(mp4|mov|webm)$/.test(name) && existsSync(file)) return serveVideo(req, res, file);
       return send(res, 404, 'Not found');
     }
     const root = path.resolve(distDir);

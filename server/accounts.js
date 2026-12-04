@@ -128,7 +128,7 @@ export function createAccounts(ctx) {
       note: s.note || '',
       autoRejected: !!s.auto?.blocked,
       reasons: s.auto?.blocked ? [...new Set(s.auto.reasons.map((r) => r.category))] : [],
-      pin: { title: s.pin.title, image: s.pin.image, description: s.pin.description, category: s.pin.category, link: s.pin.link },
+      pin: { title: s.pin.title, image: s.pin.image, pictures: s.pin.pictures || [], description: s.pin.description, category: s.pin.category, link: s.pin.link },
     };
   }
 

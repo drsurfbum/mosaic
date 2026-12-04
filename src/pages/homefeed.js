@@ -13,6 +13,7 @@ import { api } from '../api.js';
 import { loadBoards, myBoards, addToBoard, dropTile, renameBoard, deleteBoard } from '../my-boards.js';
 import { relatedTiles, similarToSet, searchTiles, tilesInColor, isPick, curatorBoardsOf } from '../related.js';
 import { makeCanvas } from '../mz/canvas.js';
+import { heroMedia, stepsBlock, tileBadge } from '../mz/rich.js';
 
 const content = await loadContent();
 const user = currentUser();
@@ -86,6 +87,8 @@ function grid(list, { picks = [], loading = false } = {}) {
     img.src = srcOf(p);
     b.append(img);
     if (picks.includes(p.id)) b.append(h('span', 'mz-pick', 'Picked'));
+    const badge = tileBadge(p);
+    if (badge) b.append(badge);
     if (loading) setTimeout(() => b.classList.remove('is-wait'), 300 + i * 40);
     const k = heights.indexOf(Math.min(...heights));
     colEls[k].append(b);
@@ -201,7 +204,11 @@ function goBack() {
 function closeAll() {
   if (pushes > 0) { const n = pushes; pushes = 0; history.go(-n); } else { history.replaceState(null, '', location.pathname + location.search); route(); }
 }
+// Videos stop when their page is covered or closed, and when screen time runs out.
+const pauseVideos = (root = document) => root.querySelectorAll('video').forEach((v) => v.pause());
+window.addEventListener('mosaic:lockscreen', () => pauseVideos());
 function pushPage(hash, el) {
+  pauseVideos(pagesEl);
   el.classList.add('mz-pg');
   pagesEl.append(el);
   stack.push({ hash, el });
@@ -212,6 +219,7 @@ function pushPage(hash, el) {
 function popPage() {
   const top = stack.pop();
   if (!top) return;
+  pauseVideos(top.el);
   top.el.classList.remove('is-on');
   setTimeout(() => top.el.remove(), 320);
   if (!stack.length) { document.documentElement.classList.remove('mz-paged'); drawHome(); }
@@ -261,27 +269,29 @@ function tilePage(t) {
   const mini = new Image(); mini.className = 'mz-mini'; mini.alt = ''; mini.src = srcOf(t);
   bar.querySelector('.mz-bar-title').append(mini);
   const hero = h('div', 'mz-hero');
-  const big = new Image(); big.alt = t.title; big.src = srcOf(t);
+  // One picture, or a carousel of pictures and a video kids swipe through.
+  const media = heroMedia(t, srcOf(t));
   hero.style.background = t.palette?.[0] || '';
-  hero.append(big);
+  hero.append(media.el);
   const cap = h('div', 'mz-cap');
   cap.append(h('h1', null, t.title));
   if (t.description) cap.append(h('p', null, t.description));
+  if (t.credit && !t.steps?.length) cap.append(h('p', 'mz-credit', `Idea from ${t.credit}`));
   const chips = h('div', 'mz-chips');
   const topic = h('a', 'mz-chip', t.category); topic.href = `#search/q/${encodeURIComponent(t.category)}`;
   chips.append(topic);
   for (const cb of curatorBoardsOf(content, t.id).filter((x) => x.visible !== false)) {
     const c = h('a', 'mz-chip', `From “${cb.title}”`); c.href = `#board/${encodeURIComponent(cb.id)}`; chips.append(c);
   }
-  if (/^https?:\/\//i.test(t.link || '')) {
-    const l = h('a', 'mz-chip', `${t.link.replace(/^https?:\/\//, '').split('/')[0]} ↗`); l.href = t.link; l.target = '_blank'; l.rel = 'noopener noreferrer'; chips.append(l);
-  }
+  if (/^https?:\/\//i.test(t.link || '') || t.linkSite) chips.append(linkChip(t));
   cap.append(chips);
   const rel = shown(relatedTiles(content, pins, t));
   const picks = rel.filter((p) => isPick(t, p)).map((p) => p.id);
   const sub = h('h2', 'mz-sub', 'More like this');
   sub.append(h('small', null, picks.length ? `${picks.length} picked by a curator, then ${plural(rel.length - picks.length, 'close match', 'close matches')}` : plural(rel.length, 'close match', 'close matches')));
   sc.append(hero, cap);
+  const how = stepsBlock(t);
+  if (how) sc.append(how);
   if (rel.length) sc.append(sub, grid(rel, { picks }));
   sc.append(endCard(rel.length ? 'That’s all the tiles like this one' : 'Nothing like this one yet', 'Want to wander around it?', ['Open the canvas', () => goTo(`#canvas/${t.id}`)]));
   const up = btn('mz-ib mz-up', '↑', () => sc.scrollTo({ top: 0, behavior: 'smooth' }), 'Back to the top');
@@ -297,6 +307,37 @@ function tilePage(t) {
   pg.append(sc, bar, up, pill);
   return pg;
 }
+// A tile's link to another website. The address comes from the server when tapped:
+// for a kid, a site that isn't on the admin's allowed list needs a parent's PIN first,
+// and the parent sees every link opened in the kid's activity.
+function linkChip(t) {
+  const site = t.linkSite || t.link.replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '');
+  const locked = !t.link && isKid;
+  const b = btn('mz-chip', `${locked ? '🔒 ' : ''}${site} ↗`, () => {
+    if (!locked) return openLink(t, '');
+    import('../screen-time.js').then(({ askParentPin }) => askParentPin({
+      title: `Open ${site}?`,
+      sub: `This leaves Mosaic and opens ${site} in a new tab. A grown-up needs to say yes with their PIN.`,
+      go: 'Open',
+      onPin: (pin) => openLink(t, pin),
+    }));
+  }, locked ? `Open ${site}: a grown-up enters their PIN first` : `Open ${site} in a new tab`);
+  return b;
+}
+async function openLink(t, pin) {
+  // Open the tab during the tap (phones block tabs opened later), then send it on.
+  const w = window.open('', '_blank');
+  try {
+    const r = await api(`/api/tiles/${encodeURIComponent(t.id)}/link`, { method: 'POST', body: pin ? { pin } : {} });
+    if (w) { w.opener = null; w.location.href = r.url; } else location.href = r.url;
+    if (pin) toast(`Opened ${r.site}. Your grown-up can see this in your activity.`);
+  } catch (err) {
+    w?.close();
+    if (pin) throw err;
+    toast(err.message);
+  }
+}
+
 function tileMenu(t) {
   openSheet([
     row({ name: 'See the canvas around this', icon: '▦' }, () => { closeSheet(); goTo(`#canvas/${t.id}`); }),

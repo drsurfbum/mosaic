@@ -5,8 +5,13 @@
 //   - pictures: kids are only sent pictures stored on this server (/uploads/…), so a
 //     picture can't be swapped on another website after it was approved
 //   - who shared a tile is never sent to visitors
+//   - a link to any other site is never sent either: visitors only learn which site it
+//     goes to (linkSite), and the address itself is handed out by /api/tiles/:id/link,
+//     which asks a kid for their parent's PIN (index.js)
+// The same goes for carousel pictures, step pictures and videos (tile-media.js).
 // The server applies these to everything it sends visitors, so a rule works even if a
 // browser runs old or modified page code.
+import { tileText, mediaForVisitors } from './tile-media.js';
 
 // A gentle starting point for a site used by children. Parents should review and extend it.
 export const KID_SAFE_PRESET = {
@@ -51,7 +56,7 @@ export function linkAllowed(url, domains) {
   return list.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
-const pinText = (p) => `${p.title || ''} ${p.description || ''} ${p.category || ''}`;
+const pinText = tileText;
 const boardText = (b) => `${b.title || ''} ${b.category || ''} ${b.owner || ''}`;
 
 // Reasons one pin breaks the site's rules (empty list = fine).
@@ -83,10 +88,12 @@ export function filterForVisitors(content) {
   const match = blockedMatcher(settings.blockedWords);
   const pins = (content.pins || [])
     .filter((p) => p.visible !== false && !match(pinText(p)).length)
-    .map(({ submittedBy, originalImage, ...p }) => ({
+    .map(({ submittedBy, originalImage, pictures, steps, credit, video, frames, ...p }) => ({
       ...p,
+      ...mediaForVisitors({ pictures, steps, credit, video }),
       image: LOCAL_IMAGE.test(p.image || '') ? p.image : '',
       link: p.link && linkAllowed(p.link, settings.allowedLinkDomains) ? p.link : '',
+      ...(p.link && !linkAllowed(p.link, settings.allowedLinkDomains) && safeHost(p.link) !== 'unreadable address' ? { linkSite: safeHost(p.link).replace(/^www\./, '') } : {}),
     }));
   const boards = (content.boards || []).filter((b) => b.visible !== false && !match(boardText(b)).length);
   return { pins, boards };

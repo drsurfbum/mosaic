@@ -7,11 +7,12 @@
 // before anyone else can see it.
 import { checkContentBans, describeBans } from './content-bans.js';
 import { blockedMatcher } from './safety.js';
+import { tileText } from './tile-media.js';
 
 export function autoReview(pin, settings = {}) {
-  const bans = checkContentBans(pin);
+  const bans = checkContentBans(tileText(pin));
   const reasons = [...bans.reasons];
-  const words = blockedMatcher(settings.blockedWords)(`${pin.title || ''} ${pin.description || ''} ${pin.category || ''}`);
+  const words = blockedMatcher(settings.blockedWords)(tileText(pin));
   for (const w of words) reasons.push({ category: 'blockedWord', label: 'a word on this site’s blocked list', word: w });
   return { blocked: reasons.length > 0, reasons, checked: Date.now() };
 }

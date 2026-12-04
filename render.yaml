@@ -21,7 +21,7 @@ services:
     disk:
       name: mosaic-data
       mountPath: /var/data
-      sizeGB: 1
+      sizeGB: 10
     envVars:
       - key: NODE_VERSION
         value: "22"

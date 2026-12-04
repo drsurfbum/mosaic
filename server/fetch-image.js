@@ -121,6 +121,12 @@ export async function fetchText(address, { allowPrivate = false, maxBytes = 2 * 
   return body.toString('utf8');
 }
 
+// Reads a web page (such as a craft's instructions) with the same network rules.
+export async function fetchPage(address, { allowPrivate = false, maxBytes = 3 * 1024 * 1024 } = {}) {
+  const body = await safeGet(address, allowPrivate, { what: 'page', accept: 'text/html, application/xhtml+xml;q=0.9, */*;q=0.5', maxBytes });
+  return body.toString('utf8');
+}
+
 // Follows a short link (such as a pin.it link from the Pinterest app) to where it leads, with the
 // same network rules. Stops as soon as stopAt(url) says the address is the one wanted, without
 // loading that page. Returns { url, body } — body is the last page's text if no stop matched.

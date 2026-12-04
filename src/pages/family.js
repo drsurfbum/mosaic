@@ -50,6 +50,8 @@ const ACTIVITY = {
   'time limit set with parent PIN': 'Time for this sitting set with {whose} PIN',
   'time limit changed by parent': 'Everyday time limit changed by {by}',
   'wrong parent PIN': 'Someone typed a wrong parent PIN',
+  'opened link': 'Opened a link to an allowed site',
+  'opened link with parent PIN': 'Opened a link with {whose} PIN',
   'parent added': '{parent} joined as a parent (invited by {by})',
   'parent removed': '{parent} was removed as a parent by {by}',
   'parent left': '{parent} stopped being a parent here',
@@ -257,7 +259,7 @@ async function loadAudit(id) {
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
       const what = activityText(x);
       const detail = x.title || (x.tile && tileName(x.tile)) || '';
-      return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
+      return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.site ? ` → ${esc(x.site)}` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
     }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
 
   const msg = el.querySelector('#fam-msg');

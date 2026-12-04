@@ -38,6 +38,7 @@ export function createScreenTime(ctx) {
     guard,
     touch,
     status,
+    checkPin,
   };
 
   // All of a kid's parents (two parents can share a kid). Each has their own PIN; any of them unlocks.
