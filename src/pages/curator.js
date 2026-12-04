@@ -8,6 +8,7 @@ import '../admin.css';
 import '../curator.css';
 import { api } from '../api.js';
 import { esc, mark, safeUrl } from '../ui.js';
+import { modeBar, bindModeBar, placeIcon } from '../modebar.js';
 import { pinSrc } from '../images.js';
 import { inboxView, bindInbox } from './curator-inbox.js';
 import { loadCatalog, picksDialog, boardCards, boardPage, bindBoardPage, findBoard } from './curator-organize.js';
@@ -192,51 +193,33 @@ function render() {
     ['rules', 'What’s not allowed'],
   ];
   app.innerHTML = `
-  <header class="ad-top cu-top">
-    <a href="/curator/" class="ad-brand">${mark(24)}<span>Mosaic curators</span></a>
-    <span class="ad-status" id="cu-status" role="status" aria-live="polite"></span>
-    <div class="ad-top-r">
-      <a class="btn cu-help" href="${GUIDE}" target="_blank" rel="noopener" data-help><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.2 9a3 3 0 0 1 5.6 1c0 2-3 2.6-3 4.4"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg>Help</a>
-      ${me.role === 'admin' ? '<a class="btn btn-gray" href="/admin/">Admin</a>' : ''}
-      <div class="cu-me">
-        <button class="cu-me-b" type="button" aria-haspopup="menu" aria-expanded="false" data-act="me"><span class="cu-av" aria-hidden="true">${esc((me.name || 'C')[0].toUpperCase())}</span><span class="cu-me-n">${esc(me.name)}</span><span aria-hidden="true">▾</span></button>
-        <div class="cu-menu" role="menu" hidden>
-          <a class="cu-mi is-pri" role="menuitem" href="${GUIDE}" target="_blank" rel="noopener" data-help><b>How-to guide</b><small>Every step, with pictures</small></a>
-          <a class="cu-mi" role="menuitem" href="/homefeed/" target="_blank" rel="noopener">See Mosaic like a kid</a>
-          <button class="cu-mi" role="menuitem" type="button" data-act="account">Change password</button>
-          <button class="cu-mi" role="menuitem" type="button" data-feedback>Tell us what you think</button>
-          <button class="cu-mi" role="menuitem" type="button" data-act="logout">Log out</button>
-        </div>
-      </div>
-    </div>
-  </header>
+  ${modeBar({
+    user: { name: me.name, role: me.role },
+    mode: 'curator',
+    title: 'Curator tools',
+    status: 'cu-status',
+    right: `<a class="btn mb-help" href="${GUIDE}" data-help>${placeIcon('help')}<span>Help</span></a>`,
+    extra: [{ act: 'account', label: 'Change password', icon: 'key' }],
+  })}
   <nav class="cu-tabs" role="tablist">
     ${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${l}</button>`).join('')}
   </nav>
   ${tipSeen() ? '' : `<aside class="cu-tip" role="note">
     <span class="cu-tip-i" aria-hidden="true">?</span>
     <p><b>New here?</b> The curator guide shows every step with pictures. You can always find it under <b>Help</b> at the top.</p>
-    <a class="btn btn-red" href="${GUIDE}" target="_blank" rel="noopener" data-help>Open the guide</a>
+    <a class="btn btn-red" href="${GUIDE}" data-help>Open the guide</a>
     <button class="cu-tip-x" type="button" data-act="tip-x" aria-label="Hide this tip">✕</button>
   </aside>`}
   <main class="cu-main" id="cu-main">${views[tab]()}</main>
   <div id="ad-dialog"></div>`;
   app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; notice = null; openBoard = null; render(); }));
-  app.querySelector('[data-act="logout"]').addEventListener('click', logOut);
-  // The menu under your name: guide first, then the rest of your account.
-  const meBtn = app.querySelector('[data-act="me"]');
-  const menu = app.querySelector('.cu-menu');
-  const closeMenu = () => { menu.hidden = true; meBtn.setAttribute('aria-expanded', 'false'); };
-  meBtn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; meBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
-  menu.addEventListener('click', (e) => { if (e.target.closest('a,[data-feedback]')) closeMenu(); });
-  document.onclick = (e) => { if (!e.target.closest('.cu-me')) closeMenu(); };
-  document.onkeydown = (e) => { if (e.key === 'Escape') closeMenu(); };
-  app.querySelector('[data-act="account"]').addEventListener('click', () => { closeMenu(); passwordDialog(false); });
+  bindModeBar((act) => { if (act === 'account') passwordDialog(false); });
   // Opening the guide or closing the tip hides the tip for good on this device.
   app.querySelectorAll('[data-help], [data-act="tip-x"]').forEach((el) => el.addEventListener('click', () => {
     hideTip();
     app.querySelector('.cu-tip')?.remove();
   }));
+  app.querySelector('.cu-tabs [aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   binders[tab]?.();
 }
 function status(text) {

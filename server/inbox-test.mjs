@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { startApp, steps } from './test/harness.mjs';
-import { parseFeed, pinterestFeedUrl } from './feeds.js';
+import { parseFeed, pinterestFeedUrl, pinterestBoard, pickAddress, isPinterestShortLink, canonicalFromHtml } from './feeds.js';
+import { followLink } from './fetch-image.js';
 import { imageSize } from './image-size.js';
 
 // A tiny local site with pictures and feeds. Each /pic/N.png is a different picture.
@@ -23,6 +24,9 @@ const site = http.createServer((req, res) => {
       { n: 9, t: 'Tall picture', d: '' },
     ]));
   }
+  if (req.url === '/short') { res.writeHead(301, { Location: `${base}/short2` }); return res.end(); }
+  if (req.url === '/short2') { res.writeHead(302, { Location: 'https://www.pinterest.com/morgan/rainy-day-crafts/?invite_code=abc&sender=123' }); return res.end(); }
+  if (req.url === '/short-page') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head><link rel="canonical" href="https://www.pinterest.com/morgan/rainy-day-crafts/"></head></html>'); }
   if (req.url === '/page.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html></html>'); }
   res.writeHead(404); res.end();
 });
@@ -55,6 +59,42 @@ await step('feeds: Pinterest board addresses become the board feed', async () =>
   assert.equal(f.items[0].image, 'https://i.pinimg.com/736x/a/b.jpg');
   assert.equal(f.items[0].fallback, 'https://i.pinimg.com/236x/a/b.jpg');
   assert.throws(() => parseFeed('<html></html>'));
+});
+
+await step('feeds: links pasted from the Pinterest phone app', async () => {
+  // Share > Copy link, sometimes with the share sheet's words around it, or without https://
+  assert.equal(pickAddress('Look at this board on Pinterest! https://pin.it/6lESzBMc3'), 'https://pin.it/6lESzBMc3');
+  assert.equal(pickAddress('pin.it/6lESzBMc3'), 'https://pin.it/6lESzBMc3');
+  assert.equal(pickAddress('www.pinterest.com/morgan/crafts/'), 'https://www.pinterest.com/morgan/crafts/');
+  assert.ok(isPinterestShortLink('https://pin.it/6lESzBMc3'));
+  assert.ok(!isPinterestShortLink('https://www.pinterest.com/morgan/crafts/'));
+  // share links carry extra bits after the board
+  assert.equal(pinterestFeedUrl('https://www.pinterest.com/morgan/rainy-day-crafts/?invite_code=abc&sender=123'), 'https://www.pinterest.com/morgan/rainy-day-crafts.rss');
+  assert.equal(pinterestFeedUrl('https://pinterest.com/morgan/rainy-day-crafts'), 'https://www.pinterest.com/morgan/rainy-day-crafts.rss');
+  assert.equal(pinterestFeedUrl('https://uk.pinterest.com/morgan/rainy-day-crafts/'), 'https://www.pinterest.com/morgan/rainy-day-crafts.rss');
+  // already-encoded names aren't encoded twice
+  assert.equal(pinterestFeedUrl('https://www.pinterest.com/morgan/caf%C3%A9-ideas/'), 'https://www.pinterest.com/morgan/caf%C3%A9-ideas.rss');
+  // sections, and the tabs on a board page
+  assert.deepEqual(pinterestBoard('https://www.pinterest.com/morgan/modern-organic-design/kitchen/'), { user: 'morgan', board: 'modern-organic-design', section: 'kitchen' });
+  assert.equal(pinterestFeedUrl('https://www.pinterest.com/morgan/modern-organic-design/kitchen/', { section: true }), 'https://www.pinterest.com/morgan/modern-organic-design/kitchen.rss');
+  assert.equal(pinterestFeedUrl('https://www.pinterest.com/morgan/modern-organic-design/kitchen/'), 'https://www.pinterest.com/morgan/modern-organic-design.rss');
+  assert.equal(pinterestBoard('https://www.pinterest.com/morgan/modern-organic-design/more_ideas/').section, '');
+  // not boards
+  assert.deepEqual(pinterestBoard('https://www.pinterest.com/pin/12345/'), { pin: true });
+  assert.equal(pinterestBoard('https://www.pinterest.com/morgan/'), null);
+  assert.equal(pinterestBoard('https://www.pinterest.com/morgan/_saved/'), null);
+  assert.equal(pinterestBoard('https://api.pinterest.com/url_shortener/6lESzBMc3/redirect/'), null);
+  assert.equal(canonicalFromHtml('<link rel="canonical" href="https://www.pinterest.com/a/b/">'), 'https://www.pinterest.com/a/b/');
+});
+
+await step('short links are followed to the board without loading Pinterest', async () => {
+  const stopAt = (u) => !!pinterestBoard(u.href);
+  const r = await followLink(`${base}/short`, { allowPrivate: true, stopAt });
+  assert.equal(r.url, 'https://www.pinterest.com/morgan/rainy-day-crafts/?invite_code=abc&sender=123');
+  assert.equal(r.body, '');
+  const p = await followLink(`${base}/short-page`, { allowPrivate: true, stopAt });
+  assert.equal(canonicalFromHtml(p.body), 'https://www.pinterest.com/morgan/rainy-day-crafts/');
+  await assert.rejects(() => followLink(`${base}/short`, { stopAt }), /private network/);
 });
 
 await step('image size from bytes', async () => {

@@ -1,5 +1,5 @@
 // Reads picture feeds for the Import inbox.
-//   - Pinterest board addresses become the board's public RSS feed (a feed Pinterest itself
+//   - Pinterest board addresses (pin.it share links too) become the board's public RSS feed (a feed Pinterest itself
 //     publishes for every public board). Mosaic never reads Pinterest's web pages.
 //   - Any other RSS 2.0 / RSS 1.0 / Atom feed address is read as-is.
 // Returns { title, items: [{ title, description, image, source }] }.
@@ -20,25 +20,74 @@ const attr = (xml, el, name) => {
   return m ? decode(m[1]) : '';
 };
 
-// "https://www.pinterest.com/morgan/rainy-day-crafts/" -> feed address, or null if not a board.
-export function pinterestFeedUrl(input) {
-  let u;
-  try { u = new URL(String(input || '').trim()); } catch { return null; }
-  if (!/(^|\.)pinterest\.[a-z.]+$/i.test(u.hostname)) return null;
-  const parts = u.pathname.split('/').filter(Boolean);
-  if (parts.length === 2 && parts[1].endsWith('.rss')) return `https://www.pinterest.com/${parts[0]}/${parts[1]}`;
-  if (parts.length !== 2 || ['pin', 'ideas', 'search', 'today', 'settings'].includes(parts[0])) return null;
-  return `https://www.pinterest.com/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}.rss`;
+const PIN_HOST = /(^|\.)pinterest\.[a-z.]+$/i;
+const SHORT_HOST = /^(www\.)?pin\.it$/i;
+// First path parts that are Pinterest pages, not people.
+const NOT_PEOPLE = new Set(['pin', 'ideas', 'search', 'today', 'settings', 'explore', 'business', 'url_shortener', 'categories',
+  'topics', 'shopping', 'login', 'signup', 'password', 'about', 'homefeed', 'news_hub', 'notifications', 'videos', 'invite', 'oauth', 'resource']);
+// Last path parts that are tabs on a board page, not sections.
+const BOARD_TABS = new Set(['more_ideas', 'more-ideas', 'shop', 'organize', 'pins', 'organise', 'collage', 'collages']);
+
+const hostOf = (input) => { try { return new URL(input).hostname; } catch { return ''; } };
+export const isPinterestUrl = (input) => PIN_HOST.test(hostOf(input));
+// pin.it links are what the Pinterest phone app's Share > Copy link gives you.
+export const isPinterestShortLink = (input) => SHORT_HOST.test(hostOf(input));
+
+// People paste from a phone's share sheet ("Check out this board on Pinterest! https://pin.it/…"),
+// or an address without https://. Pull out the web address.
+export function pickAddress(text) {
+  const t = String(text || '').trim();
+  const m = /https?:\/\/[^\s<>"']+/i.exec(t);
+  if (m) return m[0].replace(/[).,;:!?»”’]+$/, '');
+  const bare = /(?:^|\s)((?:[a-z0-9-]+\.)*(?:pinterest\.[a-z.]+|pin\.it)\/[^\s<>"']*)/i.exec(t);
+  return bare ? `https://${bare[1].replace(/[).,;:!?»”’]+$/, '')}` : t;
 }
 
-export const isPinterestUrl = (input) => { try { return /(^|\.)pinterest\.[a-z.]+$/i.test(new URL(input).hostname); } catch { return false; } };
+const part = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+// Reads a Pinterest address. Returns { user, board, section } for a board or a board section,
+// { pin: true } for a single pin, or null for anything else (a profile, search, the home feed…).
+export function pinterestBoard(input) {
+  let u;
+  try { u = new URL(String(input || '').trim()); } catch { return null; }
+  if (!PIN_HOST.test(u.hostname)) return null;
+  const parts = u.pathname.split('/').filter(Boolean).map(part);
+  if (parts[0] === 'pin') return { pin: true };
+  if (parts.length < 2 || NOT_PEOPLE.has(parts[0].toLowerCase())) return null;
+  let [user, board, section] = parts;
+  if (board.endsWith('.rss')) board = board.slice(0, -4);
+  // A person's tabs (/name/_saved/, /name/_created/, /name/boards/) aren't boards.
+  if (board.startsWith('_') || board === 'boards' || board === 'pins') return null;
+  if (section && (section.startsWith('_') || BOARD_TABS.has(section.toLowerCase()))) section = '';
+  if (section && section.endsWith('.rss')) section = section.slice(0, -4);
+  return { user, board, section: section || '' };
+}
+
+// The public feed Pinterest publishes for a board (or one of its sections).
+export function pinterestFeedUrl(input, { section = false } = {}) {
+  const b = pinterestBoard(input);
+  if (!b || b.pin) return null;
+  const e = encodeURIComponent;
+  if (section && b.section) return `https://www.pinterest.com/${e(b.user)}/${e(b.board)}/${e(b.section)}.rss`;
+  return `https://www.pinterest.com/${e(b.user)}/${e(b.board)}.rss`;
+}
+
+// When a short link lands on a page instead of redirecting, the page still names its real address.
+export function canonicalFromHtml(html) {
+  const s = String(html || '').slice(0, 512 * 1024);
+  const m = /<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']/i.exec(s)
+    || /<link[^>]+href=["']([^"']+)["'][^>]*rel=["']canonical["']/i.exec(s)
+    || /<meta[^>]+property=["']og:url["'][^>]*content=["']([^"']+)["']/i.exec(s)
+    || /<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:url["']/i.exec(s);
+  return m ? decode(m[1]) : '';
+}
 
 // Pinterest feeds point at small thumbnails; the same picture is published in larger sizes.
 const bigger = (src) => src.replace(/(\/\/i\.pinimg\.com\/)(\d+x|\d+x\d+)(\/)/, '$1736x$3');
 
 export function parseFeed(xml) {
   const text = String(xml || '');
-  if (!/<(rss|rdf:RDF|feed)\b/i.test(text)) throw Object.assign(new Error('That address isn’t a picture feed. For Pinterest, paste the address of a public board.'), { status: 400 });
+  if (!/<(rss|rdf:RDF|feed)\b/i.test(text)) throw Object.assign(new Error('That address isn’t a picture feed. For Pinterest, paste the link to a board (in the Pinterest app: Share, then Copy link).'), { status: 400 });
   const channel = tag(text, 'channel') || text;
   const title = stripTags(tag(channel.replace(/<item[\s\S]*$/i, ''), 'title'));
   const blocks = text.match(/<(item|entry)\b[\s\S]*?<\/\1>/gi) || [];

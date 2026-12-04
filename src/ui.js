@@ -4,18 +4,9 @@ import { approvedPins } from './store.js';
 import { currentUser, logIn, logOut, isSaved, toggleSave } from './auth.js';
 import './feedback.js';
 import { openPicker, dropTile, addToBoard } from './my-boards.js';
+import { modeBar, bindModeBar } from './modebar.js';
 
 export { currentUser };
-
-function userButtons() {
-  const u = currentUser();
-  if (!u) return `<a class="btn btn-red" href="/">Log in</a>`;
-  const name = u.displayName || u.username || 'You';
-  return `${u.role === 'parent' || u.role === 'admin' ? '<a class="btn btn-gray hide-xs" href="/family/">My family</a>' : ''}
-    ${u.role === 'admin' ? '<a class="btn btn-gray hide-xs" href="/admin/">Admin</a>' : ''}
-    <a class="avatar" href="/homefeed/?saved=1" title="Your boards (${esc(name)})" aria-label="Your boards">${esc(name[0].toUpperCase())}</a>
-    <button class="btn btn-gray" data-logout>Log out</button>`;
-}
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -68,27 +59,15 @@ export function searchBox(cls = '') {
   </div>`;
 }
 
+// Pages outside the tile app (My family, Add a tile, Explore) share the same top bar
+// as Curator tools and Admin: Home on the left, your circle with every place on the right.
+const SHELL = { family: ['family', 'My family'], create: ['home', 'Add a tile'], ideas: ['home', 'Explore'] };
 export function appShell(content, active) {
-  const item = (href, key, ico, label) =>
-    `<a class="side-item ${active === key ? 'is-active' : ''}" href="${href}" aria-label="${label}" title="${label}">${ico}</a>`;
-  return `
-  <nav class="side" aria-label="Site"><div class="side-in">
-    <a class="side-item side-logo" href="/" aria-label="${esc(content.site?.name)} home" title="Home">${mark(24)}</a>
-    ${item('/homefeed/', 'home', icon.home, 'Home feed')}
-    ${item('/ideas', 'ideas', icon.compass, 'Explore')}
-    ${currentUser() ? item('/homefeed/?saved=1', 'boards', icon.boards, 'My boards') : ''}
-    ${item('/create/', 'create', icon.plus, 'Add a tile')}
-    ${['parent', 'admin'].includes(currentUser()?.role) ? item('/family/', 'family', icon.family, 'My family') : ''}
-    ${currentUser() ? item('/guide/', 'guide', icon.help, 'Help: how Mosaic works') : ''}
-    ${currentUser() ? `<button type="button" class="side-item" data-feedback aria-label="Tell us what you think" title="Tell us what you think">${icon.chat}</button>` : ''}
-    ${currentUser()?.role === 'admin' ? `<a class="side-item side-bottom" href="/admin/" aria-label="Admin" title="Admin">${icon.gear}</a>` : ''}
-  </div></nav>
-  <header class="topbar"><div class="topbar-in">
-    ${searchBox('top-search')}
-    <div class="topbar-right">
-      ${userButtons()}
-    </div>
-  </div></header>`;
+  const u = currentUser();
+  const [mode, title] = SHELL[active] || ['home', content.site?.name || 'Mosaic'];
+  queueMicrotask(() => bindModeBar());
+  if (!u) return `<header class="mb"><a class="mb-home" href="/">${mark(22)}<span>Home</span></a><div class="mb-mid"><b class="mb-title">${esc(title)}</b></div><div class="mb-r"><a class="btn btn-red" href="/">Log in</a></div></header>`;
+  return modeBar({ user: { name: u.displayName || u.username, role: u.role }, mode, title });
 }
 
 // ------------------------------------------------------------------ cards

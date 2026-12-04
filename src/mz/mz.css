@@ -307,3 +307,8 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-step-b p { font-size: 16px; line-height: 1.45; white-space: pre-line; padding-top: 6px; }
 .mz-step-b img { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; border-radius: 12px; margin-top: 8px; background: #fff; }
 .mz-steps .mz-credit { padding: 10px 6px 0; }
+/* Grown-ups: their circle (switch places) sits at the right end of the home tabs. */
+.mz-topline { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(10px); }
+.mz-topline .mz-tabs { position: static; flex: 1; min-width: 0; background: none; backdrop-filter: none; }
+.mz-switch { flex: none; padding-right: 4px; }
+.mz-row-th svg { width: 22px; height: 22px; }

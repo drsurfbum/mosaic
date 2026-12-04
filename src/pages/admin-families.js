@@ -48,7 +48,9 @@ export async function loadFamilies() {
           ${p.paused ? '' : `<button class="ad-link" data-reset-link="${esc(p.id)}">Password reset link</button>`}</h4>
         <div class="ad-small" data-reset-out="${esc(p.id)}" hidden></div>
         ${p.kids.length ? `<ul>${p.kids.map((k) => `<li>${esc(k.displayName)} <span class="ad-small">@${esc(k.username)} · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved${k.paused ? ' · paused' : ''}</span>
-          <button class="ad-link" data-pause="${esc(k.id)}" data-paused="${k.paused ? '1' : ''}">${k.paused ? 'Unpause' : 'Pause'}</button></li>`).join('')}</ul>` : '<p class="ad-small">No kid accounts yet.</p>'}
+          <button class="ad-link" data-pause="${esc(k.id)}" data-paused="${k.paused ? '1' : ''}">${k.paused ? 'Unpause' : 'Pause'}</button>
+          ${(k.parents || []).length > 1 ? `<span class="ad-small">· parents: ${esc(k.parents.map((x) => x.displayName).join(', '))}</span>` : ''}
+          ${(k.parents || []).some((x) => x.id === p.id && !x.creator) ? `<button class="ad-link" data-unshare="${esc(k.id)}" data-parent="${esc(p.id)}">Remove ${esc(p.displayName)} as a parent</button>` : ''}</li>`).join('')}</ul>` : '<p class="ad-small">No kid accounts yet.</p>'}
       </div>`).join('')
     : '<p class="ad-small">No families yet. Make an invite above.</p>';
 
@@ -79,6 +81,13 @@ export async function loadFamilies() {
       out.querySelector('button').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(full); e.target.textContent = 'Copied'; } catch (_) { e.target.textContent = 'Select and copy'; }
       });
+    } catch (err) { alert(err.message); }
+  }));
+  famEl.querySelectorAll('[data-unshare]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this parent from the kid’s account? They won’t see it any more.')) return;
+    try {
+      await api(`/api/admin/kids/${b.dataset.unshare}/parents/${b.dataset.parent}`, { method: 'DELETE' });
+      loadFamilies();
     } catch (err) { alert(err.message); }
   }));
   famEl.querySelectorAll('[data-pause]').forEach((b) => b.addEventListener('click', async () => {

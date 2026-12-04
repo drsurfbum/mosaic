@@ -27,6 +27,14 @@ export function userView(u) {
   };
 }
 
+// A kid can have more than one parent (two parents sharing one kid). `parentId` is the
+// parent who made the account; `coParentIds` are parents who joined it later with an invite.
+// Every one of them has the same controls.
+export const parentIdsOf = (kid) => [...new Set([kid.parentId, ...(kid.coParentIds || [])].filter(Boolean))];
+export const isParentOf = (kid, user) => !!user && kid?.role === 'kid' && parentIdsOf(kid).includes(user.id);
+// Things a parent does to a kid's account; the log names which parent did each one.
+const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left']);
+
 export const displayName = (u) => (u ? u.displayName || u.name || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
 
 export function createAccounts(ctx) {
@@ -46,7 +54,9 @@ export function createAccounts(ctx) {
     if (!l) return null;
     return S.users.find((u) => (l.includes('@') ? u.email === l : u.username === l)) || null;
   };
-  const kidsOf = (parent) => S.users.filter((u) => u.role === 'kid' && u.parentId === parent.id);
+  const kidsOf = (parent) => S.users.filter((u) => isParentOf(u, parent));
+  const parentsView = (kid) => parentIdsOf(kid).map((id) => S.users.find((u) => u.id === id)).filter(Boolean)
+    .map((u) => ({ id: u.id, displayName: displayName(u), email: u.email || '', creator: u.id === kid.parentId }));
   const needRole = (req, ...roles) => {
     const u = needUser(req);
     if (!roles.includes(u.role)) throw httpError(403, 'Your account can’t do that.');
@@ -79,12 +89,20 @@ export function createAccounts(ctx) {
       lastLogin: k.lastLogin || null,
       saved: (k.saved || []).length,
       tiles: { pending: subs.filter((s) => s.status === 'pending').length, approved: subs.filter((s) => s.status === 'approved').length, rejected: subs.filter((s) => s.status === 'rejected').length },
+      parents: parentsView(k),
     };
   };
   const tileTitle = (id) => S.content.pins.find((p) => p.id === id)?.title || null;
 
   // Everything a parent can see about one kid.
-  function kidAudit(kid) {
+  // `viewer` is the parent looking: their own changes read "you", the other parent's show a name.
+  const whoDid = (kid, a, viewer) => {
+    if (!PARENT_ACTIONS.has(a.type)) return null;
+    const id = a.byId || kid.parentId; // before co-parents, only the kid's one parent could do these
+    if (viewer && id === viewer.id) return 'you';
+    return displayName(S.users.find((u) => u.id === id)) || 'a parent';
+  };
+  function kidAudit(kid, viewer) {
     return {
       kid: kidSummary(kid),
       saved: (kid.saved || []).map((id) => {
@@ -93,7 +111,10 @@ export function createAccounts(ctx) {
       }),
       tiles: S.submissions.filter((s) => s.userId === kid.id).map(submissionForOwner),
       boards: (kid.boards || []).map((b) => ({ title: b.title, created: b.created, tiles: b.pins.map((id) => tileTitle(id) || '(removed tile)') })),
-      activity: S.activity.filter((a) => a.userId === kid.id).slice(0, 300).map(({ userId, ...a }) => a),
+      activity: S.activity.filter((a) => a.userId === kid.id).slice(0, 300).map(({ userId, byId, ...a }) => {
+        const by = whoDid(kid, { ...a, byId }, viewer);
+        return by ? { ...a, by } : a;
+      }),
     };
   }
 
@@ -189,12 +210,12 @@ export function createAccounts(ctx) {
       const parent = needRole(req, 'parent', 'admin');
       const kid = kidsOf(parent).find((k) => k.id === mm[1]);
       if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
-      if (m === 'GET' && !mm[2]) return send(res, 200, kidAudit(kid));
+      if (m === 'GET' && !mm[2]) return send(res, 200, kidAudit(kid, parent));
       if (m === 'POST' && mm[2] === 'password') {
         const b = await readJson(req);
         kid.hash = hashPassword(checkNewPassword(b.password));
         endSessionsFor(kid.id);
-        logActivity(kid, 'password changed by parent');
+        logActivity(kid, 'password changed by parent', { byId: parent.id });
         db.save();
         return send(res, 200, { ok: true });
       }
@@ -202,7 +223,7 @@ export function createAccounts(ctx) {
         const b = await readJson(req);
         kid.disabled = !!b.paused;
         if (kid.disabled) endSessionsFor(kid.id);
-        logActivity(kid, kid.disabled ? 'paused by parent' : 'unpaused by parent');
+        logActivity(kid, kid.disabled ? 'paused by parent' : 'unpaused by parent', { byId: parent.id });
         db.save();
         return send(res, 200, { kid: kidSummary(kid) });
       }
@@ -239,8 +260,16 @@ export function createAccounts(ctx) {
       u.disabled = !!b.paused;
       if (u.disabled) {
         endSessionsFor(u.id);
-        // pausing a parent pauses their kids too
-        if (u.role === 'parent') for (const k of kidsOf(u)) { k.disabled = true; endSessionsFor(k.id); }
+        // Pausing a parent pauses their kids too, unless another parent who isn't paused
+        // shares the kid (that parent still looks after them).
+        if (u.role === 'parent') {
+          for (const k of kidsOf(u)) {
+            const others = parentIdsOf(k).filter((id) => id !== u.id).map((id) => S.users.find((x) => x.id === id));
+            if (others.some((o) => o && !o.disabled)) continue;
+            k.disabled = true;
+            endSessionsFor(k.id);
+          }
+        }
       }
       db.save();
       return send(res, 200, { ok: true });
@@ -248,5 +277,5 @@ export function createAccounts(ctx) {
     return false;
   }
 
-  return { route, logActivity, submissionForOwner, displayName };
+  return { route, logActivity, submissionForOwner, displayName, kidsOf, endSessionsFor, checkNewPassword, findLogin };
 }

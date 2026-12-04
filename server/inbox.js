@@ -9,8 +9,8 @@
 //      can only be approved by the admin, and only on purpose
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fetchImageToUploads, fetchText } from './fetch-image.js';
-import { parseFeed, pinterestFeedUrl, isPinterestUrl } from './feeds.js';
+import { fetchImageToUploads, fetchText, followLink } from './fetch-image.js';
+import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml } from './feeds.js';
 import { imageSize } from './image-size.js';
 
 const MAX_PER_IMPORT = 100;
@@ -178,21 +178,43 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
 
     if (m === 'POST' && p === '/api/curator/inbox/feed') {
       const b = await readJson(req);
-      const input = str(b.url, 2000);
-      if (!input) throw httpError(400, 'Paste the address of a Pinterest board or a picture feed.');
-      let feedUrl = input;
-      if (isPinterestUrl(input)) {
-        feedUrl = pinterestFeedUrl(input);
-        if (!feedUrl) throw httpError(400, 'That’s a Pinterest address, but not a board. Open the board and copy the address from the top of the browser.');
+      const pasted = str(b.url, 2000);
+      if (!pasted) throw httpError(400, 'Paste the link to a Pinterest board or a picture feed.');
+      let input = pickAddress(pasted);
+      // pin.it links (the Pinterest app's Share > Copy link) redirect to the board's real address.
+      if (isPinterestShortLink(input)) {
+        let r;
+        try { r = await followLink(input, { ...imageFetchOptions, stopAt: (u) => !!pinterestBoard(u.href) }); } catch (e) {
+          throw httpError(400, 'That Pinterest share link didn’t open. Try copying it again, or open the board in a browser and copy the address from the top.');
+        }
+        let found = r.url;
+        if (!pinterestBoard(found) && r.body) found = canonicalFromHtml(r.body) || found;
+        if (!isPinterestUrl(found)) throw httpError(400, 'That share link doesn’t lead to Pinterest.');
+        input = found;
+      }
+      const pin = isPinterestUrl(input);
+      let feedUrls = [input];
+      if (pin) {
+        const board = pinterestBoard(input);
+        if (board?.pin) throw httpError(400, 'That’s a link to one pin, not a board. Open the board, press Share, then Copy link, and paste that here.');
+        if (!board) throw httpError(400, 'That’s a Pinterest address, but not a board. Open the board, press Share, then Copy link, and paste that here.');
+        // A section has its own feed; if Pinterest doesn't share one, fall back to the whole board.
+        feedUrls = [...new Set([pinterestFeedUrl(input, { section: true }), pinterestFeedUrl(input)])];
       }
       let feed;
-      try { feed = parseFeed(await fetchText(feedUrl, imageFetchOptions)); } catch (e) {
-        if (e.status === 400 && isPinterestUrl(input) && /answered 404/.test(e.message)) throw httpError(400, 'Pinterest didn’t find that board. Check that it’s public (secret boards have no feed).');
+      let lastErr;
+      for (const feedUrl of feedUrls) {
+        try { feed = parseFeed(await fetchText(feedUrl, imageFetchOptions)); if (feed.items.length) break; } catch (e) { lastErr = e; }
+      }
+      if (!feed) {
+        const e = lastErr || httpError(400, 'That feed couldn’t be read.');
+        if (pin && e.status === 400 && /answered 404/.test(e.message)) throw httpError(400, 'Pinterest didn’t find that board. Secret boards can’t be imported, so check that it’s public, and that the link is to the board itself.');
+        if (pin && e.status === 400 && /picture feed/.test(e.message)) throw httpError(400, 'Pinterest didn’t share that board’s pictures. Check that it’s a public board, or try again in a minute.');
         throw e;
       }
       if (!feed.items.length) throw httpError(400, 'That feed has no pictures in it.');
       const label = str(b.label, 200) || feed.title || 'Feed';
-      const out = await addItems(me, feed.items, { kind: isPinterestUrl(input) ? 'pinterest' : 'feed', label, url: input, topic: b.topic });
+      const out = await addItems(me, feed.items, { kind: pin ? 'pinterest' : 'feed', label, url: input, topic: b.topic });
       return send(res, 200, out);
     }
 

@@ -53,7 +53,7 @@ function fail(status, message) {
   return e;
 }
 
-function get(url, allowPrivate, { accept = 'image/*', maxBytes = MAX_BYTES, what = 'picture' } = {}) {
+function get(url, allowPrivate, { accept = 'image/*', maxBytes = MAX_BYTES, what = 'picture', userAgent = 'Mosaic-image-copier/1.0' } = {}) {
   return new Promise((resolve, reject) => {
     const lib = url.protocol === 'https:' ? https : http;
     // Checking inside lookup means the address we check is the one we connect to.
@@ -64,7 +64,7 @@ function get(url, allowPrivate, { accept = 'image/*', maxBytes = MAX_BYTES, what
       if (!allowPrivate && list.some((a) => isPrivateAddress(a.address))) return cb(fail(400, 'That picture address points to a private network.'));
       return Array.isArray(address) ? cb(null, address) : cb(null, address, family);
     });
-    const req = lib.get(url, { lookup, timeout: TIMEOUT_MS, headers: { 'User-Agent': 'Mosaic-image-copier/1.0', Accept: accept } }, (res) => {
+    const req = lib.get(url, { lookup, timeout: TIMEOUT_MS, headers: { 'User-Agent': userAgent, Accept: accept } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         return resolve({ redirect: new URL(res.headers.location, url) });
@@ -94,6 +94,7 @@ function get(url, allowPrivate, { accept = 'image/*', maxBytes = MAX_BYTES, what
 
 async function safeGet(address, allowPrivate, opts) {
   const what = opts.what;
+  const stopAt = opts.stopAt;
   let url;
   try { url = new URL(String(address || '').trim()); } catch { throw fail(400, `That ${what} address isn’t a web address.`); }
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
@@ -101,9 +102,10 @@ async function safeGet(address, allowPrivate, opts) {
     if (url.username || url.password) throw fail(400, `That ${what} address isn’t allowed.`);
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (net.isIP(host) && !allowPrivate && isPrivateAddress(host)) throw fail(400, `That ${what} address points to a private network.`);
+    if (i > 0 && stopAt && stopAt(url)) return { url, body: null };
     const r = await get(url, allowPrivate, opts);
     if (r.redirect) { url = r.redirect; continue; }
-    return r.body;
+    return stopAt ? { url, body: r.body } : r.body;
   }
   throw fail(400, `That ${what} address redirects too many times.`);
 }
@@ -123,4 +125,12 @@ export async function fetchText(address, { allowPrivate = false, maxBytes = 2 * 
 export async function fetchPage(address, { allowPrivate = false, maxBytes = 3 * 1024 * 1024 } = {}) {
   const body = await safeGet(address, allowPrivate, { what: 'page', accept: 'text/html, application/xhtml+xml;q=0.9, */*;q=0.5', maxBytes });
   return body.toString('utf8');
+}
+
+// Follows a short link (such as a pin.it link from the Pinterest app) to where it leads, with the
+// same network rules. Stops as soon as stopAt(url) says the address is the one wanted, without
+// loading that page. Returns { url, body } — body is the last page's text if no stop matched.
+export async function followLink(address, { allowPrivate = false, stopAt = () => false } = {}) {
+  const r = await safeGet(address, allowPrivate, { what: 'link', accept: 'text/html,*/*;q=0.8', maxBytes: 1024 * 1024, stopAt, userAgent: 'Mozilla/5.0 (compatible; Mosaic/1.0; +https://mosaictiles.app)' });
+  return { url: r.url.href, body: r.body ? r.body.toString('utf8') : '' };
 }
