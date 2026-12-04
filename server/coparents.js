@@ -32,42 +32,88 @@ export function createCoParents(ctx) {
     S.coInvites = S.coInvites.filter((i) => !i.usedAt && i.expires > now);
     return S.coInvites;
   };
+  // An invite covers one or more kids (a parent can invite their partner to all their kids
+  // at once). Older invites stored a single kidId.
+  const kidIdsOf = (i) => i.kidIds || (i.kidId ? [i.kidId] : []);
   const findInvite = (token) => {
     const t = str(token, 200);
     if (!/^[a-f0-9]{64}$/.test(t)) return null;
     const h = hashToken(t);
     const inv = live().find((i) => i.hash === h);
-    const kid = inv && S.users.find((u) => u.id === inv.kidId && u.role === 'kid');
     const from = inv && S.users.find((u) => u.id === inv.by);
-    // The invite dies if the parent who sent it no longer looks after the kid.
-    return inv && kid && from && !from.disabled && isParentOf(kid, from) ? { inv, kid, from } : null;
+    if (!inv || !from || from.disabled) return null;
+    // A kid drops out of the invite if the parent who sent it no longer looks after them.
+    const kids = kidIdsOf(inv).map((id) => S.users.find((u) => u.id === id && u.role === 'kid')).filter((k) => k && isParentOf(k, from));
+    return kids.length ? { inv, kids, from } : null;
   };
   const inviteView = (i) => ({ id: i.id, email: i.email, created: i.created, expires: i.expires, by: displayName(S.users.find((u) => u.id === i.by)) });
   const siteName = () => S.content?.site?.name || 'Mosaic';
-  const myKid = (req, kidId) => {
+  const needParent = (req) => {
     const parent = needUser(req);
     if (!PARENT_ROLES.includes(parent.role)) throw httpError(403, 'Your account can’t do that.');
+    return parent;
+  };
+  const myKid = (req, kidId) => {
+    const parent = needParent(req);
     const kid = S.users.find((u) => u.id === kidId && isParentOf(u, parent));
     if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
     return { parent, kid };
   };
+  const invitesFor = (kid) => live().filter((i) => kidIdsOf(i).includes(kid.id));
   const parentsInfo = (kid, viewer) => ({
     parents: parentIdsOf(kid).map((id) => S.users.find((u) => u.id === id)).filter(Boolean).map((u) => ({
       id: u.id, displayName: displayName(u), email: u.email || '', creator: u.id === kid.parentId, you: u.id === viewer.id,
       canRemove: u.id !== kid.parentId && (u.id === viewer.id || viewer.id === kid.parentId),
     })),
-    invites: live().filter((i) => i.kidId === kid.id).map(inviteView),
+    invites: invitesFor(kid).map(inviteView),
     canInvite: parentIdsOf(kid).length < MAX_PARENTS,
     email: mailer.enabled && !!publicUrl,
   });
+  const names = (list) => (list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+
+  // Check, store and email one invite for these kids. Returns { emailed, link }.
+  async function sendInvite(parent, kids, rawEmail) {
+    const email = str(rawEmail, 200).toLowerCase();
+    if (!EMAIL.test(email)) throw httpError(400, 'Enter the other parent’s email address.');
+    if (!kids.length) throw httpError(400, 'Pick at least one kid.');
+    const existing = S.users.find((u) => u.email === email);
+    if (existing?.id === parent.id) throw httpError(400, 'That’s your own email. Enter the other parent’s.');
+    if (existing && !PARENT_ROLES.includes(existing.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
+    for (const kid of kids) {
+      if (existing && isParentOf(kid, existing)) throw httpError(409, `${displayName(existing)} already looks after ${displayName(kid)}.`);
+      if (parentIdsOf(kid).length >= MAX_PARENTS) throw httpError(400, `${displayName(kid)} already has ${MAX_PARENTS} parents on Mosaic, the most a kid can have.`);
+      if (invitesFor(kid).filter((i) => i.email !== email).length >= OPEN_PER_KID) throw httpError(400, `There are already a few invites waiting for ${displayName(kid)}. Cancel one first.`);
+    }
+    const day = Date.now() - 864e5;
+    if (S.coInvites.filter((i) => i.by === parent.id && i.created > day).length >= SENT_PER_PARENT_PER_DAY) throw httpError(429, 'That’s a lot of invites for one day. Try again tomorrow.');
+    // A new invite to the same email replaces the old one for these kids.
+    const ids = kids.map((k) => k.id);
+    for (const i of live()) if (i.email === email) i.kidIds = kidIdsOf(i).filter((id) => !ids.includes(id));
+    S.coInvites = live().filter((i) => kidIdsOf(i).length);
+    const token = crypto.randomBytes(32).toString('hex');
+    const inv = { id: crypto.randomBytes(6).toString('hex'), hash: hashToken(token), kidIds: ids, email, by: parent.id, created: Date.now(), expires: Date.now() + INVITE_DAYS * 864e5 };
+    S.coInvites.push(inv);
+    logActivity(parent, 'invited a parent', { kids: kids.map((k) => k.username), email });
+    db.save();
+    const path = `/join/#co=${token}`;
+    let emailed = false;
+    if (mailer.enabled && publicUrl) {
+      const name = siteName();
+      const who = names(kids.map(displayName));
+      emailed = await mailer.send({
+        to: email,
+        subject: `${displayName(parent)} invited you to ${name}`,
+        text: `Hi,\n\n${displayName(parent)} invited you to help look after ${who} on ${name}, a kid-safe place for ideas and pictures.\n\nAs a parent there you'll see everything ${kids.length > 1 ? 'they do' : `${who} does`} and can set screen time, unlock it with your own PIN, and pause or change ${kids.length > 1 ? 'their accounts' : 'their account'}.\n\nAccept here (this link works once, for the next ${INVITE_DAYS} days):\n${publicUrl + path}\n\nIf you weren't expecting this, you can ignore this email.\n`,
+      });
+      if (!emailed) log('A co-parent invite email could not be sent. Check RESEND_API_KEY and MAIL_FROM.');
+    }
+    // The inviting parent gets the link too, to text it if the email doesn't arrive.
+    return { emailed, link: path };
+  }
   function addParent(kid, user, inv) {
     kid.coParentIds = [...new Set([...(kid.coParentIds || []), user.id])];
-    inv.usedAt = Date.now();
-    inv.usedBy = user.id;
-    S.coInvites = S.coInvites.filter((i) => !(i.kidId === kid.id && i.email === inv.email));
     logActivity(kid, 'parent added', { byId: inv.by, parent: displayName(user) });
     logActivity(user, 'joined a kid as their parent', { kid: kid.username });
-    db.save();
   }
   function removeParent(kid, userId, byId) {
     const gone = S.users.find((u) => u.id === userId);
@@ -87,40 +133,24 @@ export function createCoParents(ctx) {
       if (m === 'GET') return send(res, 200, parentsInfo(kid, parent));
       if (m === 'POST') {
         const b = await readJson(req);
-        const email = str(b.email, 200).toLowerCase();
-        if (!EMAIL.test(email)) throw httpError(400, 'Enter the other parent’s email address.');
-        if (parentIdsOf(kid).length >= MAX_PARENTS) throw httpError(400, `A kid can have up to ${MAX_PARENTS} parents on Mosaic.`);
-        const existing = S.users.find((u) => u.email === email);
-        if (existing && isParentOf(kid, existing)) throw httpError(409, `${displayName(existing)} already looks after ${displayName(kid)}.`);
-        if (existing && !PARENT_ROLES.includes(existing.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
-        if (live().filter((i) => i.kidId === kid.id).length >= OPEN_PER_KID) throw httpError(400, 'There are already a few invites waiting. Cancel one first.');
-        const day = Date.now() - 864e5;
-        if (S.coInvites.filter((i) => i.by === parent.id && i.created > day).length >= SENT_PER_PARENT_PER_DAY) throw httpError(429, 'That’s a lot of invites for one day. Try again tomorrow.');
-        const token = crypto.randomBytes(32).toString('hex');
-        // A new invite to the same email replaces the old one.
-        S.coInvites = live().filter((i) => !(i.kidId === kid.id && i.email === email));
-        const inv = { id: crypto.randomBytes(6).toString('hex'), hash: hashToken(token), kidId: kid.id, email, by: parent.id, created: Date.now(), expires: Date.now() + INVITE_DAYS * 864e5 };
-        S.coInvites.push(inv);
-        logActivity(parent, 'invited a parent', { kid: kid.username, email });
-        db.save();
-        const path = `/join/#co=${token}`;
-        let emailed = false;
-        if (mailer.enabled && publicUrl) {
-          const name = siteName();
-          emailed = await mailer.send({
-            to: email,
-            subject: `${displayName(parent)} invited you to ${name}`,
-            text: `Hi,\n\n${displayName(parent)} invited you to help look after ${displayName(kid)} on ${name}, a kid-safe place for ideas and pictures.\n\nAs one of ${displayName(kid)}'s parents you'll see everything they do there and can set their screen time, unlock it with your own PIN, and pause or change their account.\n\nAccept here (this link works once, for the next ${INVITE_DAYS} days):\n${publicUrl + path}\n\nIf you weren't expecting this, you can ignore this email.\n`,
-          });
-          if (!emailed) log('A co-parent invite email could not be sent. Check RESEND_API_KEY and MAIL_FROM.');
-        }
-        // The inviting parent gets the link too, to text it if the email doesn't arrive.
-        return send(res, 200, { ...parentsInfo(kid, parent), emailed, link: path });
+        const sent = await sendInvite(parent, [kid], b.email);
+        return send(res, 200, { ...parentsInfo(kid, parent), ...sent });
       }
+    }
+    // The same, from the top of My family, for several kids at once.
+    if (p === '/api/family/parents' && m === 'POST') {
+      const parent = needParent(req);
+      const b = await readJson(req);
+      const wanted = Array.isArray(b.kidIds) ? b.kidIds.map((x) => str(x, 40)) : [];
+      const kids = wanted.map((id) => S.users.find((u) => u.id === id && isParentOf(u, parent)));
+      if (kids.some((k) => !k)) throw httpError(404, 'That kid account isn’t in your family.');
+      const sent = await sendInvite(parent, [...new Set(kids)], b.email);
+      return send(res, 200, sent);
     }
     if ((mm = p.match(/^\/api\/family\/kids\/([a-z0-9]+)\/parents\/invites\/([a-f0-9]{12})$/)) && m === 'DELETE') {
       const { parent, kid } = myKid(req, mm[1]);
-      S.coInvites = S.coInvites.filter((i) => !(i.kidId === kid.id && i.id === mm[2]));
+      for (const i of live()) if (i.id === mm[2]) i.kidIds = kidIdsOf(i).filter((id) => id !== kid.id);
+      S.coInvites = live().filter((i) => kidIdsOf(i).length);
       db.save();
       return send(res, 200, parentsInfo(kid, parent));
     }
@@ -149,12 +179,13 @@ export function createCoParents(ctx) {
     if (p === '/api/co-invite' && m === 'GET') {
       const found = findInvite(url.searchParams.get('token'));
       if (!found) return send(res, 200, { valid: false });
-      const { inv, kid, from } = found;
+      const { inv, kids, from } = found;
       const me = sessionUser(req);
       return send(res, 200, {
         valid: true,
         email: inv.email,
-        kid: displayName(kid),
+        kid: names(kids.map(displayName)),
+        kids: kids.length,
         from: displayName(from),
         hasAccount: S.users.some((u) => u.email === inv.email),
         signedInAs: me ? { email: me.email || '', role: me.role, match: me.email === inv.email } : null,
@@ -165,7 +196,7 @@ export function createCoParents(ctx) {
       const b = await readJson(req);
       const found = findInvite(b.token);
       if (!found) throw failedLogin(req, 'That invite link has expired or was already used. Ask for a new one.');
-      const { inv, kid } = found;
+      const { inv, kids } = found;
       let user = S.users.find((u) => u.email === inv.email);
       const me = sessionUser(req);
       if (user) {
@@ -182,11 +213,13 @@ export function createCoParents(ctx) {
         S.users.push(user);
         logActivity(user, 'joined');
       }
-      if (!isParentOf(kid, user)) addParent(kid, user, inv);
+      for (const kid of kids) if (!isParentOf(kid, user)) addParent(kid, user, inv);
+      inv.usedAt = Date.now();
+      inv.usedBy = user.id;
       user.lastLogin = Date.now();
       if (me?.id !== user.id) startSession(res, req, user);
-      else db.save();
-      return send(res, 200, { user: userView(user), kid: displayName(kid) });
+      db.save();
+      return send(res, 200, { user: userView(user), kid: names(kids.map(displayName)) });
     }
     return false;
   }
