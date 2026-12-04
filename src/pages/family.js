@@ -59,6 +59,8 @@ const ACTIVITY = {
   'filters changed by parent': 'What they see was changed by {by}',
   'tile hidden by parent': 'A tile was hidden from them by {by}',
   'tile shown again by parent': 'A hidden tile was shown again by {by}',
+  'picked interests': 'Picked their interests',
+  'cleared interests': 'Cleared their interests (For you shows everything)',
 };
 const activityText = (x) => {
   const by = x.by || 'a parent';
@@ -244,6 +246,9 @@ async function loadAudit(id) {
     </form>
     <p class="cr-msg" id="fam-msg" role="status" aria-live="polite"></p>
     ${timeBox(k, time.kids[k.id])}
+    <h3 class="fam-h">Interests</h3>
+    <p class="fam-likes">${(a.interests || []).length ? a.interests.map((t) => `<span class="fam-like">${esc(t)}</span>`).join('') : `<span class="cr-empty">${a.interestsChosen ? 'None picked, so For you shows everything.' : 'Not picked yet. Mosaic asks the first time they open Home.'}</span>`}</p>
+    <p class="cr-sub">${esc(k.displayName)} picks these, and can change them from Me. They only change the order of For you: tiles from these topics come first. They never show anything your filters below hide.</p>
     <div class="fam-filters" id="fam-filters"></div>
     <div class="fam-parents" id="fam-parents"></div>
 
@@ -267,7 +272,7 @@ async function loadAudit(id) {
     <h3 class="fam-h">Activity</h3>
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
       const what = activityText(x);
-      const detail = x.title || (x.tile && tileName(x.tile)) || '';
+      const detail = x.title || (x.tile && tileName(x.tile)) || (x.topics?.length ? x.topics.join(', ') : '');
       return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.site ? ` → ${esc(x.site)}` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
     }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
 

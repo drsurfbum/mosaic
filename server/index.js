@@ -16,6 +16,7 @@ import { openDb } from './db.js';
 import { createMcp } from './mcp.js';
 import { normalizeDomain, linkAllowed } from './safety.js';
 import { filterForViewer, createKidFilters } from './kid-filters.js';
+import { createInterests } from './interests.js';
 import { createAccounts, userView, displayName } from './accounts.js';
 import { createScreenTime } from './screen-time.js';
 import { createCoParents } from './coparents.js';
@@ -337,6 +338,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   });
   const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
   const kidFilters = createKidFilters({ S, db, str, httpError, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a) });
+  const interests = createInterests({ S, db, str, httpError, readJson, send, needUser, userView, logActivity: (...a) => accounts.logActivity(...a) });
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
@@ -373,6 +375,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if ((await beta.route(req, res, url)) !== false) return;
     if ((await myBoards.route(req, res, url)) !== false) return;
     if ((await kidFilters.route(req, res, url)) !== false) return;
+    if ((await interests.route(req, res, url)) !== false) return;
 
     if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);

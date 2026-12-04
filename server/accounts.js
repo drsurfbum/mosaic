@@ -7,6 +7,7 @@
 // shared (including ones the filter turned down), and a log of their activity.
 import crypto from 'node:crypto';
 import { AGE_BANDS } from './kid-filters.js';
+import { interestsFor } from './interests.js';
 
 export const ROLES = ['admin', 'curator', 'parent', 'kid'];
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
@@ -25,6 +26,8 @@ export function userView(u) {
     ...(u.username ? { username: u.username } : {}),
     displayName: displayName(u),
     saved: u.saved || [],
+    interests: u.interests || [],
+    interestsChosen: !!u.interestsSet,
   };
 }
 
@@ -107,6 +110,8 @@ export function createAccounts(ctx) {
   function kidAudit(kid, viewer) {
     return {
       kid: kidSummary(kid),
+      interests: interestsFor(S, kid),
+      interestsChosen: !!kid.interestsSet,
       saved: (kid.saved || []).map((id) => {
         const p = S.content.pins.find((x) => x.id === id);
         return p ? { id, title: p.title, category: p.category, image: p.image || '', shown: p.visible !== false } : { id, title: '(removed tile)', category: '', image: '', shown: false };
