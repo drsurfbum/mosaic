@@ -168,10 +168,23 @@ await step('importing the same feed again skips duplicates', async () => {
   assert.equal(r.json.import.duplicates, 5);
 });
 
-await step('a curator can’t approve held items', async () => {
+await step('a held picture isn’t approved by the plain Approve button', async () => {
   const r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [byTitle('Button art').id] } });
   assert.equal(r.json.approved, 0);
-  assert.match(r.json.results[0].reasons[0], /only the admin/);
+  assert.match(r.json.results[0].reasons[0], /Approve anyway/);
+  const held = (await curator('/api/curator/inbox?status=held')).json.items.map((x) => x.title).sort();
+  assert.deepEqual(held, ['Button art', 'Wine cork reindeer']);
+  assert.equal(byTitle('Button art').pictureHeld, true);
+  assert.equal(byTitle('Wine cork reindeer').pictureHeld, false);
+});
+
+await step('held words must be changed, and the new words are checked', async () => {
+  const id = byTitle('Wine cork reindeer').id;
+  let r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], overrides: { [id]: 'Fine for kids' } } });
+  assert.equal(r.json.approved, 0);
+  assert.match(r.json.results[0].reasons[0], /never allows/);
+  r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], edits: { [id]: { title: 'Cork reindeer', description: 'Save your corks' } } } });
+  assert.equal(r.json.approved, 1, JSON.stringify(r.json));
 });
 
 await step('bulk approve into a new board with title edits', async () => {
@@ -193,21 +206,35 @@ await step('approving an edit that trips the word filter is refused', async () =
   assert.match(r.json.results[0].reasons[0], /Already decided/);
 });
 
-await step('admin can approve a held item only on purpose', async () => {
+await step('a curator can approve a held picture anyway, and it’s logged with the reason', async () => {
   const id = byTitle('Button art').id;
-  let r = await admin('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id] } });
+  let r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], overrides: { [id]: '   ' } } });
   assert.equal(r.json.approved, 0);
-  r = await admin('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], override: true, topic: 'Crafts' } });
+  r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], overrides: { [id]: 'The check misread it' }, topic: 'Crafts' } });
   assert.equal(r.json.approved, 1);
+  const done = (await curator('/api/curator/inbox?status=approved')).json.items.find((x) => x.id === id);
+  assert.equal(done.override.why, 'The check misread it');
+  assert.ok(done.override.name);
+  const log = (await admin('/api/admin/curators')).json.log;
+  const e = log.find((x) => x.action === 'approved held');
+  assert.equal(e.why, 'The check misread it');
+  assert.deepEqual(e.reasons, ['Shows a phone number.']);
+  const c = (await admin('/api/content')).json;
+  assert.ok(c.pins.some((p) => p.title === 'Button art'));
 });
 
 await step('skip removes from the waiting list', async () => {
   const id = byTitle('Wine cork reindeer').id;
-  const r = await curator('/api/curator/inbox/skip', { method: 'POST', body: { ids: [id] } });
+  let r = await curator('/api/curator/inbox/skip', { method: 'POST', body: { ids: [id] } });
+  assert.equal(r.json.skipped, 0);
+  await app.inbox.whenIdle();
+  r = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'addresses', items: [{ image: `${base}/pic/40.png`, title: 'Odd one' }] } });
+  const odd = (await curator('/api/curator/inbox')).json.items.find((x) => x.title === 'Odd one');
+  r = await curator('/api/curator/inbox/skip', { method: 'POST', body: { ids: [odd.id] } });
   assert.equal(r.json.skipped, 1);
   const inbox = (await curator('/api/curator/inbox')).json;
   assert.equal(inbox.items.length, 0);
-  assert.equal(inbox.counts.approved, 4);
+  assert.equal(inbox.counts.approved, 5);
   assert.equal(inbox.counts.skipped, 1);
 });
 

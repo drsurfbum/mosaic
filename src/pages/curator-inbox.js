@@ -13,6 +13,12 @@ let edits = {};
 let message = null; // { kind, text }
 let barMessage = null; // { kind, text }: what Approve/Skip said, shown in the bar the curator is looking at
 let needs = {}; // id -> ['title' | 'topic']: chosen pictures that can't be approved yet
+let overriding = null; // the held picture whose "Why is it OK?" choices are open
+// Quick reasons for approving a picture the check held back. One tap approves it.
+const WHY = ['It’s fine for kids', 'The check misread the picture'];
+// Reasons already given for held pictures that still need a title or topic, so pressing
+// Approve once those are filled in finishes the job.
+let pendingWhy = {};
 // The bar's choices. Kept here because the page redraws each time a picture is ticked, and the
 // dropdowns used to jump back to "No board" / "Keep each one's topic" when it did.
 let bar = { topic: '', boardId: '', newBoard: '' };
@@ -58,7 +64,9 @@ export function bookmarklet() {
 function screenBadge(it) {
   if (it.wordReasons.length || (it.screen.state === 'done' && !it.screen.ok)) {
     const reasons = [...it.wordReasons, ...(it.screen.reasons || [])];
-    return `<p class="cu-why"><b>Held back.</b> ${reasons.map(esc).join(' ')}</p>`;
+    const by = it.wordReasons.length && it.pictureHeld ? 'the word filter and the picture check' : it.pictureHeld ? 'the picture check' : 'the word filter';
+    const fix = it.status === 'waiting' && it.wordReasons.length ? ' Change the words above, then approve it.' : '';
+    return `<p class="cu-why"><b>Held back by ${by}.</b> ${reasons.map(esc).join(' ')}${fix}</p>`;
   }
   if (it.screen.state === 'pending') return '<p class="ib-badge">Checking the picture…</p>';
   if (it.screen.state === 'done') return '<p class="ib-badge ib-ok">Picture checked</p>';
@@ -67,6 +75,23 @@ function screenBadge(it) {
 }
 
 const NEED_TEXT = { title: 'Add a title', topic: 'Choose a topic' };
+
+// A trusted person can overrule the picture check: look, then say why it's fine.
+function overrideBox(it) {
+  if (it.status !== 'waiting' || !it.pictureHeld) return '';
+  const id = esc(it.id);
+  if (pendingWhy[it.id]) return `<p class="ib-badge ib-ok">Approving anyway: “${esc(pendingWhy[it.id])}”. Press Approve once it has a title and topic.</p>`;
+  if (overriding !== it.id) return `<button class="btn ib-anyway" data-anyway="${id}">Approve anyway</button>`;
+  return `
+  <div class="ib-why" role="group" aria-label="Why is it OK?">
+    <b>You looked, and it’s OK? Tap why:</b>
+    <div class="ib-why-chips">${WHY.map((w) => `<button class="ib-why-chip" data-why="${esc(w)}" data-for="${id}">${esc(w)}</button>`).join('')}</div>
+    <form class="ib-why-own" data-for="${id}"><input class="field" maxlength="300" placeholder="Or type why" aria-label="Why it’s OK"><button class="btn btn-gray" type="submit">Approve</button></form>
+    <button class="ad-link ib-why-x" data-anyway-cancel>Cancel</button>
+    <p class="ad-small">Your name and reason are saved in the activity log the admin sees.</p>
+  </div>`;
+}
+const overruled = (it) => (it.override ? `<p class="ib-badge ib-ok">Approved anyway by ${esc(it.override.name)}: “${esc(it.override.why)}”</p>` : '');
 
 function card(it, ctx) {
   const e = edits[it.id] || {};
@@ -86,6 +111,7 @@ function card(it, ctx) {
            <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>`
         : `<b>${esc(it.title)}</b>${it.description ? `<span class="ad-small ib-cap">${esc(it.description)}</span>` : ''}<span class="ad-small">${esc(it.topic || '')}</span>`}
       ${screenBadge(it)}
+      ${overrideBox(it)}${overruled(it)}
       <p class="ad-small">From ${it.source ? `<a class="ad-link" href="${esc(it.source)}" target="_blank" rel="noopener noreferrer">${esc(it.sourceName || 'the web')}</a>` : esc(it.sourceName || 'an upload')}</p>
     </div>
   </article>`;
@@ -93,10 +119,10 @@ function card(it, ctx) {
 
 export function inboxView(ctx) {
   const c = state.counts;
-  const chips = [['waiting', `Waiting (${c.waiting ?? 0})`], ['approved', 'Approved'], ['skipped', 'Skipped']];
+  const chips = [['waiting', `Waiting (${c.waiting ?? 0})`], ...(c.held || state.status === 'held' ? [['held', `Held back (${c.held ?? 0})`]] : []), ['approved', 'Approved'], ['skipped', 'Skipped']];
   const shown = state.items;
   const nSel = [...selected].filter((id) => shown.some((x) => x.id === id)).length;
-  const hasBar = state.status === 'waiting' && shown.length > 0;
+  const hasBar = (state.status === 'waiting' || state.status === 'held') && shown.length > 0;
   const notice = (m) => (m ? `<div class="cu-notice cu-${m.kind}" role="status">${esc(m.text)}</div>` : '');
   return `
   ${notice(message)}
@@ -140,22 +166,21 @@ export function inboxView(ctx) {
   </section>
 
   <div class="cu-chips ib-tabs" role="tablist">${chips.map(([k, l]) => `<button class="cu-chip ${state.status === k ? 'is-on' : ''}" role="tab" aria-selected="${state.status === k}" data-status="${k}">${l}</button>`).join('')}
-    ${c.held ? `<span class="ad-small ib-heldnote">${plural(c.held, 'picture')} held back${ctx.me.role === 'admin' ? '' : ' (only the admin can approve these)'}</span>` : ''}
+    ${c.held && state.status !== 'held' ? `<span class="ad-small ib-heldnote">${plural(c.held, 'picture')} held back. If one is fine, press Approve anyway on it.</span>` : ''}
   </div>
 
   ${hasBar ? '' : notice(barMessage)}
   ${hasBar ? `
   <div class="cu-batch-bar ib-bar">
-    <label class="ib-all"><input type="checkbox" id="ib-all" ${nSel && nSel >= shown.filter((x) => !x.held).length ? 'checked' : ''}> Select all</label>
+    <label class="ib-all"><input type="checkbox" id="ib-all" ${nSel && shown.some((x) => !x.held) && nSel >= shown.filter((x) => !x.held).length ? 'checked' : ''}> Select all</label>
     <label class="ad-field"><span>Topic for chosen (optional)</span><select class="field" id="ib-topic">${ctx.topicOptions(bar.topic, { blank: 'Keep each one’s topic' })}</select></label>
     <label class="ad-field"><span>Add to board</span><select class="field" id="ib-board">${ctx.boardOptions(bar.newBoard ? '' : bar.boardId)}${bar.newBoard ? `<option value="__named" selected>New: ${esc(bar.newBoard)}</option>` : ''}<option value="__new">＋ New board…</option></select></label>
-    ${ctx.me.role === 'admin' && c.held ? '<label class="ib-all"><input type="checkbox" id="ib-override"> Approve held pictures too</label>' : ''}
     <button class="btn btn-red" data-act="approve" ${nSel ? '' : 'disabled'}>Approve ${nSel || ''}</button>
     <button class="btn btn-gray" data-act="skip" ${nSel ? '' : 'disabled'}>Skip ${nSel || ''}</button>
     ${barMessage ? `<div class="ib-bar-msg cu-${barMessage.kind}" role="status"><span>${esc(barMessage.text)}</span>${Object.keys(needs).some((id) => selected.has(id)) ? '<button class="ib-showme" data-act="show-need">Show me</button>' : ''}<button class="ib-bar-x" data-act="bar-x" aria-label="Close">×</button></div>` : ''}
   </div>` : ''}
 
-  <div class="cu-drafts ib-grid">${state.loaded ? (shown.map((it) => card(it, ctx)).join('') || `<p class="ad-empty cu-span">${state.status === 'waiting' ? 'Nothing waiting. Bring some pictures in above.' : 'Nothing here yet.'}</p>`) : '<p class="ad-empty cu-span">Loading…</p>'}</div>
+  <div class="cu-drafts ib-grid">${state.loaded ? (shown.map((it) => card(it, ctx)).join('') || `<p class="ad-empty cu-span">${state.status === 'waiting' ? 'Nothing waiting. Bring some pictures in above.' : state.status === 'held' ? 'Nothing held back.' : 'Nothing here yet.'}</p>`) : '<p class="ad-empty cu-span">Loading…</p>'}</div>
 
   ${state.imports.length ? `<section class="ad-card" style="margin-top:24px"><h3>Recent imports</h3><ul class="ad-log">${state.imports.slice(0, 10).map((i) => `<li>${esc(new Date(i.at).toLocaleString())} · <b>${esc(i.label)}</b> by ${esc(i.name)}: ${plural(i.added, 'new picture')}${i.duplicates ? `, ${i.duplicates} already on Mosaic` : ''}${i.failed ? `, ${i.failed} couldn’t be copied` : ''}${i.held ? `, ${i.held} held back` : ''}</li>`).join('')}</ul></section>` : ''}`;
 }
@@ -196,7 +221,8 @@ export function bindInbox(ctx) {
     needs = {};
     try { await fn(); } catch (err) { if (inBar) barMessage = { kind: 'bad', text: err.message }; else message = { kind: 'bad', text: err.message }; }
     busy('');
-    state.status = 'waiting';
+    // Bringing pictures in shows the waiting list; approving keeps the "Held back" list open.
+    if (!(inBar && state.status === 'held')) state.status = 'waiting';
     await load(ctx);
   }
 
@@ -256,8 +282,8 @@ export function bindInbox(ctx) {
     });
   }
 
-  root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { state.status = b.dataset.status; selected.clear(); state.loaded = false; ctx.rerender(); load(ctx); }));
-  root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('change', () => { if (b.checked) selected.add(b.dataset.pick); else selected.delete(b.dataset.pick); ctx.rerender(); }));
+  root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { state.status = b.dataset.status; selected.clear(); overriding = null; state.loaded = false; ctx.rerender(); load(ctx); }));
+  root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('change', () => { if (b.checked) selected.add(b.dataset.pick); else { selected.delete(b.dataset.pick); delete pendingWhy[b.dataset.pick]; } ctx.rerender(); }));
   root.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('input', () => {
     (edits[b.dataset.title] ||= {}).title = b.value;
     // Once a marked picture has its title, take the title mark off without redrawing (that
@@ -280,10 +306,9 @@ export function bindInbox(ctx) {
     ctx.rerender();
   }));
   const all = document.getElementById('ib-all');
-  // "Select all" leaves held pictures out unless the admin chose to approve those too.
+  // "Select all" leaves held pictures out: each of those needs its own look (Approve anyway).
   if (all) all.addEventListener('change', () => {
-    const withHeld = !!document.getElementById('ib-override')?.checked;
-    selected = all.checked ? new Set(state.items.filter((x) => withHeld || !x.held).map((x) => x.id)) : new Set();
+    selected = all.checked ? new Set(state.items.filter((x) => !x.held).map((x) => x.id)) : new Set();
     ctx.rerender();
   });
   const topicSel = document.getElementById('ib-topic');
@@ -332,15 +357,20 @@ export function bindInbox(ctx) {
     if (needs[id].includes('title')) art.querySelector('[data-title]')?.focus({ preventScroll: true });
   }
 
-  const approveBtn = root.querySelector('[data-act="approve"]');
-  if (approveBtn) approveBtn.addEventListener('click', () => {
-    const ids = [...selected];
-    const topic = topicSel?.value && topicSel.value !== '__new' ? topicSel.value : '';
+  const barTopic = () => (topicSel?.value && topicSel.value !== '__new' ? topicSel.value : '');
+
+  // Approve these pictures with the bar's topic and board. `overrides` is id -> why, for
+  // pictures the check held back that a person looked at and says are fine.
+  function approveIds(ids, given = {}) {
+    const topic = barTopic();
+    const overrides = { ...Object.fromEntries(ids.filter((id) => pendingWhy[id]).map((id) => [id, pendingWhy[id]])), ...given };
     // Find every chosen picture that still needs something, mark it, and say so right here in
     // the bar (the curator is usually scrolled far from the top of the page on a phone).
     needs = findNeeds(ids, topic);
     const flagged = Object.keys(needs);
     if (flagged.length) {
+      for (const id of flagged) selected.add(id);
+      Object.assign(pendingWhy, overrides);
       const nTitle = flagged.filter((id) => needs[id].includes('title')).length;
       const nTopic = flagged.filter((id) => needs[id].includes('topic')).length;
       const parts = [];
@@ -354,11 +384,10 @@ export function bindInbox(ctx) {
     needs = {};
     const boardId = bar.newBoard ? '' : bar.boardId;
     const newBoard = bar.newBoard;
-    const override = !!document.getElementById('ib-override')?.checked;
     run(`Approving ${plural(ids.length, 'picture')}…`, async () => {
-      const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, override, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
+      const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, overrides, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
       const failed = r.results.filter((x) => !x.ok);
-      for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; }
+      for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; if (overriding === x.id) overriding = null; delete pendingWhy[x.id]; }
       barMessage = failed.length
         ? { kind: 'bad', text: `${plural(r.approved, 'tile')} added to Mosaic. ${plural(failed.length, 'picture')} weren’t: ${[...new Set(failed.flatMap((x) => x.reasons || []))].join(' ')}` }
         : { kind: 'good', text: `${plural(r.approved, 'tile')} added to Mosaic. Kids can see ${r.approved === 1 ? 'it' : 'them'} now.` };
@@ -370,6 +399,20 @@ export function bindInbox(ctx) {
         if (made && r.approved) barMessage = { ...barMessage, text: `${barMessage.text} They’re on your new board “${newBoard}”.` };
       }
     }, true);
+  }
+
+  const approveBtn = root.querySelector('[data-act="approve"]');
+  if (approveBtn) approveBtn.addEventListener('click', () => approveIds([...selected]));
+
+  root.querySelectorAll('[data-anyway]').forEach((b) => b.addEventListener('click', () => { overriding = b.dataset.anyway; ctx.rerender(); }));
+  root.querySelector('[data-anyway-cancel]')?.addEventListener('click', () => { overriding = null; ctx.rerender(); });
+  root.querySelectorAll('[data-why]').forEach((b) => b.addEventListener('click', () => approveIds([b.dataset.for], { [b.dataset.for]: b.dataset.why })));
+  root.querySelector('.ib-why-own')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = e.target.querySelector('input');
+    const why = input.value.trim();
+    if (!why) { input.focus(); return; }
+    approveIds([e.target.dataset.for], { [e.target.dataset.for]: why });
   });
   root.querySelector('[data-act="show-need"]')?.addEventListener('click', showNeed);
   root.querySelector('[data-act="bar-x"]')?.addEventListener('click', () => { barMessage = null; ctx.rerender(); });
