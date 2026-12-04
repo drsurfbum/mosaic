@@ -17,6 +17,7 @@ import { createMcp } from './mcp.js';
 import { filterForVisitors, normalizeDomain, linkAllowed } from './safety.js';
 import { createAccounts, userView, displayName } from './accounts.js';
 import { createScreenTime } from './screen-time.js';
+import { createCoParents } from './coparents.js';
 import { autoReview, kidNote } from './moderation.js';
 import { createLocalizer } from './localize.js';
 import { createCurator } from './curator.js';
@@ -323,6 +324,12 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     publicUrl: String(publicUrl || '').replace(/\/+$/, ''),
     logActivity: (...a) => accounts.logActivity(...a),
   });
+  const coParents = createCoParents({
+    S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, sessionUser, startSession, throttleLogin, failedLogin, mailer, log, userView, displayName, newId,
+    publicUrl: String(publicUrl || '').replace(/\/+$/, ''),
+    logActivity: (...a) => accounts.logActivity(...a),
+    accounts,
+  });
   const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
@@ -355,6 +362,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       return send(res, 200, { ok: true });
     }
     if ((await accounts.route(req, res, url)) !== false) return;
+    if ((await coParents.route(req, res, url)) !== false) return;
     if ((await passwordReset.route(req, res, url)) !== false) return;
     if ((await beta.route(req, res, url)) !== false) return;
     if ((await myBoards.route(req, res, url)) !== false) return;

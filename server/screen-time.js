@@ -10,6 +10,8 @@
 // Gaps longer than GAP_MS (the app closed or the screen off) don't count. After BREAK_MS away
 // from Mosaic, a sitting that didn't lock starts over; a lock stays until a parent lifts it.
 // Admins can also be parents: they run the site and may have kids on it too.
+import { parentIdsOf, isParentOf } from './accounts.js';
+
 const isParentRole = (role) => role === 'parent' || role === 'admin';
 
 export const STEP_MIN = 15;
@@ -38,7 +40,8 @@ export function createScreenTime(ctx) {
     status,
   };
 
-  const parentOf = (kid) => S.users.find((u) => u.id === kid.parentId && isParentRole(u.role)) || null;
+  // All of a kid's parents (two parents can share a kid). Each has their own PIN; any of them unlocks.
+  const parentsOf = (kid) => parentIdsOf(kid).map((id) => S.users.find((u) => u.id === id && isParentRole(u.role) && !u.disabled)).filter(Boolean);
   const maxOf = (kid) => (validMinutes(kid.screenTime?.maxMin) ? kid.screenTime.maxMin : DEFAULT_MIN);
   const choices = (kid) => Array.from({ length: maxOf(kid) / STEP_MIN }, (_, i) => (i + 1) * STEP_MIN);
   const timer = (kid) => (kid.timer ||= { used: 0, limitMin: maxOf(kid), handoff: false, lastSeen: 0, locked: false });
@@ -46,14 +49,14 @@ export function createScreenTime(ctx) {
   function newSitting(kid, minutes, { handoff = false } = {}) {
     kid.timer = { used: 0, limitMin: minutes, handoff, lastSeen: st.now(), locked: false, started: st.now() };
   }
-  function lock(kid, why) {
+  function lock(kid, why, byId) {
     const t = timer(kid);
     if (t.locked) return;
     t.locked = true;
     t.lockedAt = st.now();
     t.why = why;
     const left = Math.max(0, Math.round((t.limitMin * 60e3 - t.used) / 60e3));
-    logActivity(kid, why === 'parent' ? 'locked by parent' : why === 'done' ? 'finished early' : 'time limit reached', why === 'done' ? { minutes: t.limitMin, minutesLeft: left } : { minutes: t.limitMin });
+    logActivity(kid, why === 'parent' ? 'locked by parent' : why === 'done' ? 'finished early' : 'time limit reached', why === 'done' ? { minutes: t.limitMin, minutesLeft: left } : { minutes: t.limitMin, ...(byId ? { byId } : {}) });
   }
 
   // Count time since this kid's device last checked in. Returns the kid's timer.
@@ -87,7 +90,7 @@ export function createScreenTime(ctx) {
       handoff: !!t.handoff,
       maxMin: maxOf(kid),
       choices: choices(kid),
-      pinSet: !!parentOf(kid)?.pinHash,
+      pinSet: parentsOf(kid).some((u) => u.pinHash),
       active: !t.locked && !!t.lastSeen && st.now() - t.lastSeen <= GAP_MS,
     };
   }
@@ -109,9 +112,10 @@ export function createScreenTime(ctx) {
     const now = st.now();
     const t = pinTries.get(key) || { n: 0, until: 0 };
     if (t.until > now) throw httpError(429, 'Too many wrong PINs. Wait a few minutes and try again.');
-    const parent = parentOf(kid);
-    if (!parent?.pinHash) throw httpError(409, 'No parent PIN is set yet. A parent can set one in My family.');
-    if (!PIN.test(String(pin || '')) || !checkPassword(String(pin), parent.pinHash)) {
+    const withPin = parentsOf(kid).filter((u) => u.pinHash);
+    if (!withPin.length) throw httpError(409, 'No parent PIN is set yet. A parent can set one in My family.');
+    const parent = PIN.test(String(pin || '')) ? withPin.find((u) => checkPassword(String(pin), u.pinHash)) : null;
+    if (!parent) {
       t.n += 1;
       if (t.n >= PIN_TRIES) { t.n = 0; t.until = now + PIN_WAIT_MS; }
       pinTries.set(key, t);
@@ -162,10 +166,10 @@ export function createScreenTime(ctx) {
       if (u.role !== 'kid') throw httpError(403, 'This is for kids’ accounts.');
       const b = await readJson(req);
       const minutes = minutesFrom(b, u);
-      checkPin(u, b.pin);
+      const byParent = checkPin(u, b.pin);
       const wasLocked = !!timer(u).locked;
       newSitting(u, minutes, { handoff: minutes < maxOf(u) });
-      logActivity(u, wasLocked ? 'unlocked with parent PIN' : 'time limit set with parent PIN', { minutes });
+      logActivity(u, wasLocked ? 'unlocked with parent PIN' : 'time limit set with parent PIN', { minutes, byId: byParent.id });
       db.save();
       return send(res, 200, { time: status(u) });
     }
@@ -192,13 +196,13 @@ export function createScreenTime(ctx) {
     if (p === '/api/family/time' && m === 'GET') {
       const u = needUser(req);
       if (!isParentRole(u.role)) throw httpError(403, 'Your account can’t do that.');
-      const kids = S.users.filter((k) => k.role === 'kid' && k.parentId === u.id);
+      const kids = S.users.filter((k) => isParentOf(k, u));
       return send(res, 200, { pinSet: !!u.pinHash, kids: Object.fromEntries(kids.map((k) => [k.id, status(k)])) });
     }
     if ((mm = p.match(/^\/api\/family\/kids\/([a-z0-9]+)\/time$/)) && m === 'POST') {
       const parent = needUser(req);
       if (!isParentRole(parent.role)) throw httpError(403, 'Your account can’t do that.');
-      const kid = S.users.find((k) => k.id === mm[1] && k.role === 'kid' && k.parentId === parent.id);
+      const kid = S.users.find((k) => k.id === mm[1] && isParentOf(k, parent));
       if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
       const b = await readJson(req);
       const action = str(b.action, 20);
@@ -210,15 +214,15 @@ export function createScreenTime(ctx) {
         const t = timer(kid);
         if (!t.locked) t.limitMin = t.handoff ? Math.min(t.limitMin, minutes) : minutes;
         if (!t.locked && t.used >= t.limitMin * 60e3) lock(kid, 'time');
-        logActivity(kid, 'time limit changed by parent', { minutes });
+        logActivity(kid, 'time limit changed by parent', { minutes, byId: parent.id });
       } else if (action === 'start') {
         const minutes = minutesFrom(b, kid);
         const wasLocked = !!timer(kid).locked;
         newSitting(kid, minutes, { handoff: minutes < maxOf(kid) });
         kid.timer.lastSeen = 0; // the clock starts when they open Mosaic
-        logActivity(kid, wasLocked ? 'unlocked by parent' : 'time limit set by parent', { minutes });
+        logActivity(kid, wasLocked ? 'unlocked by parent' : 'time limit set by parent', { minutes, byId: parent.id });
       } else if (action === 'lock') {
-        lock(kid, 'parent');
+        lock(kid, 'parent', parent.id);
       } else {
         throw httpError(400, 'Unknown screen time action.');
       }
