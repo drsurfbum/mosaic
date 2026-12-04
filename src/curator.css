@@ -139,3 +139,46 @@ body { background: #fbfbf9; }
 .cu-mi.is-pri b { display: block; color: #4a2fd1; }
 .cu-mi small { display: block; font-size: 13px; color: var(--text-2); }
 @media (max-width: 767px) { .cu-me-n { display: none; } }
+
+/* More pictures, how-to steps and video (curator-rich.js) */
+.cu-rich { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cu-rich-sum { font-size: 13px; font-weight: 600; background: #efeaff; color: #4b2fc9; border-radius: 999px; padding: 3px 10px; }
+.cu-badge { position: absolute; left: 8px; bottom: 8px; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; }
+.cu-tag-rich { background: #efeaff; color: #4b2fc9; }
+.cu-rd h2 { margin-bottom: 4px; }
+.cu-rd-s { border-top: 1px solid #ecece8; padding: 16px 0; }
+.cu-rd-s h3 { font-size: 17px; margin-bottom: 4px; }
+.cu-rd-s h3 small { font-size: 13px; font-weight: 500; color: var(--text-2); margin-left: 6px; }
+.cu-rd-pics { display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 4px; }
+.cu-rd-pic { flex: none; position: relative; width: 112px; margin: 0; }
+.cu-rd-pic img { width: 112px; height: 140px; object-fit: cover; border-radius: 12px; display: block; background: var(--tile); }
+.cu-rd-pic.is-cover img { outline: 3px solid #000; outline-offset: -3px; }
+.cu-rd-pic figcaption { position: absolute; left: 6px; top: 6px; background: #000; color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+.cu-rd-pb { display: flex; justify-content: space-between; margin-top: 4px; }
+.cu-rd-pb button, .cu-rd-sb button { width: 30px; height: 30px; border-radius: 50%; background: var(--btn-gray); font-size: 14px; color: #000; }
+.cu-rd-add { flex: none; width: 112px; height: 140px; border: 2px dashed #cfcfc8; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 28px; cursor: pointer; }
+.cu-rd-add span { font-size: 13px; font-weight: 600; }
+.cu-rd-fetch { display: flex; gap: 8px; margin: 10px 0; }
+.cu-rd-fetch .field { flex: 1; min-width: 0; }
+.cu-rd-steps { list-style: none; margin: 8px 0 12px; padding: 0; counter-reset: st; display: flex; flex-direction: column; gap: 10px; }
+.cu-rd-step { counter-increment: st; display: grid; grid-template-columns: 88px 1fr auto; gap: 10px; align-items: start; background: #fafaf7; border: 1px solid #ecece8; border-radius: 12px; padding: 10px; position: relative; }
+.cu-rd-step::before { content: counter(st); position: absolute; left: -8px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: #000; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.cu-rd-simg { position: relative; }
+.cu-rd-simg img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; display: block; }
+.cu-rd-simg .cu-x { top: 4px; right: 4px; width: 24px; height: 24px; font-size: 11px; }
+.cu-rd-sadd { width: 88px; height: 88px; border: 2px dashed #cfcfc8; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; }
+.cu-rd-sb { display: flex; flex-direction: column; gap: 4px; }
+.cu-rd-credit { margin-top: 12px; }
+.cu-rd-video { width: 100%; max-height: 360px; border-radius: 12px; background: #000; margin: 8px 0; }
+.cu-rd-msg:empty { display: none; }
+.cu-rd-msg { background: #f4f1ff; border-radius: 8px; padding: 8px 10px; }
+.cu-wait { background: #fff8e8; border: 1px solid #f0dca8; border-radius: var(--r); padding: 12px 16px; margin-bottom: 8px; }
+.cu-wait h3 { font-size: 16px; margin-bottom: 8px; }
+.cu-wait-i { display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.cu-wait-i img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+@media (max-width: 767px) {
+  .cu-rd-step { grid-template-columns: 64px 1fr; }
+  .cu-rd-simg img, .cu-rd-sadd { width: 64px; height: 64px; }
+  .cu-rd-sb { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
+  .cu-rd-fetch { flex-direction: column; }
+}

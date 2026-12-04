@@ -266,7 +266,7 @@ const views = {
 
   queue() {
     return `
-    <div class="ad-head"><div><h2>Review queue</h2><p>Tiles shared by kids and parents. Only the person who shared a tile (and their parent) can see it until you approve it. Tiles the content filter turned down are under “Not approved”.</p></div></div>
+    <div class="ad-head"><div><h2>Review queue</h2><p>Tiles shared by kids and parents, and curators’ video tiles (watch each one with the sound on before approving). Only the person who shared a tile (and their parent) can see it until you approve it. Tiles the content filter turned down are under “Not approved”.</p></div></div>
     <div class="ad-bar">${[['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Not approved']].map(([k, l]) => `<button class="btn ${queueStatus === k ? 'btn-red' : 'btn-gray'}" data-qstatus="${k}">${l}${queueCounts[k] ? ` (${queueCounts[k]})` : ''}</button>`).join('')}</div>
     <div id="queue-list" class="ad-queue"><p class="ad-empty">Loading…</p></div>`;
   },
@@ -446,6 +446,21 @@ function filterReasons(reasons) {
   return [...by].map(([label, words]) => `${label} (${words.join(', ')})`).join('; ');
 }
 
+// The pictures (and video) on a tile waiting for review: all of them, so nothing is missed.
+function queueMedia(s) {
+  const p = s.pin;
+  const more = [...(p.pictures || [])];
+  const stills = p.video ? p.frames || [] : [];
+  return `<div class="ad-q-media">
+    ${p.video
+      ? `<video src="${esc(safeUrl(p.video))}" poster="${esc(safeUrl(p.image))}" controls playsinline preload="metadata"></video>
+         <p class="ad-small">Watch it all the way through, with the sound on.</p>`
+      : `<img alt="" src="${esc(safeUrl(p.image))}">`}
+    ${more.length || p.video ? `<div class="ad-q-thumbs">${p.video ? `<img alt="Cover" title="Cover" src="${esc(safeUrl(p.image))}">` : ''}${more.map((u) => `<img alt="" src="${esc(safeUrl(u))}">`).join('')}</div>` : ''}
+    ${stills.length ? `<p class="ad-small">Stills from the video (checked by the picture check):</p><div class="ad-q-thumbs">${stills.map((u) => `<img alt="" src="${esc(safeUrl(u))}">`).join('')}</div>` : ''}
+  </div>`;
+}
+
 async function loadQueue() {
   const el = document.getElementById('queue-list');
   if (!el) return;
@@ -454,14 +469,15 @@ async function loadQueue() {
     queueCounts = counts;
     el.innerHTML = submissions.length
       ? submissions.map((s) => `
-        <article class="ad-q" data-sub="${esc(s.id)}">
-          <img alt="" src="${esc(safeUrl(s.pin.image))}">
+        <article class="ad-q${s.pin.video ? ' is-video' : ''}" data-sub="${esc(s.id)}">
+          ${queueMedia(s)}
           <div class="ad-q-b">
             ${s.status === 'pending'
               ? `<label class="ad-field"><span>Title</span><input class="field" data-q-title value="${esc(s.pin.title)}"></label>
                  <label class="ad-field"><span>Topic</span><input class="field" data-q-cat list="q-cats" value="${esc(s.pin.category)}"></label>`
               : `<h3>${esc(s.pin.title)}</h3><span class="ad-tag">${esc(s.pin.category)}</span>`}
             ${s.pin.description ? `<p class="ad-q-desc">${esc(s.pin.description)}</p>` : ''}
+            ${s.pin.steps?.length ? `<details class="ad-q-steps"><summary>${s.pin.steps.length} how-to steps</summary><ol>${s.pin.steps.map((st) => `<li>${st.image ? `<img alt="" src="${esc(safeUrl(st.image))}">` : ''}${esc(st.text)}</li>`).join('')}</ol>${s.pin.credit ? `<p class="ad-small">Idea from ${esc(s.pin.credit)}</p>` : ''}</details>` : ''}
             ${s.pin.link ? `<p class="ad-small">Link: <a href="${esc(safeUrl(s.pin.link))}" target="_blank" rel="noopener noreferrer">${esc(s.pin.link)}</a></p>` : ''}
             <p class="ad-small">Shared by ${esc(s.sharedBy || 'someone')} on ${new Date(s.created).toLocaleString()}</p>
             ${s.auto?.blocked ? `<p class="ad-filter-note">Turned down by the content filter: ${esc(filterReasons(s.auto.reasons))}</p>` : ''}
@@ -469,7 +485,8 @@ async function loadQueue() {
             ${s.screen?.state === 'done' && s.screen.ok ? '<p class="ad-small">Picture check: nothing worrying found. Still look at it yourself.</p>' : ''}
             ${s.screen?.state === 'pending' ? '<p class="ad-small">Picture check still running…</p>' : ''}
             ${s.status === 'pending'
-              ? `<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-red" data-approve>Approve</button><button class="btn btn-gray" data-reject>Don’t approve</button></div>`
+              ? `${s.pin.video ? '<label class="check ad-q-watched"><input type="checkbox" data-watched> I watched the whole video with the sound on, and it’s fine for kids</label>' : ''}
+                 <div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-red" data-approve ${s.pin.video ? 'disabled' : ''}>Approve</button><button class="btn btn-gray" data-reject>Don’t approve</button></div>`
               : `<p class="ad-small">${s.status === 'approved' ? 'Approved: on the site' : `Not approved${s.note ? `: ${esc(s.note)}` : ''}`}</p>
                  ${s.status === 'rejected' && s.auto?.blocked ? '<div class="ad-bar" style="margin:8px 0 0"><button class="btn btn-gray" data-approve>The filter got it wrong: approve</button></div>' : ''}`}
           </div>
@@ -477,6 +494,8 @@ async function loadQueue() {
       : `<p class="ad-empty">${queueStatus === 'pending' ? 'Nothing waiting for review.' : 'Nothing here yet.'}</p>`;
     el.querySelectorAll('[data-sub]').forEach((card) => {
       const id = card.dataset.sub;
+      // A video can only be approved once someone has watched it through.
+      card.querySelector('[data-watched]')?.addEventListener('change', (e) => { card.querySelector('[data-approve]').disabled = !e.target.checked; });
       card.querySelector('[data-approve]')?.addEventListener('click', async () => {
         try {
           await saving;

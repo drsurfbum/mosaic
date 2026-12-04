@@ -131,6 +131,8 @@ function showLock() {
   panel?.remove(); panel = null;
   if (!document.body) return;
   document.body.classList.add('st-locked');
+  // Nothing keeps playing behind the lock screen.
+  document.querySelectorAll('video, audio').forEach((v) => v.pause());
   if (!lockEl) window.dispatchEvent(new Event('mosaic:lockscreen'));
   const byParent = time.lockedBy === 'parent';
   const done = time.lockedBy === 'done';

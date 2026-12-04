@@ -8,9 +8,16 @@
 //     blocked words; a match is refused with the reason, nothing is added
 //   - goes live right away, and the admin can hide or edit it like any other tile
 // Who added which tile is kept on the server only (state.curation), never sent to visitors.
+// Tiles can also carry more pictures (a carousel), how-to steps saved here, and a short
+// video. A video tile does not go live: it waits in the admin's review queue until a
+// person has watched it, because no automatic check can hear what is said in it.
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { checkContentBans, describeBans, BAN_CATEGORIES } from './content-bans.js';
-import { fetchImageToUploads, storeImage } from './fetch-image.js';
+import { fetchImageToUploads, storeImage, fetchPage } from './fetch-image.js';
+import { tileText, storeVideo, LOCAL_VIDEO, LOCAL_IMAGE, MAX_PICTURES, MAX_STEPS } from './tile-media.js';
+import { parseHowTo } from './howto.js';
 import { blockedMatcher } from './safety.js';
 
 const MAX_BATCH = 100;
@@ -19,7 +26,7 @@ const LOG_KEEP = 1000;
 export function createCurator(ctx) {
   const {
     S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId,
-    imageFetchOptions = {},
+    imageFetchOptions = {}, screenSubmission = () => {},
   } = ctx;
   S.curation ||= {};
   S.curationLog ||= [];
@@ -51,12 +58,11 @@ export function createCurator(ctx) {
 
   // Reasons a piece of text can't be added: fixed bans first, then the admin's blocked words.
   function problems(item) {
-    const bans = checkContentBans(item);
+    const text = [tileText(item), item.link].filter(Boolean).join(' \n ');
+    const bans = checkContentBans(text);
     const reasons = [];
     if (bans.blocked) reasons.push(`It mentions ${describeBans(bans.reasons)}, which Mosaic never allows.`);
-    const extra = blockedMatcher(S.content.settings?.blockedWords)(
-      [item.title, item.description, item.category, item.link].filter(Boolean).join(' \n '),
-    );
+    const extra = blockedMatcher(S.content.settings?.blockedWords)(text);
     if (extra.length) reasons.push(`It uses a blocked word from Feed rules (${extra.join(', ')}).`);
     return reasons;
   }
@@ -69,6 +75,31 @@ export function createCurator(ctx) {
     if (isLocalImage(s)) return s;
     if (/^https?:\/\//i.test(s)) return fetchImageToUploads(s, uploadsDir, imageFetchOptions);
     throw httpError(400, 'That picture address isn’t a web address.');
+  }
+
+  // Carousel pictures and step pictures, each stored here (web addresses are copied).
+  // Returns { pictures, steps, credit } ready for cleanPin, or throws with the reason.
+  async function localMedia(raw, prev = {}) {
+    const out = {};
+    if (raw.pictures !== undefined) {
+      const list = Array.isArray(raw.pictures) ? raw.pictures.filter((x) => typeof x === 'string' && x.trim()) : [];
+      if (list.length > MAX_PICTURES - 1) throw httpError(400, `A tile can have up to ${MAX_PICTURES} pictures.`);
+      out.pictures = [];
+      for (const x of list) out.pictures.push(await localImage(x));
+    } else if (prev.pictures) out.pictures = prev.pictures;
+    if (raw.steps !== undefined) {
+      const list = Array.isArray(raw.steps) ? raw.steps : [];
+      if (list.length > MAX_STEPS) throw httpError(400, `A tile can have up to ${MAX_STEPS} steps.`);
+      out.steps = [];
+      for (const s of list) {
+        if (!s || typeof s !== 'object') continue;
+        const text = str(s.text, 600);
+        const image = s.image ? await localImage(s.image) : '';
+        if (text || image) out.steps.push({ text, image });
+      }
+    } else if (prev.steps) out.steps = prev.steps;
+    out.credit = raw.credit !== undefined ? str(raw.credit, 120) : prev.credit || '';
+    return out;
   }
 
   const topics = () => (S.content.categories || []).filter((c) => c && c !== 'All');
@@ -95,6 +126,7 @@ export function createCurator(ctx) {
     const by = S.users.find((u) => u.id === c.by);
     return {
       id: p.id, title: p.title, category: p.category, image: p.image, description: p.description, link: p.link,
+      pictures: p.pictures || [], steps: p.steps || [], credit: p.credit || '', video: p.video || '',
       ratio: p.ratio, palette: p.palette, visible: p.visible !== false, added: c.at || null, addedBy: c.by ? displayName(by) : 'Starter content',
       mine: !!c.by && c.by === me.id,
       boards: S.content.boards.filter((b) => b.pins?.includes(p.id)).map((b) => b.id),
@@ -122,23 +154,52 @@ export function createCurator(ctx) {
     const category = str(raw.category, 60);
     if (!category) return { ok: false, reasons: ['Choose a topic.'] };
     const text = { title, description: str(raw.description, 2000), category, link: str(raw.link, 2000) };
-    const why = problems(text);
+    const stepsText = Array.isArray(raw.steps) ? raw.steps.map((s) => ({ text: str(s?.text, 600) })) : [];
+    const why = problems({ ...text, steps: stepsText, credit: str(raw.credit, 120) });
     if (why.length) {
       log(me, 'refused', { title, reasons: why });
       return { ok: false, reasons: why };
     }
     let image;
-    try { image = await localImage(raw.image); } catch (e) { return { ok: false, reasons: [e.message] }; }
+    let media;
+    try {
+      image = await localImage(raw.image);
+      media = await localMedia(raw);
+    } catch (e) { return { ok: false, reasons: [e.message] }; }
     const board = raw.boardId ? findBoard(String(raw.boardId)) : null;
     if (raw.boardId && !board) return { ok: false, reasons: ['That board no longer exists.'] };
-    const pin = cleanPin({ ...text, image, ratio: raw.ratio, id: undefined, visible: true }, S.content.pins.length + i);
+    const video = str(raw.video, 80);
+    if (video && !(LOCAL_VIDEO.test(video) && existsSync(path.join(uploadsDir, path.basename(video))))) return { ok: false, reasons: ['That video wasn’t uploaded. Choose it again.'] };
+    const frames = Array.isArray(raw.frames) ? raw.frames.filter((f) => LOCAL_IMAGE.test(f || '')) : [];
+    const pin = cleanPin({ ...text, ...media, image, ratio: raw.ratio, id: undefined, visible: true, ...(video ? { video, frames } : {}) }, S.content.pins.length + i);
     if (!pin) return { ok: false, reasons: ['That tile couldn’t be read.'] };
+    if (pin.video) {
+      // Videos wait for the admin: a person must watch (and listen to) every one.
+      const sub = {
+        id: newId('s'), userId: me.id, curator: true, boardId: board?.id || '', status: 'pending', note: '', created: Date.now(), pin, auto: { blocked: false, reasons: [] },
+      };
+      S.submissions.unshift(sub);
+      screenSubmission(sub);
+      log(me, 'sent video for review', { title });
+      return { ok: true, held: true, tile: { id: sub.id, title, image: pin.image, video: pin.video } };
+    }
     S.content.pins.unshift(pin);
     S.curation[pin.id] = { by: me.id, at: Date.now() };
     if (!S.content.categories.includes(category)) S.content.categories.push(category);
     if (board) addToBoard(board, pin.id);
     log(me, 'added', { tileId: pin.id, title });
     return { ok: true, tile: tileView(pin, me) };
+  }
+
+  // The admin approved a curator's video tile: it counts as theirs and joins their board.
+  function approvedVideo(sub, pin) {
+    delete pin.submittedBy;
+    S.curation[pin.id] = { by: sub.userId, at: Date.now() };
+    if (!S.content.categories.includes(pin.category)) S.content.categories.push(pin.category);
+    const board = sub.boardId ? findBoard(sub.boardId) : null;
+    if (board) addToBoard(board, pin.id);
+    const by = S.users.find((u) => u.id === sub.userId);
+    if (by) log(by, 'video approved', { tileId: pin.id, title: pin.title });
   }
 
   function makeBoard(me, title, category) {
@@ -211,7 +272,10 @@ export function createCurator(ctx) {
       const list = S.content.pins
         .filter((x) => (who === 'all' ? true : who === 'curated' ? !!S.curation[x.id] : S.curation[x.id]?.by === me.id))
         .filter((x) => !q || `${x.title} ${x.category} ${x.description}`.toLowerCase().includes(q));
-      return send(res, 200, { total: list.length, tiles: list.slice(0, 300).map((x) => tileView(x, me)) });
+      // Video tiles waiting for the admin to watch them (or turned down, with the note).
+      const waiting = S.submissions.filter((x) => x.curator && (who === 'mine' ? x.userId === me.id : true) && x.status !== 'approved')
+        .slice(0, 100).map((x) => ({ id: x.id, title: x.pin.title, image: x.pin.image, video: x.pin.video, status: x.status, note: x.note || '', created: x.created, mine: x.userId === me.id }));
+      return send(res, 200, { total: list.length, tiles: list.slice(0, 300).map((x) => tileView(x, me)), waiting });
     }
 
     // A picture from this computer: the raw bytes are the request body.
@@ -225,10 +289,41 @@ export function createCurator(ctx) {
       return send(res, 200, { url: await localImage(b.url) });
     }
 
+    // A short video from this computer, streamed to disk (MP4, MOV or WebM).
+    if (m === 'POST' && p === '/api/curator/videos') {
+      const r = await storeVideo(req, uploadsDir);
+      return send(res, 200, r);
+    }
+
+    // Pull the steps out of a craft or recipe page, as a draft the curator then edits.
+    // Step pictures are copied here straight away, so the curator previews exactly what
+    // kids would see.
+    if (m === 'POST' && p === '/api/curator/howto') {
+      const b = await readJson(req);
+      const address = str(b.url, 2000);
+      if (!/^https?:\/\//i.test(address)) throw httpError(400, 'Paste the address of the page with the instructions (it starts with https://).');
+      let html;
+      try { html = await fetchPage(address, imageFetchOptions); } catch (e) { throw httpError(e.status || 400, e.message); }
+      const draft = parseHowTo(html, address);
+      if (!draft.steps.length) throw httpError(422, 'Mosaic couldn’t find steps on that page. You can type them in instead.');
+      const copy = async (u) => { if (!u) return ''; try { return await localImage(u); } catch { return ''; } };
+      const steps = [];
+      for (let k = 0; k < draft.steps.length; k += 4) {
+        const part = draft.steps.slice(k, k + 4);
+        steps.push(...await Promise.all(part.map(async (s) => ({ text: s.text, image: await copy(s.image) }))));
+      }
+      return send(res, 200, { title: draft.title, credit: draft.credit, image: await copy(draft.image), steps, found: draft.found, reasons: problems({ title: draft.title, steps, credit: draft.credit }) });
+    }
+
     // Check text without adding anything (the page uses this to warn while typing).
     if (m === 'POST' && p === '/api/curator/check') {
       const b = await readJson(req);
-      return send(res, 200, { reasons: problems({ title: str(b.title, 200), description: str(b.description, 2000), category: str(b.category, 60), link: str(b.link, 2000) }) });
+      return send(res, 200, {
+        reasons: problems({
+          title: str(b.title, 200), description: str(b.description, 2000), category: str(b.category, 60), link: str(b.link, 2000),
+          credit: str(b.credit, 120), steps: Array.isArray(b.steps) ? b.steps.slice(0, MAX_STEPS).map((s) => ({ text: str(s?.text, 600) })) : [],
+        }),
+      });
     }
 
     if (m === 'POST' && p === '/api/curator/tiles') {
@@ -257,9 +352,17 @@ export function createCurator(ctx) {
         };
         if (!next.title) throw httpError(400, 'Give the tile a title.');
         if (!next.category) throw httpError(400, 'Choose a topic.');
-        const why = problems(next);
+        const media = await localMedia(b, pin);
+        // A new cover (for example one of the carousel pictures moved to the front).
+        if (b.image !== undefined) {
+          media.image = await localImage(b.image);
+          if (Number(b.ratio)) media.ratio = Number(b.ratio);
+        }
+        const why = problems({ ...next, ...media });
         if (why.length) { log(me, 'refused', { tileId: pin.id, title: next.title, reasons: why }); db.save(); throw httpError(422, why.join(' ')); }
-        const clean = cleanPin({ ...pin, ...next, visible: b.visible !== undefined ? !!b.visible : pin.visible });
+        const clean = cleanPin({ ...pin, ...next, ...media, visible: b.visible !== undefined ? !!b.visible : pin.visible });
+        // cleanPin leaves out fields that are now empty; drop them from the stored tile too.
+        for (const k of ['pictures', 'steps', 'credit']) if (!(k in clean)) delete pin[k];
         Object.assign(pin, clean, { id: pin.id });
         if (!S.content.categories.includes(pin.category)) S.content.categories.push(pin.category);
         if (Array.isArray(b.boards)) {
@@ -363,5 +466,5 @@ export function createCurator(ctx) {
     throw httpError(404, 'Not found.');
   }
 
-  return { handle, problems, addTile, needCurator, needAdmin, findBoard, topics, makeBoard, log, displayName };
+  return { handle, problems, addTile, approvedVideo, needCurator, needAdmin, findBoard, topics, makeBoard, log, displayName };
 }

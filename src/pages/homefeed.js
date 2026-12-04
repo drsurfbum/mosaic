@@ -12,6 +12,7 @@ import { api } from '../api.js';
 import { loadBoards, myBoards, addToBoard, dropTile, renameBoard, deleteBoard } from '../my-boards.js';
 import { relatedTiles, similarToSet, searchTiles, tilesInColor, isPick, curatorBoardsOf } from '../related.js';
 import { makeCanvas } from '../mz/canvas.js';
+import { heroMedia, stepsBlock, tileBadge } from '../mz/rich.js';
 
 const content = await loadContent();
 const user = currentUser();
@@ -85,6 +86,8 @@ function grid(list, { picks = [], loading = false } = {}) {
     img.src = srcOf(p);
     b.append(img);
     if (picks.includes(p.id)) b.append(h('span', 'mz-pick', 'Picked'));
+    const badge = tileBadge(p);
+    if (badge) b.append(badge);
     if (loading) setTimeout(() => b.classList.remove('is-wait'), 300 + i * 40);
     const k = heights.indexOf(Math.min(...heights));
     colEls[k].append(b);
@@ -191,7 +194,11 @@ function goBack() {
 function closeAll() {
   if (pushes > 0) { const n = pushes; pushes = 0; history.go(-n); } else { history.replaceState(null, '', location.pathname + location.search); route(); }
 }
+// Videos stop when their page is covered or closed, and when screen time runs out.
+const pauseVideos = (root = document) => root.querySelectorAll('video').forEach((v) => v.pause());
+window.addEventListener('mosaic:lockscreen', () => pauseVideos());
 function pushPage(hash, el) {
+  pauseVideos(pagesEl);
   el.classList.add('mz-pg');
   pagesEl.append(el);
   stack.push({ hash, el });
@@ -202,6 +209,7 @@ function pushPage(hash, el) {
 function popPage() {
   const top = stack.pop();
   if (!top) return;
+  pauseVideos(top.el);
   top.el.classList.remove('is-on');
   setTimeout(() => top.el.remove(), 320);
   if (!stack.length) { document.documentElement.classList.remove('mz-paged'); drawHome(); }
@@ -251,12 +259,14 @@ function tilePage(t) {
   const mini = new Image(); mini.className = 'mz-mini'; mini.alt = ''; mini.src = srcOf(t);
   bar.querySelector('.mz-bar-title').append(mini);
   const hero = h('div', 'mz-hero');
-  const big = new Image(); big.alt = t.title; big.src = srcOf(t);
+  // One picture, or a carousel of pictures and a video kids swipe through.
+  const media = heroMedia(t, srcOf(t));
   hero.style.background = t.palette?.[0] || '';
-  hero.append(big);
+  hero.append(media.el);
   const cap = h('div', 'mz-cap');
   cap.append(h('h1', null, t.title));
   if (t.description) cap.append(h('p', null, t.description));
+  if (t.credit && !t.steps?.length) cap.append(h('p', 'mz-credit', `Idea from ${t.credit}`));
   const chips = h('div', 'mz-chips');
   const topic = h('a', 'mz-chip', t.category); topic.href = `#search/q/${encodeURIComponent(t.category)}`;
   chips.append(topic);
@@ -272,6 +282,8 @@ function tilePage(t) {
   const sub = h('h2', 'mz-sub', 'More like this');
   sub.append(h('small', null, picks.length ? `${picks.length} picked by a curator, then ${plural(rel.length - picks.length, 'close match', 'close matches')}` : plural(rel.length, 'close match', 'close matches')));
   sc.append(hero, cap);
+  const how = stepsBlock(t);
+  if (how) sc.append(how);
   if (rel.length) sc.append(sub, grid(rel, { picks }));
   sc.append(endCard(rel.length ? 'That’s all the tiles like this one' : 'Nothing like this one yet', 'Want to wander around it?', ['Open the canvas', () => goTo(`#canvas/${t.id}`)]));
   const up = btn('mz-ib mz-up', '↑', () => sc.scrollTo({ top: 0, behavior: 'smooth' }), 'Back to the top');
