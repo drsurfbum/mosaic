@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { startApp, steps } from './test/harness.mjs';
-import { parseFeed, pinterestFeedUrl, pinterestBoard, pickAddress, isPinterestShortLink, canonicalFromHtml } from './feeds.js';
+import { parseFeed, pinterestFeedUrl, pinterestBoard, pickAddress, isPinterestShortLink, canonicalFromHtml, titleFrom, isCosmosUrl } from './feeds.js';
 import { followLink } from './fetch-image.js';
 import { imageSize } from './image-size.js';
 
@@ -22,6 +22,13 @@ const site = http.createServer((req, res) => {
       { n: 3, t: 'Sock puppet', d: 'Old socks' },
       { n: 4, t: 'Button art', d: 'Buttons' },
       { n: 9, t: 'Tall picture', d: '' },
+    ]));
+  }
+  if (req.url === '/captions.rss') {
+    res.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+    return res.end(feed('Caption board', [
+      { n: 30, t: '', d: 'Salt dough ornaments you can paint. Bake them low and slow #crafts' },
+      { n: 31, t: 'Leaf rubbings', d: 'Leaf rubbings' },
     ]));
   }
   if (req.url === '/short') { res.writeHead(301, { Location: `${base}/short2` }); return res.end(); }
@@ -85,6 +92,24 @@ await step('feeds: links pasted from the Pinterest phone app', async () => {
   assert.equal(pinterestBoard('https://www.pinterest.com/morgan/_saved/'), null);
   assert.equal(pinterestBoard('https://api.pinterest.com/url_shortener/6lESzBMc3/redirect/'), null);
   assert.equal(canonicalFromHtml('<link rel="canonical" href="https://www.pinterest.com/a/b/">'), 'https://www.pinterest.com/a/b/');
+});
+
+await step('feeds: pins without a title get one from their caption', async () => {
+  assert.equal(titleFrom('', 'Salt dough ornaments you can paint. Bake them low'), 'Salt dough ornaments you can paint.');
+  assert.equal(titleFrom('Kept', 'Something else'), 'Kept');
+  assert.equal(titleFrom('', '#diy #kids'), '');
+  assert.match(titleFrom('', 'a '.repeat(100)), /…$/);
+  const f = parseFeed('<rss><channel><item><title></title><description>&lt;img src="https://i.pinimg.com/236x/c.jpg"&gt;Rainbow toast for breakfast</description></item><item><title>Same words</title><description>&lt;img src="https://i.pinimg.com/236x/d.jpg"&gt;Same words</description></item></channel></rss>');
+  assert.equal(f.items[0].title, 'Rainbow toast for breakfast');
+  assert.equal(f.items[0].description, 'Rainbow toast for breakfast');
+  assert.equal(f.items[1].title, 'Same words');
+  assert.equal(f.items[1].description, '');
+});
+
+await step('Cosmos links are recognised (and never fetched)', async () => {
+  assert.ok(isCosmosUrl('https://www.cosmos.so/morgan/rainy-days'));
+  assert.ok(isCosmosUrl(pickAddress('cosmos.so/morgan/rainy-days')));
+  assert.ok(!isCosmosUrl('https://example.com/cosmos.so'));
 });
 
 await step('short links are followed to the board without loading Pinterest', async () => {
@@ -184,6 +209,23 @@ await step('skip removes from the waiting list', async () => {
   assert.equal(inbox.items.length, 0);
   assert.equal(inbox.counts.approved, 4);
   assert.equal(inbox.counts.skipped, 1);
+});
+
+await step('captions come in with the picture, and untitled pins borrow theirs', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: `${base}/captions.rss` } });
+  assert.equal(r.json.import.added, 2);
+  const got = (await curator('/api/curator/inbox')).json.items.filter((x) => x.importId === r.json.import.id);
+  const salt = got.find((x) => x.title === 'Salt dough ornaments you can paint.');
+  assert.ok(salt, JSON.stringify(got.map((x) => x.title)));
+  assert.match(salt.description, /Bake them low and slow/);
+  assert.ok(got.find((x) => x.title === 'Leaf rubbings'));
+  await curator('/api/curator/inbox/skip', { method: 'POST', body: { ids: got.map((x) => x.id) } });
+});
+
+await step('a Cosmos link explains how to bring those pictures in instead', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'Look at this https://www.cosmos.so/morgan/rainy-days' } });
+  assert.equal(r.status, 400);
+  assert.match(r.json.error || r.text, /Add to Mosaic button/);
 });
 
 await step('pictures from the browser button land in the inbox with their page', async () => {

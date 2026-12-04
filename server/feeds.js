@@ -32,6 +32,21 @@ const hostOf = (input) => { try { return new URL(input).hostname; } catch { retu
 export const isPinterestUrl = (input) => PIN_HOST.test(hostOf(input));
 // pin.it links are what the Pinterest phone app's Share > Copy link gives you.
 export const isPinterestShortLink = (input) => SHORT_HOST.test(hostOf(input));
+// Cosmos (cosmos.so) has no public feed or API, and its terms don't allow other apps to read it
+// automatically, so Mosaic never fetches Cosmos pages. Curators use the Add to Mosaic button there.
+export const isCosmosUrl = (input) => /(^|\.)cosmos\.so$/i.test(hostOf(input));
+
+// Many pins have a caption (description) but no title. Make a short title from the caption's first
+// sentence, so the picture arrives with words instead of a blank title box.
+export function titleFrom(title, description) {
+  const t = String(title || '').replace(/\s+/g, ' ').trim();
+  if (t) return t.slice(0, 200);
+  const d = String(description || '').replace(/\s+/g, ' ').replace(/(^|\s)#\S+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!d) return '';
+  let s = (/^(.{8,}?[.!?])(\s|$)/.exec(d) || [, d])[1];
+  if (s.length > 80) s = `${s.slice(0, 80).replace(/\s+\S*$/, '')}…`;
+  return s.replace(/^[\s\-–—:|]+/, '').trim();
+}
 
 // People paste from a phone's share sheet ("Check out this board on Pinterest! https://pin.it/…"),
 // or an address without https://. Pull out the web address.
@@ -39,7 +54,7 @@ export function pickAddress(text) {
   const t = String(text || '').trim();
   const m = /https?:\/\/[^\s<>"']+/i.exec(t);
   if (m) return m[0].replace(/[).,;:!?»”’]+$/, '');
-  const bare = /(?:^|\s)((?:[a-z0-9-]+\.)*(?:pinterest\.[a-z.]+|pin\.it)\/[^\s<>"']*)/i.exec(t);
+  const bare = /(?:^|\s)((?:[a-z0-9-]+\.)*(?:pinterest\.[a-z.]+|pin\.it|cosmos\.so)\/[^\s<>"']*)/i.exec(t);
   return bare ? `https://${bare[1].replace(/[).,;:!?»”’]+$/, '')}` : t;
 }
 
@@ -100,9 +115,12 @@ export function parseFeed(xml) {
     const fallback = image;
     image = bigger(image);
     const link = stripTags(tag(b, 'link')) || attr(b, 'link', 'href');
+    const description = stripTags(html).slice(0, 2000);
+    const rawTitle = stripTags(tag(b, 'title'));
     items.push({
-      title: stripTags(tag(b, 'title')).slice(0, 200),
-      description: stripTags(html).slice(0, 2000),
+      // Pinterest repeats the caption as the title, or leaves the title empty, for many pins.
+      title: titleFrom(rawTitle, description),
+      description: rawTitle && rawTitle === description ? '' : description,
       image,
       fallback: fallback !== image ? fallback : '',
       source: /^https?:\/\//i.test(link) ? link.slice(0, 2000) : '',
