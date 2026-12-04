@@ -11,6 +11,11 @@ let state = { status: 'waiting', items: [], counts: {}, imports: [], screening: 
 let selected = new Set();
 let edits = {};
 let message = null; // { kind, text }
+let barMessage = null; // { kind, text }: what Approve/Skip said, shown in the bar the curator is looking at
+let needs = {}; // id -> ['title' | 'topic']: chosen pictures that can't be approved yet
+// The bar's choices. Kept here because the page redraws each time a picture is ticked, and the
+// dropdowns used to jump back to "No board" / "Keep each one's topic" when it did.
+let bar = { topic: '', boardId: '', newBoard: '' };
 let collected = readCollected();
 let pollTimer = null;
 
@@ -58,16 +63,20 @@ function screenBadge(it) {
   return '';
 }
 
+const NEED_TEXT = { title: 'Add a title', topic: 'Choose a topic' };
+
 function card(it, ctx) {
   const e = edits[it.id] || {};
   const waiting = it.status === 'waiting';
+  const need = selected.has(it.id) ? needs[it.id] || [] : [];
   return `
-  <article class="cu-draft ib-card ${it.held ? 'is-bad' : ''} ${selected.has(it.id) ? 'is-picked' : ''}" data-id="${esc(it.id)}">
+  <article class="cu-draft ib-card ${it.held ? 'is-bad' : ''} ${selected.has(it.id) ? 'is-picked' : ''} ${need.length ? 'is-needs' : ''}" data-id="${esc(it.id)}">
     <label class="ib-pick">
       <div class="cu-draft-img"><img src="${esc(it.image)}" alt="" loading="lazy"></div>
       ${waiting ? `<input type="checkbox" class="ib-check" data-pick="${esc(it.id)}" ${selected.has(it.id) ? 'checked' : ''} aria-label="Choose ${esc(it.title || 'this picture')}">` : ''}
     </label>
     <div class="cu-draft-b">
+      ${need.length ? `<p class="ib-need" role="alert">${need.map((n) => NEED_TEXT[n]).join(' and ')} to approve this one.</p>` : ''}
       ${waiting
         ? `<label class="ad-field"><span>Title</span><input class="field" data-title="${esc(it.id)}" value="${esc(e.title ?? it.title)}" maxlength="200" placeholder="Give it a short title"></label>
            <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>`
@@ -83,8 +92,10 @@ export function inboxView(ctx) {
   const chips = [['waiting', `Waiting (${c.waiting ?? 0})`], ['approved', 'Approved'], ['skipped', 'Skipped']];
   const shown = state.items;
   const nSel = [...selected].filter((id) => shown.some((x) => x.id === id)).length;
+  const hasBar = state.status === 'waiting' && shown.length > 0;
+  const notice = (m) => (m ? `<div class="cu-notice cu-${m.kind}" role="status">${esc(m.text)}</div>` : '');
   return `
-  ${message ? `<div class="cu-notice cu-${message.kind}" role="status">${esc(message.text)}</div>` : ''}
+  ${notice(message)}
   ${collected ? `
   <section class="ad-card ib-collect">
     <h3>From the Add to Mosaic button</h3>
@@ -128,14 +139,16 @@ export function inboxView(ctx) {
     ${c.held ? `<span class="ad-small ib-heldnote">${plural(c.held, 'picture')} held back${ctx.me.role === 'admin' ? '' : ' (only the admin can approve these)'}</span>` : ''}
   </div>
 
-  ${state.status === 'waiting' && shown.length ? `
+  ${hasBar ? '' : notice(barMessage)}
+  ${hasBar ? `
   <div class="cu-batch-bar ib-bar">
     <label class="ib-all"><input type="checkbox" id="ib-all" ${nSel && nSel >= shown.filter((x) => !x.held).length ? 'checked' : ''}> Select all</label>
-    <label class="ad-field"><span>Topic for chosen (optional)</span><select class="field" id="ib-topic">${ctx.topicOptions('', { blank: 'Keep each one’s topic' })}</select></label>
-    <label class="ad-field"><span>Add to board</span><select class="field" id="ib-board">${ctx.boardOptions('')}<option value="__new">＋ New board…</option></select></label>
+    <label class="ad-field"><span>Topic for chosen (optional)</span><select class="field" id="ib-topic">${ctx.topicOptions(bar.topic, { blank: 'Keep each one’s topic' })}</select></label>
+    <label class="ad-field"><span>Add to board</span><select class="field" id="ib-board">${ctx.boardOptions(bar.newBoard ? '' : bar.boardId)}${bar.newBoard ? `<option value="__named" selected>New: ${esc(bar.newBoard)}</option>` : ''}<option value="__new">＋ New board…</option></select></label>
     ${ctx.me.role === 'admin' && c.held ? '<label class="ib-all"><input type="checkbox" id="ib-override"> Approve held pictures too</label>' : ''}
     <button class="btn btn-red" data-act="approve" ${nSel ? '' : 'disabled'}>Approve ${nSel || ''}</button>
     <button class="btn btn-gray" data-act="skip" ${nSel ? '' : 'disabled'}>Skip ${nSel || ''}</button>
+    ${barMessage ? `<div class="ib-bar-msg cu-${barMessage.kind}" role="status"><span>${esc(barMessage.text)}</span>${Object.keys(needs).some((id) => selected.has(id)) ? '<button class="ib-showme" data-act="show-need">Show me</button>' : ''}<button class="ib-bar-x" data-act="bar-x" aria-label="Close">×</button></div>` : ''}
   </div>` : ''}
 
   <div class="cu-drafts ib-grid">${state.loaded ? (shown.map((it) => card(it, ctx)).join('') || `<p class="ad-empty cu-span">${state.status === 'waiting' ? 'Nothing waiting. Bring some pictures in above.' : 'Nothing here yet.'}</p>`) : '<p class="ad-empty cu-span">Loading…</p>'}</div>
@@ -172,10 +185,12 @@ export function bindInbox(ctx) {
   if (!state.loaded) load(ctx);
   const progress = document.getElementById('ib-progress');
   const busy = (text) => { if (progress) progress.textContent = text; root.querySelectorAll('button').forEach((b) => { b.disabled = !!text; }); };
-  async function run(text, fn) {
+  async function run(text, fn, inBar = false) {
     busy(text);
     message = null;
-    try { await fn(); } catch (err) { message = { kind: 'bad', text: err.message }; }
+    barMessage = null;
+    needs = {};
+    try { await fn(); } catch (err) { if (inBar) barMessage = { kind: 'bad', text: err.message }; else message = { kind: 'bad', text: err.message }; }
     busy('');
     state.status = 'waiting';
     await load(ctx);
@@ -239,11 +254,24 @@ export function bindInbox(ctx) {
 
   root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { state.status = b.dataset.status; selected.clear(); state.loaded = false; ctx.rerender(); load(ctx); }));
   root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('change', () => { if (b.checked) selected.add(b.dataset.pick); else selected.delete(b.dataset.pick); ctx.rerender(); }));
-  root.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('input', () => { (edits[b.dataset.title] ||= {}).title = b.value; }));
+  root.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('input', () => {
+    (edits[b.dataset.title] ||= {}).title = b.value;
+    // Once a marked picture has its title, take the title mark off without redrawing (that
+    // would close the phone keyboard).
+    const id = b.dataset.title;
+    if (needs[id] && b.value.trim()) {
+      needs[id] = needs[id].filter((n) => n !== 'title');
+      const art = b.closest('.ib-card');
+      const note = art?.querySelector('.ib-need');
+      if (!needs[id].length) { delete needs[id]; art?.classList.remove('is-needs'); note?.remove(); }
+      else if (note) note.textContent = `${needs[id].map((n) => NEED_TEXT[n]).join(' and ')} to approve this one.`;
+    }
+  }));
   root.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('change', async () => {
     let v = b.value;
     if (v === '__new') { v = await ctx.newTopic(); }
     (edits[b.dataset.topic] ||= {}).topic = v;
+    if (needs[b.dataset.topic] && v) { needs[b.dataset.topic] = needs[b.dataset.topic].filter((n) => n !== 'topic'); if (!needs[b.dataset.topic].length) delete needs[b.dataset.topic]; }
     ctx.rerender();
   }));
   const all = document.getElementById('ib-all');
@@ -254,41 +282,100 @@ export function bindInbox(ctx) {
     ctx.rerender();
   });
   const topicSel = document.getElementById('ib-topic');
-  if (topicSel) topicSel.addEventListener('change', async () => { if (topicSel.value === '__new') topicSel.innerHTML = ctx.topicOptions(await ctx.newTopic(), { blank: 'Keep each one’s topic' }); });
+  if (topicSel) topicSel.addEventListener('change', async () => {
+    if (topicSel.value === '__new') topicSel.innerHTML = ctx.topicOptions(await ctx.newTopic(), { blank: 'Keep each one’s topic' });
+    bar.topic = topicSel.value === '__new' ? '' : topicSel.value;
+    // One topic for all of them settles every "needs a topic" mark.
+    if (topicSel.value && topicSel.value !== '__new' && Object.keys(needs).length) {
+      for (const id of Object.keys(needs)) { needs[id] = needs[id].filter((n) => n !== 'topic'); if (!needs[id].length) delete needs[id]; }
+      ctx.rerender();
+    }
+  });
+
+  // Picking "New board…" asks for its name straight away; the board is made when the
+  // pictures are approved, and they go straight onto it.
+  const boardSel = document.getElementById('ib-board');
+  if (boardSel) boardSel.addEventListener('change', () => {
+    if (boardSel.value === '__new') {
+      const name = (prompt('Name the new board (for example: Rainy day crafts)') || '').trim().slice(0, 80);
+      if (name) bar = { ...bar, boardId: '', newBoard: name };
+      ctx.rerender();
+      return;
+    }
+    if (boardSel.value !== '__named') bar = { ...bar, boardId: boardSel.value, newBoard: '' };
+  });
+
+  function findNeeds(ids, topic) {
+    const out = {};
+    for (const id of ids) {
+      const it = state.items.find((x) => x.id === id);
+      const need = [];
+      if (!((edits[id]?.title ?? it?.title) || '').trim()) need.push('title');
+      if (!topic && !((edits[id]?.topic ?? it?.topic) || '')) need.push('topic');
+      if (need.length) out[id] = need;
+    }
+    return out;
+  }
+  // Scroll to the first marked picture, below the sticky bars, and put the cursor in its title.
+  function showNeed() {
+    const id = state.items.map((x) => x.id).find((x) => needs[x] && selected.has(x));
+    const art = id && root.querySelector(`.ib-card[data-id="${CSS.escape(id)}"]`);
+    if (!art) return;
+    const bar = root.querySelector('.ib-bar');
+    const top = bar ? bar.getBoundingClientRect().bottom : 0;
+    window.scrollTo({ top: window.scrollY + art.getBoundingClientRect().top - top - 12, behavior: 'smooth' });
+    if (needs[id].includes('title')) art.querySelector('[data-title]')?.focus({ preventScroll: true });
+  }
 
   const approveBtn = root.querySelector('[data-act="approve"]');
   if (approveBtn) approveBtn.addEventListener('click', () => {
     const ids = [...selected];
-    const missing = ids.filter((id) => !((edits[id]?.title ?? state.items.find((x) => x.id === id)?.title) || '').trim());
-    if (missing.length) { message = { kind: 'bad', text: `Give ${plural(missing.length, 'picture')} a title first.` }; ctx.rerender(); return; }
     const topic = topicSel?.value && topicSel.value !== '__new' ? topicSel.value : '';
-    const noTopic = ids.filter((id) => !topic && !((edits[id]?.topic ?? state.items.find((x) => x.id === id)?.topic) || ''));
-    if (noTopic.length) { message = { kind: 'bad', text: `Choose a topic for ${plural(noTopic.length, 'picture')} (or one topic for all of them).` }; ctx.rerender(); return; }
-    let boardId = document.getElementById('ib-board').value;
-    let newBoard = '';
-    if (boardId === '__new') {
-      newBoard = (prompt('Name the new board (for example: Rainy day crafts)') || '').trim();
-      if (!newBoard) return;
-      boardId = '';
+    // Find every chosen picture that still needs something, mark it, and say so right here in
+    // the bar (the curator is usually scrolled far from the top of the page on a phone).
+    needs = findNeeds(ids, topic);
+    const flagged = Object.keys(needs);
+    if (flagged.length) {
+      const nTitle = flagged.filter((id) => needs[id].includes('title')).length;
+      const nTopic = flagged.filter((id) => needs[id].includes('topic')).length;
+      const parts = [];
+      if (nTitle) parts.push(`${plural(nTitle, 'picture')} ${nTitle === 1 ? 'needs' : 'need'} a title`);
+      if (nTopic) parts.push(`${plural(nTopic, 'picture')} ${nTopic === 1 ? 'needs' : 'need'} a topic`);
+      barMessage = { kind: 'bad', text: `Almost there: ${parts.join(' and ')}. They’re marked in red.${nTopic > 1 ? ' Tip: a topic chosen up here sets it for all of them.' : ''}` };
+      ctx.rerender();
+      showNeed();
+      return;
     }
+    needs = {};
+    const boardId = bar.newBoard ? '' : bar.boardId;
+    const newBoard = bar.newBoard;
     const override = !!document.getElementById('ib-override')?.checked;
     run(`Approving ${plural(ids.length, 'picture')}…`, async () => {
       const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, override, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
       const failed = r.results.filter((x) => !x.ok);
       for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; }
-      message = failed.length
+      barMessage = failed.length
         ? { kind: 'bad', text: `${plural(r.approved, 'tile')} added to Mosaic. ${plural(failed.length, 'picture')} weren’t: ${[...new Set(failed.flatMap((x) => x.reasons || []))].join(' ')}` }
         : { kind: 'good', text: `${plural(r.approved, 'tile')} added to Mosaic. Kids can see ${r.approved === 1 ? 'it' : 'them'} now.` };
-      if (newBoard) await ctx.refreshInfo();
-    });
+      if (newBoard) {
+        await ctx.refreshInfo();
+        // Keep adding to the board just made, not make a second one with the same name.
+        const made = r.boardId;
+        bar = { ...bar, boardId: made || '', newBoard: made ? '' : bar.newBoard };
+        if (made && r.approved) barMessage = { ...barMessage, text: `${barMessage.text} They’re on your new board “${newBoard}”.` };
+      }
+    }, true);
   });
+  root.querySelector('[data-act="show-need"]')?.addEventListener('click', showNeed);
+  root.querySelector('[data-act="bar-x"]')?.addEventListener('click', () => { barMessage = null; ctx.rerender(); });
+
   const skipBtn = root.querySelector('[data-act="skip"]');
   if (skipBtn) skipBtn.addEventListener('click', () => {
     const ids = [...selected];
     run('', async () => {
       const r = await api('/api/curator/inbox/skip', { method: 'POST', body: { ids } });
       selected.clear();
-      message = { kind: 'good', text: `${plural(r.skipped, 'picture')} skipped.` };
-    });
+      barMessage = { kind: 'good', text: `${plural(r.skipped, 'picture')} skipped.` };
+    }, true);
   });
 }
