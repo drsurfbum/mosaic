@@ -14,7 +14,8 @@ import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } f
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createMcp } from './mcp.js';
-import { filterForVisitors, normalizeDomain, linkAllowed } from './safety.js';
+import { normalizeDomain, linkAllowed } from './safety.js';
+import { filterForViewer, createKidFilters } from './kid-filters.js';
 import { createAccounts, userView, displayName } from './accounts.js';
 import { createScreenTime } from './screen-time.js';
 import { createCoParents } from './coparents.js';
@@ -253,10 +254,11 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   }
 
   const loginTries = new Map();
-  const publicContent = () => {
+  // `viewer` is the signed-in person: a kid gets only what their age band and parents allow.
+  const publicContent = (viewer) => {
     const { settings = {}, ...c } = S.content;
     // visitors get only the settings the pages use
-    return { ...c, settings: { homefeedCategories: settings.homefeedCategories || [] }, rev: S.rev, ...filterForVisitors(S.content) };
+    return { ...c, settings: { homefeedCategories: settings.homefeedCategories || [] }, rev: S.rev, ...filterForViewer(S, viewer) };
   };
   const sharedBy = (userId) => {
     const u = S.users.find((x) => x.id === userId);
@@ -334,6 +336,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     accounts,
   });
   const myBoards = createMyBoards({ S, db, httpError, str, readJson, send, needUser, newId, logActivity: (...a) => accounts.logActivity(...a) });
+  const kidFilters = createKidFilters({ S, db, str, httpError, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a) });
   const beta = createBeta({ S, db, dataDir, str, httpError, readJson, send, needUser, newId, log });
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
@@ -356,7 +359,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if ((await screenTime.route(req, res, url)) !== false) return;
 
     if (m === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
-    if (m === 'GET' && p === '/api/content') { needUser(req); return send(res, 200, publicContent()); }
+    if (m === 'GET' && p === '/api/content') return send(res, 200, publicContent(needUser(req)));
     if (m === 'GET' && p === '/api/me') return send(res, 200, { user: userView(sessionUser(req)) });
     if (m === 'POST' && p === '/api/logout') {
       const t = parseCookies(req).sid;
@@ -369,6 +372,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if ((await passwordReset.route(req, res, url)) !== false) return;
     if ((await beta.route(req, res, url)) !== false) return;
     if ((await myBoards.route(req, res, url)) !== false) return;
+    if ((await kidFilters.route(req, res, url)) !== false) return;
 
     if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
@@ -379,7 +383,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     // kid's device, and every opening is written to the kid's activity for the parent.
     if (m === 'POST' && (mm = p.match(/^\/api\/tiles\/([A-Za-z0-9_-]{1,40})\/link$/))) {
       const u = needUser(req);
-      const pin = filterForVisitors(S.content).pins.find((x) => x.id === mm[1]);
+      const pin = filterForViewer(S, u).pins.find((x) => x.id === mm[1]);
       const raw = S.content.pins.find((x) => x.id === mm[1])?.link;
       if (!pin || !raw) throw httpError(404, 'That tile has no link.');
       const allowed = linkAllowed(raw, S.content.settings?.allowedLinkDomains);
@@ -397,7 +401,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       const u = needUser(req);
       u.saved ||= [];
       const i = u.saved.indexOf(mm[1]);
-      if (i < 0 && !filterForVisitors(S.content).pins.some((x) => x.id === mm[1])) throw httpError(404, 'That tile isn’t on Mosaic.');
+      if (i < 0 && !filterForViewer(S, u).pins.some((x) => x.id === mm[1])) throw httpError(404, 'That tile isn’t on Mosaic.');
       if (i >= 0) u.saved.splice(i, 1); else u.saved.unshift(mm[1]);
       // A tile on one of your boards counts as saved, so unsaving takes it off those boards too.
       const removedFrom = i >= 0 ? myBoards.takeOffBoards(u, mm[1]) : [];
@@ -639,7 +643,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (p.includes('\0')) return send(res, 400, 'Bad address');
     // The seed file from the build is never served as-is: content needs a signed-in person.
     if ((p === '/content.json' || p.startsWith('/uploads/')) && kidLocked(req)) return send(res, 423, { error: 'Time’s up for now.' });
-    if (p === '/content.json') return sessionUser(req) ? send(res, 200, publicContent()) : send(res, 401, { error: 'Please log in first.' });
+    if (p === '/content.json') return sessionUser(req) ? send(res, 200, publicContent(sessionUser(req))) : send(res, 401, { error: 'Please log in first.' });
     // Pictures shared by kids are only served to signed-in people.
     if (p.startsWith('/uploads/') && !sessionUser(req)) return send(res, 401, 'Please log in first.');
     if (p.startsWith('/uploads/')) {

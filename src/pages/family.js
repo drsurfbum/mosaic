@@ -8,6 +8,7 @@ import { loadContent } from '../store.js';
 import { currentUser } from '../auth.js';
 import { api } from '../api.js';
 import { pinSrc } from '../images.js';
+import { filtersBox } from '../kid-filters-ui.js';
 import { esc, icon, appShell, bindOpeners, bindForms, bindSearch, setTitle } from '../ui.js';
 
 const content = await loadContent();
@@ -55,6 +56,9 @@ const ACTIVITY = {
   'parent added': '{parent} joined as a parent (invited by {by})',
   'parent removed': '{parent} was removed as a parent by {by}',
   'parent left': '{parent} stopped being a parent here',
+  'filters changed by parent': 'What they see was changed by {by}',
+  'tile hidden by parent': 'A tile was hidden from them by {by}',
+  'tile shown again by parent': 'A hidden tile was shown again by {by}',
 };
 const activityText = (x) => {
   const by = x.by || 'a parent';
@@ -107,7 +111,7 @@ function kidRow(k) {
     <div class="fam-kid-b">
       <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''} ${timeLine(time.kids[k.id])}</h3>
       ${otherParents(k).length ? `<p class="fam-meta">Shared with ${esc(otherParents(k).map((p) => p.displayName).join(', '))}</p>` : ''}
-      <p class="fam-meta">Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
+      <p class="fam-meta">${k.band ? `Age band: ${esc(k.band)} · ` : ''}Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
     </div>
     <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
   </article>`;
@@ -140,6 +144,8 @@ function render() {
       <label class="ad-field"><span>First name or nickname (shown to them)</span><input class="field" id="k-name" maxlength="40" required></label>
       <label class="ad-field"><span>Username (for logging in)</span><input class="field" id="k-user" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="e.g. sunny.day" required></label>
       <label class="ad-field"><span>Password (8 or more characters)</span><input class="field" id="k-pass" type="text" autocomplete="off" required></label>
+      <label class="ad-field"><span>Age (picks what they see; you can change it)</span><select class="field" id="k-band">
+        <option value="">Choose later</option><option value="under9">Under 9</option><option value="9-10">9 to 10</option><option value="11-12">11 to 12</option><option value="13up">13 and up</option></select></label>
       <div><button class="btn btn-red" type="submit">Add kid account</button></div>
       <p class="cr-msg" id="k-msg" role="status" aria-live="polite"></p>
     </form>
@@ -160,7 +166,7 @@ function render() {
     try {
       const { kid } = await api('/api/family/kids', {
         method: 'POST',
-        body: { displayName: document.getElementById('k-name').value, username: document.getElementById('k-user').value, password: document.getElementById('k-pass').value },
+        body: { displayName: document.getElementById('k-name').value, username: document.getElementById('k-user').value, password: document.getElementById('k-pass').value, band: document.getElementById('k-band').value },
       });
       kids.push(kid);
       openKid = kid.id;
@@ -238,6 +244,7 @@ async function loadAudit(id) {
     </form>
     <p class="cr-msg" id="fam-msg" role="status" aria-live="polite"></p>
     ${timeBox(k, time.kids[k.id])}
+    <div class="fam-filters" id="fam-filters"></div>
     <div class="fam-parents" id="fam-parents"></div>
 
     <h3 class="fam-h">Tiles ${esc(k.displayName)} shared (${a.tiles.length})</h3>
@@ -291,6 +298,10 @@ async function loadAudit(id) {
   el.querySelector('[data-time-act="start"]')?.addEventListener('click', () => setTime({ action: 'start', minutes: Number(el.querySelector('[data-time-min]').value) }));
   el.querySelector('[data-time-act="lock"]')?.addEventListener('click', () => setTime({ action: 'lock' }));
   loadParents(k);
+  filtersBox(document.getElementById('fam-filters'), k, {
+    kidsCount: kids.length,
+    onChange: (nf) => { kids = kids.map((x) => (x.id === k.id ? { ...x, band: nf.bands.find((b) => b.id === nf.band)?.label || '' } : x)); },
+  });
   el.querySelector('[data-act="pause"]').addEventListener('click', async () => {
     try {
       const { kid } = await api(`/api/family/kids/${encodeURIComponent(id)}/pause`, { method: 'POST', body: { paused: !k.paused } });

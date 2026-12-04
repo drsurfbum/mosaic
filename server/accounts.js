@@ -6,6 +6,7 @@
 // A parent can see everything their kid does on the site: saved tiles, every tile they
 // shared (including ones the filter turned down), and a log of their activity.
 import crypto from 'node:crypto';
+import { AGE_BANDS } from './kid-filters.js';
 
 export const ROLES = ['admin', 'curator', 'parent', 'kid'];
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
@@ -33,7 +34,7 @@ export function userView(u) {
 export const parentIdsOf = (kid) => [...new Set([kid.parentId, ...(kid.coParentIds || [])].filter(Boolean))];
 export const isParentOf = (kid, user) => !!user && kid?.role === 'kid' && parentIdsOf(kid).includes(user.id);
 // Things a parent does to a kid's account; the log names which parent did each one.
-const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left']);
+const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left', 'filters changed by parent', 'tile hidden by parent', 'tile shown again by parent']);
 
 export const displayName = (u) => (u ? u.displayName || u.name || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
 
@@ -90,6 +91,7 @@ export function createAccounts(ctx) {
       saved: (k.saved || []).length,
       tiles: { pending: subs.filter((s) => s.status === 'pending').length, approved: subs.filter((s) => s.status === 'approved').length, rejected: subs.filter((s) => s.status === 'rejected').length },
       parents: parentsView(k),
+      band: AGE_BANDS.find((x) => x.id === k.filters?.band)?.label || '',
     };
   };
   const tileTitle = (id) => S.content.pins.find((p) => p.id === id)?.title || null;
@@ -200,7 +202,8 @@ export function createAccounts(ctx) {
       const username = str(b.username, 24).toLowerCase();
       if (!USERNAME.test(username)) throw httpError(400, 'Usernames are 3 to 24 letters or numbers (dots, dashes and underscores are OK). Don’t use their full name.');
       if (S.users.some((u) => u.username === username)) throw httpError(409, 'That username is taken. Try another.');
-      const kid = { id: ctx.newId('u'), role: 'kid', username, displayName: str(b.displayName, 40) || username, parentId: parent.id, hash: hashPassword(checkNewPassword(b.password)), saved: [], created: Date.now() };
+      if (b.band && !AGE_BANDS.some((x) => x.id === b.band)) throw httpError(400, 'Pick an age band from the list.');
+      const kid = { id: ctx.newId('u'), role: 'kid', username, displayName: str(b.displayName, 40) || username, parentId: parent.id, hash: hashPassword(checkNewPassword(b.password)), saved: [], created: Date.now(), ...(b.band ? { filters: { band: b.band, updated: Date.now(), updatedBy: parent.id } } : {}) };
       S.users.push(kid);
       logActivity(parent, 'created kid account', { kid: kid.username });
       db.save();

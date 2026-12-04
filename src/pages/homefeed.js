@@ -341,8 +341,10 @@ async function openLink(t, pin) {
 }
 
 function tileMenu(t) {
+  const parentish = user?.role === 'parent' || user?.role === 'admin';
   openSheet([
     row({ name: 'See the canvas around this', icon: '▦' }, () => { closeSheet(); goTo(`#canvas/${t.id}`); }),
+    ...(parentish ? [row({ name: 'Hide from my kids', small: 'Pick which of your kids won’t see it', icon: '⊘' }, () => hideFromKidsSheet(t))] : []),
     row({ name: 'Show me fewer like this', small: 'Hides this tile for you', icon: '−' }, () => { hideTile(t.id); closeSheet(); toast('Got it. You won’t see that one again.'); goBack(); }),
     row({ name: 'Something feels wrong', small: 'Hides it and tells the grown-ups who run Mosaic', icon: '!', red: true }, async () => {
       hideTile(t.id); closeSheet();
@@ -350,6 +352,34 @@ function tileMenu(t) {
       toast('Hidden. A grown-up will take a look.'); goBack();
     }),
   ]);
+}
+
+// A parent hides one tile from some of their kids. The server stops sending it to them;
+// it comes back from My family > What they see.
+async function hideFromKidsSheet(t) {
+  let kids;
+  try { kids = (await api(`/api/family/hide-tile/${encodeURIComponent(t.id)}`)).kids; } catch (err) { closeSheet(); toast(err.message); return; }
+  if (!kids.length) { closeSheet(); toast('Add a kid account on My family first.'); return; }
+  const pick = new Set(kids.filter((k) => k.hidden).map((k) => k.id));
+  const draw = () => {
+    const done = btn('mz-btn mz-sheet-go', 'Done', async () => {
+      try {
+        const r = await api(`/api/family/hide-tile/${encodeURIComponent(t.id)}`, { method: 'POST', body: { kids: [...pick] } });
+        closeSheet();
+        const n = r.kids.filter((k) => k.hidden).length;
+        toast(n ? `Hidden from ${n === r.kids.length && n > 1 ? 'all your kids' : r.kids.filter((k) => k.hidden).map((k) => k.displayName).join(' and ')}.` : 'Your kids can see it.', { thumb: srcOf(t) });
+      } catch (err) { toast(err.message); }
+    });
+    sheet.replaceChildren(
+      h('h2', null, 'Hide from'),
+      ...kids.map((k) => row({ name: k.displayName, small: pick.has(k.id) ? 'Won’t see this tile' : 'Can see this tile', icon: k.displayName[0].toUpperCase(), right: pick.has(k.id) ? '✓' : '+', on: pick.has(k.id) }, () => {
+        if (pick.has(k.id)) pick.delete(k.id); else pick.add(k.id);
+        draw();
+      })),
+      done,
+    );
+  };
+  draw();
 }
 
 // ---- mosaic pages
