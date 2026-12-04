@@ -15,12 +15,15 @@ const ICON = {
   help: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><circle cx="12" cy="17.4" r=".5" fill="currentColor"/></g></svg>',
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5h16v11H9l-5 4z"/></svg>',
   key: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/></g></svg>',
+  room: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8.5 12 3l9 5.5v9.5L12 22l-9-4z"/><path d="M3 8.5 12 14l9-5.5M12 14v8"/></g></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></g></svg>',
 };
 
 // Every place, in the same order everywhere. Who can go where matches the server's roles.
 const PLACES = [
   { key: 'home', label: 'Mosaic', sub: 'The tiles, like the kids see them', href: '/homefeed/', roles: ['kid', 'parent', 'curator', 'admin'] },
+  // Kids open their room from the bottom bar; grown-ups get a look at it here.
+  { key: 'room', label: 'My Room preview', sub: 'The 3D room kids see, with example boards', href: '/room/', roles: ['parent', 'curator', 'admin'] },
   { key: 'family', label: 'My family', sub: 'Kids’ accounts, time limits, PIN', href: '/family/', roles: ['parent', 'admin'] },
   { key: 'curator', label: 'Curator tools', sub: 'Bring pictures in, boards, picks', href: '/curator/', roles: ['curator', 'admin'] },
   { key: 'admin', label: 'Admin', sub: 'Review queue, families, settings', href: '/admin/', roles: ['admin'] },
