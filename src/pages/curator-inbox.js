@@ -18,7 +18,6 @@ let needs = {}; // id -> ['title' | 'topic']: chosen pictures that can't be appr
 let bar = { topic: '', boardId: '', newBoard: '' };
 let collected = readCollected();
 let pollTimer = null;
-let safariOpen = null; // the “Using Safari?” steps stay open across redraws once opened
 
 // The browser button opens /curator/#collect=<data>. Keep it until it's sent or dismissed.
 function readCollected() {
@@ -129,15 +128,16 @@ export function inboxView(ctx) {
         <b>Any website: the Add to Mosaic button</b>
         <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it to pick that page’s pictures (scroll down first so they all load).</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
-        <details class="ib-safari" ${(safariOpen ?? isSafari()) ? 'open' : ''}><summary class="ad-small"><b>Using Safari?</b> Set it up this way instead</summary>
+        <div class="ib-safari" ${isSafari() ? '' : 'hidden'}>
+          <p class="ad-small"><b>In Safari:</b></p>
           <ol class="ad-small ib-steps">
-            <li>Press <button class="btn btn-gray btn-sm" type="button" data-act="bm-copy">Copy the button</button></li>
-            <li>Press <kbd>⌘</kbd> <kbd>D</kbd> to bookmark this page. Choose <b>Favorites</b>, name it <b>Add to Mosaic</b>, and press Add.</li>
-            <li>Choose <b>Bookmarks › Edit Bookmarks</b> from the menu bar. Open Favorites, right-click <b>Add to Mosaic</b>, choose <b>Edit Address</b>, paste over the address, and press Return.</li>
-            <li>Show the Favorites bar with <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>B</kbd> (or View › Show Favorites Bar).</li>
-            <li>On Cosmos, a craft blog or any site, scroll down so the pictures load, then click <b>Add to Mosaic</b> in the Favorites bar.</li>
+            <li>Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>B</kbd> to show the Favorites bar.</li>
+            <li>Drag the button above into that bar.</li>
           </ol>
-        </details>
+          <details><summary class="ad-small">Didn’t stick?</summary>
+            <p class="ad-small">Press <button class="btn btn-gray btn-sm" type="button" data-act="bm-copy">Copy the button</button>, bookmark this page with <kbd>⌘</kbd> <kbd>D</kbd> into Favorites, then right-click that bookmark in the Favorites bar, choose <b>Edit Address</b>, and paste.</p>
+          </details>
+        </div>
       </div>
       <div class="ib-src">
         <b>Picture files</b>
@@ -225,11 +225,10 @@ export function bindInbox(ctx) {
   root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
     e.preventDefault();
     message = { kind: 'good', text: isSafari()
-      ? 'Pressing it here does nothing. In Safari, follow the steps under “Using Safari?” to set it up.'
+      ? 'Pressing it here does nothing. Press ⇧⌘B to show the Favorites bar, then drag the button into it.'
       : 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing).' };
     ctx.rerender();
   });
-  root.querySelector('.ib-safari')?.addEventListener('toggle', (e) => { safariOpen = e.target.open; });
   root.querySelector('[data-act="bm-copy"]')?.addEventListener('click', async (e) => {
     e.preventDefault();
     const code = bookmarklet();
@@ -242,8 +241,8 @@ export function bindInbox(ctx) {
       t.remove();
     }
     message = ok
-      ? { kind: 'good', text: 'Copied. Now bookmark this page and paste the copied text in as the bookmark’s address (steps 2 and 3).' }
-      : { kind: 'bad', text: 'Your browser wouldn’t copy it. Right-click the “Add to Mosaic” button, choose Copy Link, then carry on from step 2.' };
+      ? { kind: 'good', text: 'Copied. Now bookmark this page into Favorites, right-click the bookmark, choose Edit Address, and paste.' }
+      : { kind: 'bad', text: 'Your browser wouldn’t copy it. Right-click the “Add to Mosaic” button and choose Copy Link instead.' };
     ctx.rerender();
   });
 
