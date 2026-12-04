@@ -119,6 +119,7 @@ function render() {
     <h1>${esc(me.displayName)}’s family</h1>
     <p class="cr-sub">You can see everything your kids do on Mosaic: the tiles they save, the boards they make, every tile they share (even ones that weren’t approved), and when they log in. There are no hidden or private tiles.</p>
     <div class="fam-kids">${kids.length ? kids.map(kidRow).join('') : '<p class="cr-empty">No kid accounts yet. Add one below.</p>'}</div>
+    ${kids.length ? partnerInvite() : ''}
   </section>
   ${openKid && kids.some((k) => k.id === openKid) ? '<section class="cr-card" id="fam-audit" aria-live="polite"><p class="cr-empty">Loading…</p></section>' : ''}
   <section class="cr-card" id="fam-pin-card">
@@ -151,6 +152,7 @@ function render() {
     history.replaceState(null, '', url);
     render();
   }));
+  bindPartnerInvite();
   document.getElementById('add-kid').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = document.getElementById('k-msg');
@@ -358,4 +360,51 @@ function drawParents(k, info, note = '') {
       drawParents(k, r);
     } catch (err) { fail(err); }
   }));
+}
+
+// "Invite another parent" at the top of My family: one email covers the kids you tick.
+// (Each kid's See everything page has the same thing for just that kid.)
+function partnerInvite() {
+  const many = kids.length > 1;
+  return `
+    <div class="fam-partner">
+      <button class="btn btn-red" type="button" id="pi-open">Invite another parent</button>
+      <span class="cr-sub fam-partner-why">Your partner or another grown-up gets their own login with the same controls${many ? ' for the kids you pick' : ''}.</span>
+      <form class="fam-partner-form" id="pi-form" hidden novalidate>
+        <label class="ad-field"><span>Their email</span><input class="field" id="pi-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@example.com"></label>
+        ${many ? `<fieldset class="fam-pick"><legend>Which kids can they look after?</legend>
+          ${kids.map((k) => `<label><input type="checkbox" value="${esc(k.id)}" checked> ${esc(k.displayName)}</label>`).join('')}</fieldset>` : ''}
+        <p class="cr-sub">They get an email with a link that works once, for 7 days. If they already have a Mosaic login, they just type its password. You’ll both see everything, change screen time and accounts, and unlock with your own PIN. The activity log shows who changed what.</p>
+        <div><button class="btn btn-red" type="submit">Send invite</button></div>
+      </form>
+      <div class="cr-msg" id="pi-msg" role="status" aria-live="polite"></div>
+    </div>`;
+}
+
+function bindPartnerInvite() {
+  const open = document.getElementById('pi-open');
+  if (!open) return;
+  const form = document.getElementById('pi-form');
+  const msg = document.getElementById('pi-msg');
+  open.addEventListener('click', () => {
+    form.hidden = !form.hidden;
+    if (!form.hidden) document.getElementById('pi-email').focus();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    msg.className = 'cr-msg';
+    const email = document.getElementById('pi-email').value.trim();
+    const picked = kids.length > 1 ? [...form.querySelectorAll('.fam-pick input:checked')].map((x) => x.value) : kids.map((k) => k.id);
+    try {
+      const r = await api('/api/family/parents', { method: 'POST', body: { email, kidIds: picked } });
+      const full = location.origin + r.link;
+      form.hidden = true;
+      form.reset();
+      msg.innerHTML = `${r.emailed ? `Invite emailed to <b>${esc(email)}</b>. ` : ''}You can also send them this link yourself (it works once, for 7 days, and only for that email): <span class="ad-code">${esc(full)}</span> <button class="btn btn-gray btn-sm" type="button" data-copy-pi>Copy link</button>`;
+      msg.querySelector('[data-copy-pi]').addEventListener('click', async (ev) => {
+        try { await navigator.clipboard.writeText(full); ev.target.textContent = 'Copied'; } catch (_) { ev.target.textContent = 'Select and copy'; }
+      });
+      if (openKid) loadAudit(openKid);
+    } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
+  });
 }

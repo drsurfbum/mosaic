@@ -140,5 +140,24 @@ await step('invites can be cancelled, and the link stops working', async () => {
   assert.equal((await app.client()(`/api/co-invite?token=${token}`)).json.valid, false);
 });
 
+await step('one invite from the top of My family covers several kids', async () => {
+  const kid2 = (await mom('/api/family/kids', { method: 'POST', body: { username: 'maxi', displayName: 'Max', password: 'kid-password-2' } })).json.kid;
+  outbox.length = 0;
+  assert.equal((await mom('/api/family/parents', { method: 'POST', body: { email: 'gran@example.com', kidIds: [] } })).status, 400);
+  assert.equal((await mom('/api/family/parents', { method: 'POST', body: { email: 'mom@example.com', kidIds: [kid.id] } })).status, 400, 'not your own email');
+  const otherKid = (await other('/api/family/kids', { method: 'POST', body: { username: 'notmine', password: 'kid-password-3' } })).json.kid;
+  assert.equal((await mom('/api/family/parents', { method: 'POST', body: { email: 'gran@example.com', kidIds: [kid.id, otherKid.id] } })).status, 404, 'only your own kids');
+  const r = await mom('/api/family/parents', { method: 'POST', body: { email: 'gran@example.com', kidIds: [kid.id, kid2.id] } });
+  assert.equal(r.status, 200, r.text);
+  assert.match(outbox[0].text, /Olive and Max/);
+  assert.equal((await mom(`/api/family/kids/${kid2.id}/parents`)).json.invites.length, 1);
+  const token = tokenOf(outbox[0]);
+  const g = app.client();
+  assert.equal((await g(`/api/co-invite?token=${token}`)).json.kid, 'Olive and Max');
+  assert.equal((await g('/api/co-invite/accept', { method: 'POST', body: { token, displayName: 'Gran', password: 'gran-password-1' } })).status, 200);
+  assert.deepEqual((await g('/api/family')).json.kids.map((k) => k.displayName).sort(), ['Max', 'Olive']);
+  assert.equal((await mom(`/api/family/kids/${kid2.id}/parents`)).json.invites.length, 0);
+});
+
 app.server.close();
 report('co-parent');

@@ -47,3 +47,13 @@
 .fam-coinvite { grid-template-columns: minmax(0, 360px); }
 .fam .ad-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; background: var(--soft); padding: 2px 6px; border-radius: 6px; }
 #co-msg { margin-top: 8px; line-height: 1.6; }
+/* "Invite another parent" on the main family card */
+.fam-partner { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.fam-partner-why { margin: 0; flex: 1; min-width: 220px; }
+.fam-partner-form { flex-basis: 100%; display: grid; gap: 12px; max-width: 460px; }
+.fam-partner #pi-msg { flex-basis: 100%; line-height: 1.6; }
+.fam-pick { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.fam-pick legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.fam-pick label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--soft); font-size: 15px; cursor: pointer; }
+.fam-pick input { width: 18px; height: 18px; accent-color: var(--red); }
+@media (max-width: 767px) { .fam-partner > .btn { width: 100%; } }
