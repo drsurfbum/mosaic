@@ -71,6 +71,19 @@ body { background: #fbfbf9; }
 .cu-chip.is-on { background: #000; color: #fff; }
 .ib-heldnote { color: #9b1c12; }
 .ib-bar { align-items: center; }
+/* Stick below the shared top bar and the curator tabs, not underneath them (on a phone only the
+   bottom row used to show, so Select all, the topic and any message were hidden). */
+.ib-bar { top: 117px; z-index: 20; }
+.ib-bar-msg { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 8px 8px 8px 12px; font-size: 14px; line-height: 19px; }
+.ib-bar-msg span { flex: 1; }
+.ib-showme { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; background: #000; color: #fff; font: inherit; font-weight: 600; border: 0; cursor: pointer; }
+.ib-bar-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; font-size: 20px; line-height: 1; cursor: pointer; color: #000; }
+.ib-card.is-needs, .ib-card.is-picked.is-needs { box-shadow: 0 0 0 3px #d9534f; border-color: #d9534f; }
+@media (max-width: 767px) {
+  .ib-bar { top: calc(105px + env(safe-area-inset-top)); gap: 8px; padding: 8px; margin-left: -8px; margin-right: -8px; }
+  .ib-bar .ad-field > span { font-size: 12px; }
+}
+.ib-need { margin: 0; font-size: 14px; font-weight: 600; color: #9b1c12; background: #fdf0ee; border-radius: 8px; padding: 8px 10px; }
 .ib-all { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 .ib-card { position: relative; }
 .ib-card.is-picked { box-shadow: 0 0 0 3px #6246ea; border-color: #6246ea; }
