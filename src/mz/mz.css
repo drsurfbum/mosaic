@@ -313,3 +313,39 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-switch { flex: none; padding-right: 4px; }
 .mz-row-th svg { width: 22px; height: 22px; }
 .mz-sheet-go { display: block; width: calc(100% - 12px); margin: 12px 6px 4px; }
+
+/* ---------- interests: chips on For you, and the picker page */
+.mz-likes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mz-likes .mz-chip { height: 32px; padding: 0 13px; font-size: 13.5px; }
+.mz-chip-v { color: var(--mz-v); background: var(--mz-v-soft); }
+.mz-chip.is-more { color: var(--mz-ink-2); }
+.mz-likes-top { height: calc(10px + env(safe-area-inset-top)); }
+.mz-likes-body { max-width: 760px !important; padding: 8px 6px 0; }
+.mz-likes-head h1 { font-size: 26px; line-height: 1.15; letter-spacing: -0.01em; }
+.mz-likes-head p { margin-top: 6px; color: var(--mz-ink-2); font-size: 15px; line-height: 1.4; }
+.mz-likes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
+@media (max-width: 420px) { .mz-likes-grid { grid-template-columns: 1fr 1fr; } }
+.mz-like {
+  position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 18px; background: var(--mz-soft);
+  text-align: left; transition: transform .12s, box-shadow .15s; -webkit-tap-highlight-color: transparent;
+}
+.mz-like img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .2s, filter .2s; }
+.mz-like::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(20, 12, 30, .72)); }
+.mz-like:active { transform: scale(.96); }
+.mz-like-nm { position: absolute; left: 12px; right: 40px; bottom: 10px; z-index: 1; color: #fff; font-size: 17px; font-weight: 700; line-height: 1.15; }
+.mz-like-nm small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; opacity: .85; }
+.mz-like-ok {
+  position: absolute; right: 10px; top: 10px; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  font-style: normal; font-size: 16px; font-weight: 800; color: transparent; background: rgba(255, 255, 255, .55); box-shadow: inset 0 0 0 2px #fff;
+}
+.mz-like.is-on { box-shadow: 0 0 0 3px var(--mz-v); }
+.mz-like.is-on img { transform: scale(1.04); }
+.mz-like.is-on .mz-like-ok { color: #fff; background: var(--mz-v); }
+.mz-likes-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 10px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #fff 35%);
+}
+.mz-likes-bar .mz-btn { height: 50px; min-width: 150px; font-size: 16px; }
+.mz-btn-soft { background: var(--mz-soft); color: var(--mz-ink); }
+.mz-btn:disabled { opacity: .6; }
+html:has(.mz-likes-pg.is-on) .stc { bottom: calc(86px + env(safe-area-inset-bottom)); }

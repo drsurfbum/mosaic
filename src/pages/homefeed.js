@@ -14,6 +14,7 @@ import { loadBoards, myBoards, addToBoard, dropTile, renameBoard, deleteBoard } 
 import { relatedTiles, similarToSet, searchTiles, tilesInColor, isPick, curatorBoardsOf } from '../related.js';
 import { makeCanvas } from '../mz/canvas.js';
 import { heroMedia, stepsBlock, tileBadge } from '../mz/rich.js';
+import { rankForYou } from '../interests.js';
 
 const content = await loadContent();
 const user = currentUser();
@@ -135,9 +136,22 @@ function drawHome() {
   if (homeTab === 'for') {
     setTitle(content, 'Home');
     const feed = shown(feedPins(content));
+    const likes = myInterests();
+    const { mine, rest } = rankForYou(feed, likes);
     const head = h('div', 'mz-head');
-    head.append(h('h1', null, 'For you'), h('p', null, 'New from the curators, and every tile was checked by a grown-up.'));
-    nodes.push(head, feed.length ? grid(feed) : endCard('No tiles yet', 'The curators are adding the first ones. Check back soon!'));
+    head.append(h('h1', null, 'For you'), h('p', null, mine.length ? 'Your interests first, and every tile was checked by a grown-up.' : 'New from the curators, and every tile was checked by a grown-up.'));
+    if (user) head.append(interestChips(likes));
+    nodes.push(head);
+    if (!feed.length) nodes.push(endCard('No tiles yet', 'The curators are adding the first ones. Check back soon!'));
+    else if (!mine.length) nodes.push(grid(feed));
+    else {
+      nodes.push(grid(mine));
+      if (rest.length) {
+        const sub = h('h2', 'mz-sub', 'Something different');
+        sub.append(h('small', null, 'More from the curators, outside your interests'));
+        nodes.push(sub, grid(rest));
+      }
+    }
     if (feed.length) nodes.push(endCard('You’re all caught up', 'That’s every tile for now. Tap one you like and Mosaic finds more like it.'));
   } else if (homeTab === 'saved') {
     setTitle(content, 'Saved');
@@ -162,6 +176,79 @@ function drawHome() {
   nav.querySelectorAll('[data-go]').forEach((x) => x.classList.toggle('is-on', x.dataset.go === 'home'));
 }
 document.addEventListener('mosaic:boards-changed', () => { if (!stack.length) drawHome(); });
+
+// ---- interests: topics a person picked, shown first on For you
+// Only topics this person can see count (the server already took out anything hidden).
+function myInterests() {
+  const live = new Map(pins.map((p) => [String(p.category || '').toLowerCase(), p.category]));
+  return (user?.interests || []).map((t) => live.get(String(t).toLowerCase())).filter(Boolean);
+}
+function interestChips(likes) {
+  const box = h('div', 'mz-likes');
+  if (!likes.length) {
+    box.append(btn('mz-chip mz-chip-v', '+ Pick your interests', () => goTo('#interests')));
+    return box;
+  }
+  for (const t of likes.slice(0, 6)) { const a = h('a', 'mz-chip', t); a.href = `#search/q/${encodeURIComponent(t)}`; box.append(a); }
+  if (likes.length > 6) box.append(h('span', 'mz-chip is-more', `+${likes.length - 6}`));
+  box.append(btn('mz-chip mz-chip-v', 'Change', () => goTo('#interests'), 'Change your interests'));
+  return box;
+}
+function interestsPage(first) {
+  setTitle(content, 'Your interests');
+  const pg = h('div', 'mz-likes-pg'); const sc = h('div', 'mz-scroll');
+  const body = h('div', 'mz-likes-body');
+  const picked = new Set(myInterests());
+  const head = h('div', 'mz-likes-head');
+  head.append(h('h1', null, first ? `Hi ${user?.displayName || user?.username || 'there'}! What do you like?` : 'What do you like?'),
+    h('p', null, 'Pick as many as you want. Your For you page shows these first, and you can change them any time from Me.'));
+  const cards = h('div', 'mz-likes-grid');
+  cards.append(h('p', 'mz-sheet-note', 'Getting the topics…'));
+  const msg = h('p', 'mz-sheet-note');
+  msg.setAttribute('role', 'status');
+  body.append(head, cards, msg);
+  const done = btn('mz-btn', first ? 'Show me tiles' : 'Save', () => save([...picked]));
+  const bar = h('div', 'mz-likes-bar');
+  if (first) bar.append(btn('mz-btn mz-btn-soft', 'Skip for now', () => save([], true)));
+  bar.append(done);
+  const count = () => { done.textContent = picked.size ? `${first ? 'Show me tiles' : 'Save'} (${picked.size})` : first ? 'Show me tiles' : 'Save'; };
+  async function save(list, skip) {
+    done.disabled = true;
+    try {
+      const r = await api('/api/me/interests', { method: 'POST', body: { topics: list } });
+      if (user) { user.interests = r.interests; user.interestsChosen = true; }
+      homeTab = 'for';
+      if (first) { history.replaceState(null, '', location.pathname + location.search); route(); } else closeAll();
+      drawHome();
+      window.scrollTo({ top: 0 });
+      toast(skip ? 'You can pick interests any time from Me' : r.interests.length ? 'For you now starts with your interests' : 'For you shows everything again');
+    } catch (err) { msg.textContent = err.message; done.disabled = false; }
+  }
+  api('/api/me/interests').then((r) => {
+    for (const t of [...picked]) if (!r.topics.some((x) => x.name === t)) picked.delete(t);
+    if (!r.topics.length) { cards.replaceChildren(h('p', 'mz-sheet-note', 'There are no topics yet. The curators are adding the first tiles.')); return; }
+    cards.replaceChildren(...r.topics.map((t) => {
+      const c = btn(`mz-like${picked.has(t.name) ? ' is-on' : ''}`, null, () => {
+        if (picked.has(t.name)) picked.delete(t.name); else picked.add(t.name);
+        c.classList.toggle('is-on', picked.has(t.name));
+        c.setAttribute('aria-pressed', String(picked.has(t.name)));
+        count();
+      });
+      c.setAttribute('aria-pressed', String(picked.has(t.name)));
+      const cover = t.cover && (byId.get(t.cover.id) || t.cover);
+      const img = new Image(); img.alt = ''; img.loading = 'lazy'; if (cover) img.src = srcOf(cover);
+      if (cover?.palette?.[0]) c.style.background = cover.palette[0];
+      const label = h('span', 'mz-like-nm', t.name);
+      label.append(h('small', null, plural(t.tiles, 'tile')));
+      c.append(img, label, h('i', 'mz-like-ok', '✓'));
+      return c;
+    }));
+    count();
+  }).catch((err) => { cards.replaceChildren(h('p', 'mz-sheet-note', err.message)); });
+  sc.append(first ? h('div', 'mz-likes-top') : pageBar({ title: 'Your interests' }), body);
+  pg.append(sc, bar);
+  return pg;
+}
 
 function mosaicBody(b, { page = false } = {}) {
   const tiles = tilesOf(b.pins);
@@ -249,6 +336,7 @@ function build(hash) {
   if (kind === 'color') return resultsPage(null, `#${a}`);
   if (kind === 'canvas') return canvasPage(a && byId.has(a) ? { id: a } : a?.startsWith('c-') ? { color: `#${a.slice(2)}` } : null);
   if (kind === 'me') return mePage();
+  if (kind === 'interests' && user) return interestsPage(a === 'start');
   return null;
 }
 
@@ -521,6 +609,7 @@ function mePage() {
   box.append(
     row({ name: 'My mosaics', small: plural(list.length, 'mosaic'), thumb: firstThumb(list[0]) }, () => mosaicsSheet()),
     row({ name: 'Saved', small: plural(tilesOf(user?.saved || []).length, 'tile'), icon: '♡' }, () => { homeTab = 'saved'; closeAll(); }),
+    row({ name: 'My interests', small: myInterests().join(', ') || 'Pick topics to see first on For you', icon: '★' }, () => goTo('#interests')),
     row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
   );
   // Grown-up places: the same list, order and words as the circle menu on their pages.
@@ -669,4 +758,6 @@ if (oldQ || oldBoard) {
   location.hash = oldBoard ? `#board/${encodeURIComponent(oldBoard)}` : `#search/q/${encodeURIComponent(oldQ)}`;
 } else if (params.has('saved') || params.has('myboard')) history.replaceState(null, '', location.pathname + location.hash);
 drawHome();
+// The first time a kid opens Home, they pick what they like (they can skip).
+if (isKid && !user.interestsChosen && !location.hash && pins.length) { history.replaceState(null, '', `${location.pathname}${location.search}#interests/start`); }
 route();
