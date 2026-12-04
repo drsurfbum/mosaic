@@ -48,6 +48,8 @@ function dropCollected() {
   try { sessionStorage.removeItem(COLLECT_KEY); } catch { /* fine */ }
 }
 export const hasCollected = () => !!collected;
+// Safari on a Mac (not Chrome, Edge or Firefox, which also say "Safari" in their user agent).
+const isSafari = () => /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|FxiOS|Edg\//.test(navigator.userAgent);
 
 // A bookmark whose address is a small script. On any web page it gathers the pictures that
 // are big enough to be tiles and opens them on this page, where nothing is sent until the
@@ -56,8 +58,9 @@ export function bookmarklet() {
   const origin = location.origin;
   // It also reads pictures a page hasn't finished loading (Cosmos and other modern sites load them as you
   // scroll), unwraps resized copies (/_next/image?url=…) to the real picture, and keeps each picture's
-  // words (alt text or figure caption) so it arrives with a title.
-  const code = `(()=>{const s=new Set(),o=[];const U=(u)=>{try{const x=new URL(u,location.href);const q=x.searchParams.get('url');if(/\\/_next\\/image\\/?$/.test(x.pathname)&&q)return new URL(q,location.href).href;return x.href}catch(e){return''}};const B=(i)=>{let b='',w=0;(i.getAttribute('srcset')||i.getAttribute('data-srcset')||'').split(/,\\s+/).forEach(p=>{const[u,d]=p.trim().split(/\\s+/);const n=parseFloat(d)||1;if(u&&n>=w){w=n;b=u}});return b||i.currentSrc||i.src||i.getAttribute('data-src')||''};const a=(u,t)=>{u=U(u);if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:String(t||'').replace(/\\s+/g,' ').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){const r=i.getBoundingClientRect();if((i.naturalWidth||r.width)>=200&&(i.naturalHeight||r.height)>=200){const f=i.closest('figure');const c=f&&f.querySelector('figcaption');a(B(i),i.alt||(c&&c.textContent)||i.title)}}if(!o.length){alert('No big pictures found on this page. Scroll down so the pictures load, then try again.');return}window.open('${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)})),'_blank')})()`;
+  // words (alt text or figure caption) so it arrives with a title. If the browser blocks the new
+  // tab (Safari can), it opens Mosaic in the same tab instead.
+  const code = `(()=>{const s=new Set(),o=[];const U=(u)=>{try{const x=new URL(u,location.href);const q=x.searchParams.get('url');if(/\\/_next\\/image\\/?$/.test(x.pathname)&&q)return new URL(q,location.href).href;return x.href}catch(e){return''}};const B=(i)=>{let b='',w=0;(i.getAttribute('srcset')||i.getAttribute('data-srcset')||'').split(/,\\s+/).forEach(p=>{const[u,d]=p.trim().split(/\\s+/);const n=parseFloat(d)||1;if(u&&n>=w){w=n;b=u}});return b||i.currentSrc||i.src||i.getAttribute('data-src')||''};const a=(u,t)=>{u=U(u);if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:String(t||'').replace(/\\s+/g,' ').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){const r=i.getBoundingClientRect();if((i.naturalWidth||r.width)>=200&&(i.naturalHeight||r.height)>=200){const f=i.closest('figure');const c=f&&f.querySelector('figcaption');a(B(i),i.alt||(c&&c.textContent)||i.title)}}if(!o.length){alert('No big pictures found on this page. Scroll down so the pictures load, then try again.');return}const L='${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)}));if(!window.open(L,'_blank'))location.href=L})()`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
@@ -151,6 +154,16 @@ export function inboxView(ctx) {
         <b>Any website: the Add to Mosaic button</b>
         <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it to pick that page’s pictures (scroll down first so they all load).</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
+        <div class="ib-safari" ${isSafari() ? '' : 'hidden'}>
+          <p class="ad-small"><b>In Safari:</b></p>
+          <ol class="ad-small ib-steps">
+            <li>Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>B</kbd> to show the Favorites bar.</li>
+            <li>Drag the button above into that bar.</li>
+          </ol>
+          <details><summary class="ad-small">Didn’t stick?</summary>
+            <p class="ad-small">Press <button class="btn btn-gray btn-sm" type="button" data-act="bm-copy">Copy the button</button>, bookmark this page with <kbd>⌘</kbd> <kbd>D</kbd> into Favorites, then right-click that bookmark in the Favorites bar, choose <b>Edit Address</b>, and paste.</p>
+          </details>
+        </div>
       </div>
       <div class="ib-src">
         <b>Picture files</b>
@@ -237,7 +250,25 @@ export function bindInbox(ctx) {
 
   root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
     e.preventDefault();
-    message = { kind: 'good', text: 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing).' };
+    message = { kind: 'good', text: isSafari()
+      ? 'Pressing it here does nothing. Press ⇧⌘B to show the Favorites bar, then drag the button into it.'
+      : 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing).' };
+    ctx.rerender();
+  });
+  root.querySelector('[data-act="bm-copy"]')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const code = bookmarklet();
+    let ok = false;
+    try { await navigator.clipboard.writeText(code); ok = true; } catch {
+      const t = document.createElement('textarea');
+      t.value = code; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { ok = document.execCommand('copy'); } catch { /* fine */ }
+      t.remove();
+    }
+    message = ok
+      ? { kind: 'good', text: 'Copied. Now bookmark this page into Favorites, right-click the bookmark, choose Edit Address, and paste.' }
+      : { kind: 'bad', text: 'Your browser wouldn’t copy it. Right-click the “Add to Mosaic” button and choose Copy Link instead.' };
     ctx.rerender();
   });
 
