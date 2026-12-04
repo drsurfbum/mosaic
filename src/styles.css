@@ -268,7 +268,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .top-search { flex: 1; margin-right: 32px; }
 .topbar-right { display: flex; gap: 8px; }
 .topbar-right .btn { padding: 0 12px; }
-.app-main { margin-left: 72px; }
+.app-main { margin-left: 0; }
 .app-col { max-width: 1244px; margin: 0 auto; }
 
 /* tabs */
