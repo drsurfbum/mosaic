@@ -38,18 +38,30 @@ const ACTIVITY = {
   'tile turned down by filter': 'A tile was turned down by the filter',
   'tile approved': 'A tile was approved',
   'tile not approved': 'A tile was not approved',
-  'password changed by parent': 'Password changed by you',
-  'paused by parent': 'Account paused by you',
-  'unpaused by parent': 'Account unpaused by you',
+  // {by} is "you" or the other parent's name; {whose} is "your" or "Sam’s".
+  'password changed by parent': 'Password changed by {by}',
+  'paused by parent': 'Account paused by {by}',
+  'unpaused by parent': 'Account unpaused by {by}',
   'time limit reached': 'Screen time ran out; Mosaic locked',
-  'locked by parent': 'Mosaic locked by you',
-  'unlocked by parent': 'Unlocked by you',
-  'unlocked with parent PIN': 'Unlocked with your PIN',
-  'time limit set by parent': 'Time for this sitting set by you',
-  'time limit set with parent PIN': 'Time for this sitting set with your PIN',
-  'time limit changed by parent': 'Everyday time limit changed by you',
+  'locked by parent': 'Mosaic locked by {by}',
+  'unlocked by parent': 'Unlocked by {by}',
+  'unlocked with parent PIN': 'Unlocked with {whose} PIN',
+  'time limit set by parent': 'Time for this sitting set by {by}',
+  'time limit set with parent PIN': 'Time for this sitting set with {whose} PIN',
+  'time limit changed by parent': 'Everyday time limit changed by {by}',
   'wrong parent PIN': 'Someone typed a wrong parent PIN',
+  'parent added': '{parent} joined as a parent (invited by {by})',
+  'parent removed': '{parent} was removed as a parent by {by}',
+  'parent left': '{parent} stopped being a parent here',
 };
+const activityText = (x) => {
+  const by = x.by || 'a parent';
+  return (ACTIVITY[x.type] || x.type)
+    .replace('{by}', by)
+    .replace('{whose}', by === 'you' ? 'your' : `${by}’s`)
+    .replace('{parent}', x.parent || 'A parent');
+};
+const otherParents = (k) => (k.parents || []).filter((p) => p.id !== me.id);
 const STEPS = Array.from({ length: 10 }, (_, i) => (i + 1) * 15);
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
 function timeLine(t) {
@@ -92,6 +104,7 @@ function kidRow(k) {
     <div class="fam-avatar" aria-hidden="true">${esc(k.displayName[0].toUpperCase())}</div>
     <div class="fam-kid-b">
       <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''} ${timeLine(time.kids[k.id])}</h3>
+      ${otherParents(k).length ? `<p class="fam-meta">Shared with ${esc(otherParents(k).map((p) => p.displayName).join(', '))}</p>` : ''}
       <p class="fam-meta">Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
     </div>
     <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
@@ -182,7 +195,7 @@ function timeBox(k, t) {
   if (!t) return '';
   const left = Math.ceil(t.remainingMs / 60e3);
   const now = t.locked
-    ? `Mosaic is locked${t.lockedAt ? ` since ${esc(when(t.lockedAt))}` : ''}${t.lockedBy === 'parent' ? ' (you locked it)' : ' because time ran out'}.`
+    ? `Mosaic is locked${t.lockedAt ? ` since ${esc(when(t.lockedAt))}` : ''}${t.lockedBy === 'parent' ? ' (a parent locked it)' : ' because time ran out'}.`
     : `${t.active ? 'On Mosaic now' : 'Not on right now'}: ${esc(dur(left))} left of ${esc(dur(t.limitMin))}${t.handoff ? ' (a shorter time you set)' : ''}.`;
   return `
     <div class="fam-time">
@@ -221,6 +234,7 @@ async function loadAudit(id) {
     </form>
     <p class="cr-msg" id="fam-msg" role="status" aria-live="polite"></p>
     ${timeBox(k, time.kids[k.id])}
+    <div class="fam-parents" id="fam-parents"></div>
 
     <h3 class="fam-h">Tiles ${esc(k.displayName)} shared (${a.tiles.length})</h3>
     ${a.tiles.length ? `<div class="cr-list">${a.tiles.map((t) => {
@@ -241,7 +255,7 @@ async function loadAudit(id) {
 
     <h3 class="fam-h">Activity</h3>
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
-      const what = ACTIVITY[x.type] || x.type;
+      const what = activityText(x);
       const detail = x.title || (x.tile && tileName(x.tile)) || '';
       return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
     }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
@@ -272,6 +286,7 @@ async function loadAudit(id) {
   el.querySelector('[data-time-max]')?.addEventListener('change', (e) => setTime({ action: 'max', minutes: Number(e.target.value) }));
   el.querySelector('[data-time-act="start"]')?.addEventListener('click', () => setTime({ action: 'start', minutes: Number(el.querySelector('[data-time-min]').value) }));
   el.querySelector('[data-time-act="lock"]')?.addEventListener('click', () => setTime({ action: 'lock' }));
+  loadParents(k);
   el.querySelector('[data-act="pause"]').addEventListener('click', async () => {
     try {
       const { kid } = await api(`/api/family/kids/${encodeURIComponent(id)}/pause`, { method: 'POST', body: { paused: !k.paused } });
@@ -279,4 +294,66 @@ async function loadAudit(id) {
       render();
     } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
   });
+}
+
+// Who looks after this kid: both parents get the same controls. A parent invites another
+// by email; the invite link lets them make a parent login or use the one they have.
+async function loadParents(k) {
+  const box = document.getElementById('fam-parents');
+  if (!box) return;
+  let info;
+  try { info = await api(`/api/family/kids/${encodeURIComponent(k.id)}/parents`); } catch (err) { box.innerHTML = `<p class="cr-msg is-error">${esc(err.message)}</p>`; return; }
+  drawParents(k, info);
+}
+
+function drawParents(k, info, note = '') {
+  const box = document.getElementById('fam-parents');
+  if (!box) return;
+  const base = `/api/family/kids/${encodeURIComponent(k.id)}/parents`;
+  box.innerHTML = `
+    <h3 class="fam-h">Parents</h3>
+    <p class="cr-sub">Everyone here can see everything ${esc(k.displayName)} does, change their screen time and account, and unlock Mosaic with their own PIN. The activity log shows who changed what.</p>
+    <ul class="fam-plist">
+      ${info.parents.map((p) => `<li><span><b>${esc(p.you ? 'You' : p.displayName)}</b>${p.email && !p.you ? ` <span class="cr-date">${esc(p.email)}</span>` : ''}${p.creator ? ' <span class="cr-date">· made this account</span>' : ''}</span>
+        ${p.canRemove ? `<button class="btn btn-gray btn-sm" type="button" data-rm-parent="${esc(p.id)}">${p.you ? 'Stop being a parent here' : 'Remove'}</button>` : ''}</li>`).join('')}
+      ${info.invites.map((i) => `<li><span>${esc(i.email)} <span class="cr-date">· invited, waiting until ${esc(when(i.expires))}</span></span>
+        <button class="btn btn-gray btn-sm" type="button" data-rm-invite="${esc(i.id)}">Cancel invite</button></li>`).join('')}
+    </ul>
+    ${info.canInvite ? `
+    <form class="fam-form fam-coinvite" id="co-form" novalidate>
+      <label class="ad-field"><span>Add another parent (their email)</span><input class="field" id="co-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@example.com"></label>
+      <div><button class="btn btn-red" type="submit">Send invite</button></div>
+    </form>` : ''}
+    <div class="cr-msg" id="co-msg" role="status" aria-live="polite">${note}</div>`;
+
+  const msg = box.querySelector('#co-msg');
+  const fail = (err) => { msg.className = 'cr-msg is-error'; msg.textContent = err.message; };
+  box.querySelector('#co-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = box.querySelector('#co-email').value.trim();
+    try {
+      const r = await api(base, { method: 'POST', body: { email } });
+      const full = location.origin + r.link;
+      drawParents(k, r, `${r.emailed ? `Invite emailed to <b>${esc(email)}</b>. ` : ''}You can also send them this link yourself (it works once, for 7 days, and only for that email): <span class="ad-code">${esc(full)}</span> <button class="btn btn-gray btn-sm" type="button" data-copy-co>Copy link</button>`);
+      document.querySelector('[data-copy-co]')?.addEventListener('click', async (ev) => {
+        try { await navigator.clipboard.writeText(full); ev.target.textContent = 'Copied'; } catch (_) { ev.target.textContent = 'Select and copy'; }
+      });
+    } catch (err) { fail(err); }
+  });
+  box.querySelectorAll('[data-rm-invite]').forEach((b) => b.addEventListener('click', async () => {
+    try { drawParents(k, await api(`${base}/invites/${b.dataset.rmInvite}`, { method: 'DELETE' })); } catch (err) { fail(err); }
+  }));
+  box.querySelectorAll('[data-rm-parent]').forEach((b) => b.addEventListener('click', async () => {
+    const leaving = b.dataset.rmParent === me.id;
+    const who = info.parents.find((p) => p.id === b.dataset.rmParent);
+    const sure = leaving
+      ? `Stop being ${k.displayName}’s parent on Mosaic? You won’t see their account any more.`
+      : `Remove ${who?.displayName || 'this parent'}? They won’t see ${k.displayName}’s account any more.`;
+    if (!confirm(sure)) return;
+    try {
+      const r = await api(`${base}/${b.dataset.rmParent}`, { method: 'DELETE' });
+      if (r.left) { location.href = '/family/'; return; }
+      drawParents(k, r);
+    } catch (err) { fail(err); }
+  }));
 }

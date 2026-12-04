@@ -40,3 +40,10 @@
 .fam-time-start .ad-field { width: 200px; }
 #pin-form { margin-top: 12px; }
 @media (max-width: 767px) { .fam-time-start .ad-field { width: 100%; } }
+/* Parents who share a kid */
+.fam-plist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fam-plist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--r-md); background: var(--soft); font-size: 15px; }
+.fam .btn-sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.fam-coinvite { grid-template-columns: minmax(0, 360px); }
+.fam .ad-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; background: var(--soft); padding: 2px 6px; border-radius: 6px; }
+#co-msg { margin-top: 8px; line-height: 1.6; }
