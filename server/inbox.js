@@ -5,8 +5,10 @@
 //   1. each picture is copied onto this server (so it can't change after it was checked)
 //   2. the word filter reads its title and description; pictures already on Mosaic are skipped
 //   3. the picture check (screen.js) looks at the picture itself, in the background
-//   4. curators approve or skip items in bulk; held items (word filter or picture check)
-//      can only be approved by the admin, and only on purpose
+//   4. curators approve or skip items in bulk. Held items need a person's say-so: words the
+//      filter caught must be changed (approving re-runs the filter on the new words), and a
+//      picture the check held back is approved one at a time with "Approve anyway", which
+//      records who decided and why (curators and the admin are the trusted people here)
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fetchImageToUploads, fetchText, followLink } from './fetch-image.js';
@@ -24,7 +26,9 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
   S.imports ||= [];
 
   const held = (it) => it.wordReasons.length > 0 || (it.screen.state === 'done' && !it.screen.ok);
-  const view = (it) => ({ ...it, held: held(it) });
+  const pictureHeld = (it) => it.screen.state === 'done' && !it.screen.ok;
+  const view = (it) => ({ ...it, held: held(it), pictureHeld: pictureHeld(it) });
+  const OVERRIDE_WHY = 300;
 
   function ratioOf(image) {
     const m = /^\/uploads\/([a-f0-9]{32}\.(png|jpg|gif|webp))$/.exec(image);
@@ -143,8 +147,10 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
     for (const id of ids) {
       const it = S.inbox.find((x) => x.id === id);
       if (!it || it.status !== 'waiting') { results.push({ id, ok: false, reasons: ['Already decided.'] }); continue; }
-      if (held(it) && !(me.role === 'admin' && b.override === true)) {
-        results.push({ id, ok: false, reasons: [me.role === 'admin' ? 'This one was held back. Tick “approve held pictures” to approve it anyway.' : 'This one was held back, so only the admin can approve it.'] });
+      // A picture the check held back goes live only with a reason from the person approving it.
+      const why = pictureHeld(it) ? str(b.overrides && typeof b.overrides === 'object' ? b.overrides[id] : '', OVERRIDE_WHY) : '';
+      if (pictureHeld(it) && !why) {
+        results.push({ id, ok: false, reasons: ['The picture check held this one back. If it’s fine for kids, press “Approve anyway” on it.'] });
         continue;
       }
       if (it.screen.state === 'pending') { results.push({ id, ok: false, reasons: ['The picture check is still running. Try again in a moment.'] }); continue; }
@@ -153,8 +159,12 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const category = str(b.topic, 60) || str(edits.topic ?? it.topic, 60);
       const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId }, i++);
       if (r.ok) {
+        const reasons = it.screen.reasons || [];
         Object.assign(it, { status: 'approved', title, topic: category, decidedBy: me.id, decidedAt: Date.now(), tileId: r.tile.id });
-        if (held(it)) curator.log(me, 'approved held', { tileId: r.tile.id, title, reasons: [...it.wordReasons, ...(it.screen.reasons || [])] });
+        if (why) {
+          it.override = { by: me.id, name: curator.displayName(me), why, reasons, at: Date.now() };
+          curator.log(me, 'approved held', { tileId: r.tile.id, title, reasons, why });
+        }
       }
       results.push({ id, ok: r.ok, reasons: r.reasons });
     }
@@ -170,7 +180,8 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
 
     if (m === 'GET' && p === '/api/curator/inbox') {
       const status = url.searchParams.get('status') || 'waiting';
-      const items = S.inbox.filter((x) => x.status === status).slice(0, 500).map(view);
+      // "held" is the waiting pictures that were held back, so they can be looked at together.
+      const items = S.inbox.filter((x) => (status === 'held' ? x.status === 'waiting' && held(x) : x.status === status)).slice(0, 500).map(view);
       const counts = { waiting: 0, held: 0, approved: 0, skipped: 0 };
       for (const x of S.inbox) { counts[x.status] += 1; if (x.status === 'waiting' && held(x)) counts.held += 1; }
       return send(res, 200, { items, counts, imports: S.imports.slice(0, 20), screening: !!screener?.enabled });

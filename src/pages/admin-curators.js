@@ -40,7 +40,7 @@ function showPassword(el, name, email, password) {
 }
 
 const when = (t) => new Date(t).toLocaleString();
-const ACTION = { added: 'added', refused: 'was refused', edited: 'edited', deleted: 'deleted', 'added topic': 'added topic', 'added board': 'made board' };
+const ACTION = { added: 'added', refused: 'was refused', edited: 'edited', deleted: 'deleted', 'added topic': 'added topic', 'added board': 'made board', 'approved held': 'approved a held-back picture anyway:' };
 
 export async function bindCurators(root = document) {
   const list = root.querySelector('#cur-list');
@@ -58,7 +58,7 @@ export async function bindCurators(root = document) {
           </tbody></table>`
         : '<p class="ad-empty">No curators yet. Add one above.</p>';
       logEl.innerHTML = log.length
-        ? log.map((e) => `<li><span>${esc(when(e.at))}</span> · <b>${esc(e.name)}</b> ${esc(ACTION[e.action] || e.action)}${e.title ? ` “${esc(e.title)}”` : ''}${e.reasons?.length ? ` <em>${esc(e.reasons.join(' '))}</em>` : ''}</li>`).join('')
+        ? log.map((e) => `<li><span>${esc(when(e.at))}</span> · <b>${esc(e.name)}</b> ${esc(ACTION[e.action] || e.action)}${e.title ? ` “${esc(e.title)}”` : ''}${e.why ? `. Why: “${esc(e.why)}”.` : ''}${e.reasons?.length ? ` <em>${e.why ? 'The check said: ' : ''}${esc(e.reasons.join(' '))}</em>` : ''}</li>`).join('')
         : '<li class="ad-empty">Nothing yet.</li>';
       list.querySelectorAll('tr[data-id]').forEach((row) => {
         const c = curators.find((x) => x.id === row.dataset.id);
