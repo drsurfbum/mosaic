@@ -366,6 +366,25 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
 
     let mm;
+    // A tile's link to another website. Sites on the admin's allowed list open straight
+    // away. Any other site opens for a kid only after a parent enters their PIN on the
+    // kid's device, and every opening is written to the kid's activity for the parent.
+    if (m === 'POST' && (mm = p.match(/^\/api\/tiles\/([A-Za-z0-9_-]{1,40})\/link$/))) {
+      const u = needUser(req);
+      const pin = filterForVisitors(S.content).pins.find((x) => x.id === mm[1]);
+      const raw = S.content.pins.find((x) => x.id === mm[1])?.link;
+      if (!pin || !raw) throw httpError(404, 'That tile has no link.');
+      const allowed = linkAllowed(raw, S.content.settings?.allowedLinkDomains);
+      let site = '';
+      try { site = new URL(raw).hostname.replace(/^www\./, ''); } catch { throw httpError(404, 'That tile has no link.'); }
+      if (u.role === 'kid') {
+        const b = await readJson(req);
+        if (!allowed) screenTime.checkPin(u, b.pin);
+        accounts.logActivity(u, allowed ? 'opened link' : 'opened link with parent PIN', { tile: pin.id, title: pin.title, site, url: raw });
+        db.save();
+      }
+      return send(res, 200, { url: raw, site });
+    }
     if (m === 'POST' && (mm = p.match(/^\/api\/saves\/([A-Za-z0-9_-]{1,40})$/))) {
       const u = needUser(req);
       u.saved ||= [];

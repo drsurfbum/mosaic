@@ -273,9 +273,7 @@ function tilePage(t) {
   for (const cb of curatorBoardsOf(content, t.id).filter((x) => x.visible !== false)) {
     const c = h('a', 'mz-chip', `From “${cb.title}”`); c.href = `#board/${encodeURIComponent(cb.id)}`; chips.append(c);
   }
-  if (/^https?:\/\//i.test(t.link || '')) {
-    const l = h('a', 'mz-chip', `${t.link.replace(/^https?:\/\//, '').split('/')[0]} ↗`); l.href = t.link; l.target = '_blank'; l.rel = 'noopener noreferrer'; chips.append(l);
-  }
+  if (/^https?:\/\//i.test(t.link || '') || t.linkSite) chips.append(linkChip(t));
   cap.append(chips);
   const rel = shown(relatedTiles(content, pins, t));
   const picks = rel.filter((p) => isPick(t, p)).map((p) => p.id);
@@ -299,6 +297,37 @@ function tilePage(t) {
   pg.append(sc, bar, up, pill);
   return pg;
 }
+// A tile's link to another website. The address comes from the server when tapped:
+// for a kid, a site that isn't on the admin's allowed list needs a parent's PIN first,
+// and the parent sees every link opened in the kid's activity.
+function linkChip(t) {
+  const site = t.linkSite || t.link.replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '');
+  const locked = !t.link && isKid;
+  const b = btn('mz-chip', `${locked ? '🔒 ' : ''}${site} ↗`, () => {
+    if (!locked) return openLink(t, '');
+    import('../screen-time.js').then(({ askParentPin }) => askParentPin({
+      title: `Open ${site}?`,
+      sub: `This leaves Mosaic and opens ${site} in a new tab. A grown-up needs to say yes with their PIN.`,
+      go: 'Open',
+      onPin: (pin) => openLink(t, pin),
+    }));
+  }, locked ? `Open ${site}: a grown-up enters their PIN first` : `Open ${site} in a new tab`);
+  return b;
+}
+async function openLink(t, pin) {
+  // Open the tab during the tap (phones block tabs opened later), then send it on.
+  const w = window.open('', '_blank');
+  try {
+    const r = await api(`/api/tiles/${encodeURIComponent(t.id)}/link`, { method: 'POST', body: pin ? { pin } : {} });
+    if (w) { w.opener = null; w.location.href = r.url; } else location.href = r.url;
+    if (pin) toast(`Opened ${r.site}. Your grown-up can see this in your activity.`);
+  } catch (err) {
+    w?.close();
+    if (pin) throw err;
+    toast(err.message);
+  }
+}
+
 function tileMenu(t) {
   openSheet([
     row({ name: 'See the canvas around this', icon: '▦' }, () => { closeSheet(); goTo(`#canvas/${t.id}`); }),

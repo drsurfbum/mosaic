@@ -36,6 +36,7 @@ export function createScreenTime(ctx) {
     guard,
     touch,
     status,
+    checkPin,
   };
 
   const parentOf = (kid) => S.users.find((u) => u.id === kid.parentId && isParentRole(u.role)) || null;

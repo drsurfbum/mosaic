@@ -49,6 +49,8 @@ const ACTIVITY = {
   'time limit set with parent PIN': 'Time for this sitting set with your PIN',
   'time limit changed by parent': 'Everyday time limit changed by you',
   'wrong parent PIN': 'Someone typed a wrong parent PIN',
+  'opened link': 'Opened a link to an allowed site',
+  'opened link with parent PIN': 'Opened a link with your PIN',
 };
 const STEPS = Array.from({ length: 10 }, (_, i) => (i + 1) * 15);
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
@@ -243,7 +245,7 @@ async function loadAudit(id) {
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
       const what = ACTIVITY[x.type] || x.type;
       const detail = x.title || (x.tile && tileName(x.tile)) || '';
-      return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
+      return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.site ? ` → ${esc(x.site)}` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
     }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
 
   const msg = el.querySelector('#fam-msg');

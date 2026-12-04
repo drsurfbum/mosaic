@@ -230,6 +230,42 @@ await step('page parser: entities, recipes and plain strings', async () => {
   assert.equal(r.credit, 'example.com');
 });
 
+await step('links to other sites: kids see only the site name, and need a parent PIN to open one', async () => {
+  const r = await cur('/api/curator/tiles', { method: 'POST', body: { title: 'Owl craft', category: 'Crafts', image: pics[2], link: 'https://www.happycrafts.example/owl?ref=1' } });
+  assert.equal(r.json.added, 1);
+  const t = await tileByTitle('Owl craft', kid);
+  assert.equal(t.link, '');
+  assert.equal(t.linkSite, 'happycrafts.example');
+  assert.equal((await kid(`/api/tiles/${t.id}/link`, { method: 'POST', body: {} })).status, 409, 'no PIN set yet');
+  assert.equal((await parent('/api/family/pin', { method: 'POST', body: { password: 'sam-pass-123', pin: '2468' } })).status, 200);
+  assert.equal((await kid(`/api/tiles/${t.id}/link`, { method: 'POST', body: {} })).status, 401);
+  assert.equal((await kid(`/api/tiles/${t.id}/link`, { method: 'POST', body: { pin: '1111' } })).status, 401);
+  const ok = await kid(`/api/tiles/${t.id}/link`, { method: 'POST', body: { pin: '2468' } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.url, 'https://www.happycrafts.example/owl?ref=1');
+  // a grown-up gets the address without a PIN
+  assert.equal((await parent(`/api/tiles/${t.id}/link`, { method: 'POST', body: {} })).json.site, 'happycrafts.example');
+  // the parent sees it in the kid's activity
+  const kids = (await parent('/api/family')).json;
+  const kidId = (kids.kids || kids.family?.kids || [])[0]?.id;
+  const act = (await parent(`/api/family/kids/${kidId}`)).json.activity;
+  const opened = act.find((a) => a.type === 'opened link with parent PIN');
+  assert.ok(opened, 'logged');
+  assert.equal(opened.site, 'happycrafts.example');
+  assert.ok(act.some((a) => a.type === 'wrong parent PIN'));
+});
+
+await step('links to sites on the allowed list open for kids without a PIN, and are still logged', async () => {
+  const c = (await admin('/api/admin/content')).json;
+  c.settings.allowedLinkDomains = ['happycrafts.example'];
+  assert.equal((await admin('/api/admin/content', { method: 'PUT', body: c })).status, 200);
+  const t = await tileByTitle('Owl craft', kid);
+  assert.equal(t.link, 'https://www.happycrafts.example/owl?ref=1');
+  assert.equal((await kid(`/api/tiles/${t.id}/link`, { method: 'POST', body: {} })).status, 200);
+  const noLink = await tileByTitle('Jellyfish', kid);
+  assert.equal((await kid(`/api/tiles/${noLink.id}/link`, { method: 'POST', body: { pin: '2468' } })).status, 404);
+});
+
 app.server.close();
 site.close();
 report('rich tile');

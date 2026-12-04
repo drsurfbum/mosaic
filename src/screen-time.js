@@ -229,3 +229,67 @@ function openSheet(kind) {
   });
   pin.focus({ preventScroll: true });
 }
+
+// ------------------------------------------------------------------ parent PIN for one thing
+// A parent enters their PIN on the kid's device to allow one thing right now, such as
+// opening a tile's link to another website. `onPin(pin)` does the asking; if it throws,
+// the message shows and the PIN is cleared. Returns false if no PIN has been set.
+export function askParentPin({ title, sub, go = 'OK', onPin }) {
+  sheet?.remove();
+  sheet = document.createElement('div');
+  sheet.className = 'sts';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-labelledby', 'sts-title');
+  const close = () => { sheet?.remove(); sheet = null; };
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  if (time && !time.pinSet) {
+    sheet.innerHTML = `<div class="sts-scrim"></div><div class="sts-body">
+      <h2 id="sts-title">${esc(title)}</h2>
+      <p class="sts-sub">This needs a grown-up’s PIN, and there isn’t one yet. A parent can set one in <b>My family</b> on their own phone.</p>
+      <div class="sts-actions"><button type="button" class="btn btn-red" data-close>OK</button></div></div>`;
+  } else {
+    sheet.innerHTML = `<div class="sts-scrim"></div><form class="sts-body" novalidate>
+      <h2 id="sts-title">${esc(title)}</h2>
+      <p class="sts-sub">${esc(sub)}</p>
+      <label class="sts-pin-l" for="sts-pin">Parent PIN</label>
+      <div class="sts-dots" aria-hidden="true"></div>
+      <input id="sts-pin" class="sts-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+      <div class="sts-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-key="${n}">${n}</button>`).join('')}<button type="button" data-key="back" aria-label="Delete">⌫</button><button type="button" data-key="0">0</button><button type="submit" class="sts-go" aria-label="${esc(go)}">OK</button></div>
+      <p class="sts-msg" role="status" aria-live="polite"></p>
+      <div class="sts-actions"><button type="button" class="btn btn-gray" data-close>Cancel</button></div></form>`;
+  }
+  document.body.appendChild(sheet);
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]') || e.target.classList.contains('sts-scrim')) close(); });
+  sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const form = sheet.querySelector('form');
+  if (!form) { sheet.querySelector('[data-close]').focus(); return false; }
+  const pin = form.querySelector('#sts-pin');
+  const dots = form.querySelector('.sts-dots');
+  const msg = form.querySelector('.sts-msg');
+  const drawDots = () => { dots.innerHTML = Array.from({ length: Math.max(4, pin.value.length) }, (_, i) => `<i class="${i < pin.value.length ? 'is-on' : ''}"></i>`).join(''); };
+  drawDots();
+  pin.addEventListener('input', () => { pin.value = pin.value.replace(/\D/g, '').slice(0, 6); drawDots(); });
+  form.querySelector('.sts-pad').addEventListener('click', (e) => {
+    const k = e.target.closest('[data-key]')?.dataset.key;
+    if (!k) return;
+    pin.value = k === 'back' ? pin.value.slice(0, -1) : (pin.value + k).slice(0, 6);
+    drawDots();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    if (pin.value.length < 4) { msg.textContent = 'Enter the 4 to 6 number PIN.'; return; }
+    try {
+      await onPin(pin.value);
+      close();
+    } catch (err) {
+      pin.value = '';
+      drawDots();
+      msg.textContent = err.message;
+      form.classList.remove('is-shake'); void form.offsetWidth; form.classList.add('is-shake');
+    }
+  });
+  pin.focus({ preventScroll: true });
+  return true;
+}
