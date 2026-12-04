@@ -102,11 +102,11 @@ export function inboxView(ctx) {
     <div class="ib-sources">
       <form class="ib-src" id="ib-feed">
         <b>A Pinterest board</b>
-        <p class="ad-small">Open the board on Pinterest, copy the address from the top of the browser and paste it here. The board must be public. Pinterest’s feed only shares a board’s newest pins (about 25), so import a big board in parts or use the button below.</p>
-        <input class="field" id="ib-feed-url" type="url" placeholder="https://www.pinterest.com/name/board-name/" required>
+        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. Pinterest only shares a board’s newest pins (about 25), so import a big board one section at a time<span class="ib-desk-only"> or use the button below</span>.</p>
+        <input class="field" id="ib-feed-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://pin.it/… or a board address" required>
         <button class="btn btn-red" type="submit">Import board</button>
       </form>
-      <div class="ib-src">
+      <div class="ib-src ib-desk-only">
         <b>Any website: the Add to Mosaic button</b>
         <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog or any site, press it to pick that page’s pictures.</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
@@ -192,7 +192,7 @@ export function bindInbox(ctx) {
 
   root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
     e.preventDefault();
-    message = { kind: 'good', text: 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing). On a phone or iPad, ask the admin to help set it up, or use picture addresses instead.' };
+    message = { kind: 'good', text: 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing).' };
     ctx.rerender();
   });
 

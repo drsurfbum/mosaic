@@ -63,6 +63,8 @@ body { background: #fbfbf9; }
 .ib-src .field { width: 100%; box-sizing: border-box; }
 .ib-src p { margin: 0; }
 .ib-bm { cursor: grab; border: 2px dashed #b9b9b0; }
+/* The Add to Mosaic button is dragged to a bookmarks bar, which phones and tablets don't have. */
+@media (hover: none) and (pointer: coarse) { .ib-desk-only { display: none !important; } .ib-sources { grid-template-columns: repeat(2, 1fr); } }
 .ib-tabs { align-items: center; margin: 24px 0 8px; }
 .cu-chip { border: 0; cursor: pointer; font: inherit; }
 .cu-chip.is-on { background: #000; color: #fff; }

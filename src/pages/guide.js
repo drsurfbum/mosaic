@@ -35,7 +35,7 @@ const Q = [
   ['par', 'How do I stop my kid using Mosaic for a while?', 'Open My family, press See everything next to them, then Pause account. Press Unpause account when you’re ready.'],
   ['par', 'Can my kid message other kids?', 'Not at the moment. Mosaic has no messaging; kids see and save tiles that grown-ups have approved.'],
   ['cur', 'I lost my starting password.', 'Ask the admin. They can make a new starting password, and your old one stops working.'],
-  ['cur', 'Why does my Pinterest board only bring in some pins?', 'Pinterest only shares a board’s newest 25 or so pins. Import big boards in parts, or use the Add to Mosaic button on the pages you like.'],
+  ['cur', 'Why does my Pinterest board only bring in some pins?', 'Pinterest only shares a board’s newest 25 or so pins. Import big boards one section at a time (share the section’s link), or on a computer use the Add to Mosaic button on the pages you like.'],
   ['cur', 'What does “held back” mean?', 'The word filter or the picture check wasn’t sure about that picture. Only the admin can approve it, so you can leave it.'],
   ['cur', 'Do kids see that I added a tile?', 'No. Who added a tile is kept on the server and never shown to kids.'],
   ['cur', 'Hide or delete?', 'Hide takes a tile off the site but keeps it so you can bring it back. Delete removes it for good.'],
