@@ -43,7 +43,10 @@ export const hasCollected = () => !!collected;
 // curator chooses.
 export function bookmarklet() {
   const origin = location.origin;
-  const code = `(()=>{const s=new Set(),o=[];const a=(u,t)=>{if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:(t||'').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){if(i.naturalWidth>=200&&i.naturalHeight>=200)a(i.currentSrc||i.src,i.alt)}if(!o.length){alert('No big pictures found on this page.');return}window.open('${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)})),'_blank')})()`;
+  // It also reads pictures a page hasn't finished loading (Cosmos and other modern sites load them as you
+  // scroll), unwraps resized copies (/_next/image?url=…) to the real picture, and keeps each picture's
+  // words (alt text or figure caption) so it arrives with a title.
+  const code = `(()=>{const s=new Set(),o=[];const U=(u)=>{try{const x=new URL(u,location.href);const q=x.searchParams.get('url');if(/\\/_next\\/image\\/?$/.test(x.pathname)&&q)return new URL(q,location.href).href;return x.href}catch(e){return''}};const B=(i)=>{let b='',w=0;(i.getAttribute('srcset')||i.getAttribute('data-srcset')||'').split(/,\\s+/).forEach(p=>{const[u,d]=p.trim().split(/\\s+/);const n=parseFloat(d)||1;if(u&&n>=w){w=n;b=u}});return b||i.currentSrc||i.src||i.getAttribute('data-src')||''};const a=(u,t)=>{u=U(u);if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:String(t||'').replace(/\\s+/g,' ').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){const r=i.getBoundingClientRect();if((i.naturalWidth||r.width)>=200&&(i.naturalHeight||r.height)>=200){const f=i.closest('figure');const c=f&&f.querySelector('figcaption');a(B(i),i.alt||(c&&c.textContent)||i.title)}}if(!o.length){alert('No big pictures found on this page. Scroll down so the pictures load, then try again.');return}window.open('${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)})),'_blank')})()`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
@@ -70,8 +73,9 @@ function card(it, ctx) {
     <div class="cu-draft-b">
       ${waiting
         ? `<label class="ad-field"><span>Title</span><input class="field" data-title="${esc(it.id)}" value="${esc(e.title ?? it.title)}" maxlength="200" placeholder="Give it a short title"></label>
+           <label class="ad-field"><span>Caption</span><textarea class="field ib-desc" data-desc="${esc(it.id)}" rows="2" maxlength="2000" placeholder="Optional words under the picture">${esc(e.description ?? it.description ?? '')}</textarea></label>
            <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>`
-        : `<b>${esc(it.title)}</b><span class="ad-small">${esc(it.topic || '')}</span>`}
+        : `<b>${esc(it.title)}</b>${it.description ? `<span class="ad-small ib-cap">${esc(it.description)}</span>` : ''}<span class="ad-small">${esc(it.topic || '')}</span>`}
       ${screenBadge(it)}
       <p class="ad-small">From ${it.source ? `<a class="ad-link" href="${esc(it.source)}" target="_blank" rel="noopener noreferrer">${esc(it.sourceName || 'the web')}</a>` : esc(it.sourceName || 'an upload')}</p>
     </div>
@@ -108,7 +112,7 @@ export function inboxView(ctx) {
       </form>
       <div class="ib-src ib-desk-only">
         <b>Any website: the Add to Mosaic button</b>
-        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog or any site, press it to pick that page’s pictures.</p>
+        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it to pick that page’s pictures (scroll down first so they all load).</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
       </div>
       <div class="ib-src">
@@ -240,6 +244,7 @@ export function bindInbox(ctx) {
   root.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { state.status = b.dataset.status; selected.clear(); state.loaded = false; ctx.rerender(); load(ctx); }));
   root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('change', () => { if (b.checked) selected.add(b.dataset.pick); else selected.delete(b.dataset.pick); ctx.rerender(); }));
   root.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('input', () => { (edits[b.dataset.title] ||= {}).title = b.value; }));
+  root.querySelectorAll('[data-desc]').forEach((b) => b.addEventListener('input', () => { (edits[b.dataset.desc] ||= {}).description = b.value; }));
   root.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('change', async () => {
     let v = b.value;
     if (v === '__new') { v = await ctx.newTopic(); }
