@@ -1,21 +1,48 @@
 // "My room": the screens around the 3D room (views, dress up, decorate, goals, boards).
-// Prototype: the kid's choices are kept in this browser only. The real version stores them
-// on the server with the kid's account so their grown-up can see them.
-import { createRoomEngine, MAX_WALL_BOARDS } from './engine.js';
-import { SKIN, HAIR_COLORS, HAIR_STYLES, TOPS, BOTTOMS, HATS, DEFAULT_AVATAR, FURNITURE, STARTER_FURNITURE, STARTER_PLACEMENTS, GOALS, rewardsFor } from './catalog.js';
+// Kids' rooms are saved with their account (see server/room.js); the server decides goals.
+// Grown-ups and signed-out visitors get a preview that saves on this device only.
+import { createRoomEngine } from './engine.js';
+import {
+  SKIN, HAIR_COLORS, HAIR_STYLES, TOPS, BOTTOMS, SHOES, TOP_STYLES, BOTTOM_STYLES, HATS, GLASSES, BACKS,
+  DEFAULT_AVATAR, FURNITURE, STARTER_PLACEMENTS, WALLS, FLOORS, GOALS, ROOM_SIZES, TILES_TO_COUNT,
+  sizeForMosaics, rewardsFor, unlocked,
+} from './catalog.js';
 import { tileSrc } from './tile-art.js';
 
-const KEY = 'mosaic-room-proto-v1';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function loadState() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.avatar) return s;
-  } catch (_) { /* private mode */ }
-  return { avatar: { ...DEFAULT_AVATAR }, placements: STARTER_PLACEMENTS.map((p) => ({ ...p })), earned: [], dressed: false };
+// ---------- the preview's store: this device only, and every goal can be pretended
+const KEY = 'mosaic-room-preview-v2';
+export function localStore(boards) {
+  let st;
+  try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { st = null; }
+  if (!st?.avatar) st = { avatar: { ...DEFAULT_AVATAR }, placements: STARTER_PLACEMENTS.map((p) => ({ ...p })), wall: 'cream', floor: 'honey', hung: null, earned: [], asks: [], celebrated: [], moveHintDone: false, size: 0 };
+  st.avatar = { ...DEFAULT_AVATAR, ...st.avatar };
+  const counted = boards.filter((b) => b.tiles.length >= TILES_TO_COUNT).length;
+  const view = () => {
+    st.size = Math.max(st.size || 0, sizeForMosaics(counted));
+    const next = ROOM_SIZES[st.size + 1];
+    return { ...structuredClone(st), on: true, mosaics: counted, nextSize: next ? { name: next.name, mosaics: next.mosaics } : null };
+  };
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* private mode */ } };
+  const earn = (id) => { if (!st.earned.includes(id)) st.earned.push(id); st.asks = st.asks.filter((x) => x !== id); };
+  return {
+    preview: true,
+    initial: view(),
+    async save(patch) {
+      const { celebrated, ...rest } = patch;
+      Object.assign(st, rest);
+      if (celebrated) st.celebrated = [...new Set([...st.celebrated, ...celebrated])];
+      keep();
+      return view();
+    },
+    async claim(id) { earn(id); keep(); return view(); },
+    async ask(id) { if (!st.asks.includes(id)) st.asks.push(id); keep(); return view(); },
+    async pretend(id) { earn(id); keep(); return view(); },
+    async grow() { st.size = Math.min(ROOM_SIZES.length - 1, (st.size || 0) + 1); keep(); return view(); },
+    reset() { try { localStorage.removeItem(KEY); } catch (_) { /* fine */ } },
+  };
 }
-function saveState(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (_) { /* fine */ } }
 
 const ICON = {
   room: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg>',
@@ -31,18 +58,29 @@ const ICON = {
 };
 
 const HELLOS = ['Hi there!', 'I love my room!', 'Look at my boards!', 'What should we make?', 'Hee hee!'];
+const goalOf = (id) => GOALS.find((g) => g.id === id);
 
 /**
- * mountRoom(root, { boards, homeHref, tileHref, demo })
- * boards: [{ id, title, tiles: [{ id, title, description, src, palette }] }]
+ * mountRoom(root, { boards, homeHref, tileHref, store, screenTime })
+ * boards: [{ id, title, tiles: [{ id, title, description, src, palette }] }], newest first
+ * store: where the room is kept ({ initial, save, claim, ask }); localStore() for the preview
  */
-export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, demo = true, sessionMinutes = 15, screenTime = null } = {}) {
+export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, store = localStore(boards), sessionMinutes = 15, screenTime = null } = {}) {
   // screenTime: the real Mosaic timer for signed-in kids ({ finishEarly }). Without it the
   // room shows a pretend 15-minute timer, for trying the room out.
-  const state = loadState();
-  const owned = () => new Set([...STARTER_FURNITURE, ...state.earned.flatMap((g) => rewardsFor(g).filter((r) => r.kind === 'furniture').map((r) => r.id))]);
-  const hatUnlocked = (h) => !h.goal || state.earned.includes(h.goal);
-  const wallBoards = boards.slice(0, MAX_WALL_BOARDS);
+  const preview = !!store.preview;
+  let state = store.initial;
+  const earned = () => state.earned;
+  const open = (item) => unlocked(item, earned());
+  const owned = () => new Set(Object.entries(FURNITURE).filter(([, f]) => open(f)).map(([id]) => id));
+
+  // Which mosaics hang: the ones the kid picked first, then the newest.
+  const byId = new Map(boards.map((b) => [b.id, b]));
+  const hungOrder = () => {
+    const picked = (state.hung || []).map((id) => byId.get(id)).filter(Boolean);
+    return state.hung ? picked : boards;
+  };
+  let wallBoards = [];
 
   root.innerHTML = `
     <div class="rm-stage">
@@ -72,19 +110,23 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     <section class="rm-sheet" hidden aria-live="polite"></section>
     <div class="rm-toast" hidden role="status"></div>
     <div class="rm-modal" hidden></div>
-    ${demo ? '<p class="rm-proto">Prototype · saved on this device only</p>' : ''}
+    ${preview ? '<p class="rm-proto">Preview · saved on this device only</p>' : ''}
   `;
   const $ = (s) => root.querySelector(s);
   const sheet = $('.rm-sheet');
   const bar = $('.rm-bar');
   let panel = null; // 'dress' | 'decorate' | 'goals' | 'board'
   let dressTab = 'hair';
+  let decoTab = 'things';
   let changedLook = false;
 
   const engine = createRoomEngine($('.rm-canvas'), {
-    boards: wallBoards,
+    boards: [],
     avatar: state.avatar,
     placements: state.placements,
+    size: state.size,
+    wall: state.wall,
+    floor: state.floor,
     bubbleEl: $('.rm-bubble'),
     hintEl: $('.rm-hint'),
     on: {
@@ -92,18 +134,53 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
         root.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('is-on', b.dataset.view === v));
         if (v !== 'wall' && panel === 'board') closePanel();
       },
-      boardOpen: (i) => { openPanel('board', i); earn('peek'); },
+      boardOpen: (i) => { openPanel('board', i); if (!earned().includes('peek')) claim('peek'); },
       boardClose: () => { if (panel === 'board') closePanel(); },
       avatarTap: () => { engine.wave(); engine.say(HELLOS[Math.floor(Math.random() * HELLOS.length)]); },
-      placements: (list) => { state.placements = list; saveState(state); if (panel === 'decorate') renderDecorate(); },
+      placements: (list) => { state.placements = list; saveSoon({ placements: list }); if (panel === 'decorate') renderDecorate(); },
       select: (id) => {
         if (panel === 'decorate') renderDecorate();
         if (id && !state.moveHintDone) engine.showMoveHint();
       },
-      moved: () => { state.moveHintDone = true; saveState(state); },
+      moved: () => { state.moveHintDone = true; save({ moveHintDone: true }); },
       blocked: () => toastQuick('That spot is taken. Try somewhere else!'),
     },
   });
+  function hangBoards() {
+    wallBoards = hungOrder().slice(0, engine.slotCount());
+    engine.setBoards(wallBoards);
+  }
+  hangBoards();
+
+  // ---------- saving
+  let pending = {};
+  let saveTimer = 0;
+  function apply(next) {
+    const before = new Set(state.earned);
+    const grewFrom = state.size;
+    // keep what the kid is in the middle of changing on this screen
+    state = { ...next, avatar: state.avatar, placements: engine.getPlacements() };
+    const fresh = state.earned.filter((g) => !before.has(g));
+    if (fresh.length) {
+      updateBadge();
+      if (panel === 'decorate') renderDecorate();
+      if (panel === 'dress') renderDress();
+      if (panel === 'goals') renderGoals();
+      celebrate();
+    }
+    if (state.size !== grewFrom) { engine.setRoom({ size: state.size }); hangBoards(); celebrate(); }
+  }
+  async function save(patch) {
+    try { apply(await store.save(patch)); } catch (err) { toastQuick(err.message || 'Couldn’t save your room just now.'); }
+  }
+  function saveSoon(patch) {
+    Object.assign(pending, patch);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { const p = pending; pending = {}; save(p); }, 700);
+  }
+  async function claim(id) {
+    try { apply(await store.claim(id)); } catch (_) { /* goals are a nice extra; never get in the way */ }
+  }
 
   // ---------- panels
   function layoutInsets() {
@@ -128,6 +205,7 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
 
   function openPanel(name, arg) {
     if (panel === 'decorate' && name !== 'decorate') engine.setMode('play');
+    if (panel === 'dress' && name !== 'dress') finishDress();
     panel = name;
     root.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('is-on', b.dataset.panel === name));
     sheet.hidden = false;
@@ -138,16 +216,22 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     if (name === 'board') renderBoard(arg);
     placeSheet();
   }
+  function finishDress() {
+    if (changedLook) {
+      changedLook = false;
+      clearTimeout(saveTimer);
+      const p = { ...pending, avatar: state.avatar };
+      pending = {};
+      save(p).then(() => { if (!earned().includes('me')) claim('me'); });
+    }
+  }
   function closePanel() {
     const was = panel;
     panel = null;
     sheet.hidden = true;
     root.querySelectorAll('[data-panel]').forEach((b) => b.classList.remove('is-on'));
     if (was === 'decorate') engine.setMode('play');
-    if (was === 'dress') {
-      engine.setView('room');
-      if (changedLook) { state.dressed = true; saveState(state); earn('me'); }
-    }
+    if (was === 'dress') { engine.setView('room'); finishDress(); }
     if (was === 'board' && engine.getView() === 'wall') engine.setView('room');
     placeSheet();
   }
@@ -157,89 +241,152 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
       <button type="button" class="rm-round" data-close aria-label="Close">${ICON.close}</button>
     </div>`;
   sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closePanel(); });
+  const lockNote = (item) => `Earn “${goalOf(item.goal)?.title || ''}” in Goals to unlock this!`;
 
   // dress up
   const TABS = [
-    { id: 'hair', name: 'Hair' },
-    { id: 'hairColor', name: 'Hair color' },
-    { id: 'skin', name: 'Skin' },
-    { id: 'top', name: 'Top' },
-    { id: 'bottom', name: 'Bottoms' },
-    { id: 'hat', name: 'Hats' },
+    { id: 'hair', name: 'Hair', pills: [['hair', HAIR_STYLES]], swatches: [['hairColor', HAIR_COLORS]] },
+    { id: 'skin', name: 'Skin', swatches: [['skin', SKIN]] },
+    { id: 'top', name: 'Top', pills: [['topStyle', TOP_STYLES]], swatches: [['top', TOPS]] },
+    { id: 'bottom', name: 'Bottoms', pills: [['bottomStyle', BOTTOM_STYLES]], swatches: [['bottom', BOTTOMS]] },
+    { id: 'shoes', name: 'Shoes', swatches: [['shoes', SHOES]] },
+    { id: 'hat', name: 'Hats', pills: [['hat', HATS]] },
+    { id: 'glasses', name: 'Glasses', pills: [['glasses', GLASSES]] },
+    { id: 'back', name: 'On my back', pills: [['back', BACKS]] },
   ];
   function renderDress() {
     const a = state.avatar;
-    let opts = '';
-    const sw = (key, color) => `<button type="button" class="rm-swatch ${a[key] === color ? 'is-on' : ''}" style="--c:${color}" data-set="${key}" data-val="${color}" aria-label="${key} ${color}"></button>`;
-    if (dressTab === 'hair') opts = HAIR_STYLES.map((h) => `<button type="button" class="rm-pill ${a.hair === h.id ? 'is-on' : ''}" data-set="hair" data-val="${h.id}">${h.name}</button>`).join('');
-    if (dressTab === 'hairColor') opts = HAIR_COLORS.map((c) => sw('hairColor', c)).join('');
-    if (dressTab === 'skin') opts = SKIN.map((c) => sw('skin', c)).join('');
-    if (dressTab === 'top') opts = TOPS.map((c) => sw('top', c)).join('');
-    if (dressTab === 'bottom') opts = BOTTOMS.map((c) => sw('bottom', c)).join('');
-    if (dressTab === 'hat') {
-      opts = HATS.map((h) => {
-        const open = hatUnlocked(h);
-        const goal = GOALS.find((g) => g.id === h.goal);
-        return `<button type="button" class="rm-pill ${a.hat === h.id ? 'is-on' : ''} ${open ? '' : 'is-locked'}" data-set="hat" data-val="${h.id}" ${open ? '' : `data-locked="${esc(goal?.title || '')}"`}>${open ? '' : ICON.lock}${h.name}</button>`;
-      }).join('');
-    }
+    const tab = TABS.find((t) => t.id === dressTab);
+    const pills = (tab.pills || []).map(([key, list]) => `<div class="rm-opts is-pills">${list.map((item) => {
+      const ok = open(item);
+      return `<button type="button" class="rm-pill ${a[key] === item.id ? 'is-on' : ''} ${ok ? '' : 'is-locked'}" data-set="${key}" data-val="${item.id}" ${ok ? '' : `data-locked="${esc(lockNote(item))}"`}>${ok ? '' : ICON.lock}${esc(item.name)}</button>`;
+    }).join('')}</div>`).join('');
+    const swatches = (tab.swatches || []).map(([key, list]) => `<div class="rm-opts">${list.map((c) => `<button type="button" class="rm-swatch ${a[key] === c ? 'is-on' : ''}" style="--c:${c}" data-set="${key}" data-val="${c}" aria-label="${esc(tab.name)} color ${c}"></button>`).join('')}</div>`).join('');
     sheet.innerHTML = `${head('Dress up', 'Make your character look like you.')}
       <div class="rm-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" aria-selected="${t.id === dressTab}" data-tab="${t.id}">${t.name}</button>`).join('')}</div>
-      <div class="rm-opts ${['hair', 'hat'].includes(dressTab) ? 'is-pills' : ''}">${opts}</div>`;
+      <div class="rm-dress">${pills}${swatches}</div>`;
     sheet.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { dressTab = b.dataset.tab; renderDress(); }));
     sheet.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.locked) { toastQuick(`Earn “${b.dataset.locked}” in Goals to unlock this!`); return; }
+      if (b.dataset.locked) { toastQuick(b.dataset.locked); return; }
       state.avatar = { ...state.avatar, [b.dataset.set]: b.dataset.val };
       changedLook = true;
-      saveState(state);
       engine.setAvatar(state.avatar);
+      saveSoon({ avatar: state.avatar });
       renderDress();
     }));
   }
 
   // decorate
   function renderDecorate() {
-    const placed = new Set(engine.getPlacements().map((p) => p.id));
-    const mine = owned();
     const sel = engine.selectedId();
-    const items = Object.entries(FURNITURE).map(([id, f]) => {
-      const have = mine.has(id);
-      const goal = GOALS.find((g) => g.id === f.goal);
-      const state = !have ? `<span class="rm-item-note">${ICON.lock} ${esc(goal?.title || '')}</span>` : placed.has(id) ? '<span class="rm-item-note is-in">In your room</span>' : '<span class="rm-item-note is-new">Tap to place</span>';
-      return `<button type="button" class="rm-item ${have ? '' : 'is-locked'} ${sel === id ? 'is-on' : ''}" data-item="${id}" ${have ? '' : 'aria-disabled="true"'}>
-        <span class="rm-item-icon">${f.icon}</span><span class="rm-item-name">${esc(f.name)}</span>${state}</button>`;
-    }).join('');
-    sheet.innerHTML = `${head('Decorate', sel ? `Drag the ${esc(FURNITURE[sel].name.toLowerCase())} to move it, or tap the floor.` : 'Tap something in your room to move it.')}
-      ${sel ? `<div class="rm-sel"><button type="button" class="rm-btn" data-rot>↻ Turn</button><button type="button" class="rm-btn rm-btn-soft" data-away>Put away</button></div>` : ''}
-      <div class="rm-items">${items}</div>`;
+    const tabs = [['things', 'Things'], ['style', 'Walls & floor'], ['boards', 'Mosaics']];
+    let body = '';
+    if (decoTab === 'things') {
+      const placed = new Set(engine.getPlacements().map((p) => p.id));
+      const mine = owned();
+      body = `<div class="rm-items">${Object.entries(FURNITURE).map(([id, f]) => {
+        const have = mine.has(id);
+        const note = !have ? `<span class="rm-item-note">${ICON.lock} ${esc(goalOf(f.goal)?.title || '')}</span>` : placed.has(id) ? '<span class="rm-item-note is-in">In your room</span>' : '<span class="rm-item-note is-new">Tap to place</span>';
+        return `<button type="button" class="rm-item ${have ? '' : 'is-locked'} ${sel === id ? 'is-on' : ''}" data-item="${id}" ${have ? '' : 'aria-disabled="true"'}>
+          <span class="rm-item-icon">${f.icon}</span><span class="rm-item-name">${esc(f.name)}</span>${note}</button>`;
+      }).join('')}</div>`;
+    } else if (decoTab === 'style') {
+      const pill = (key, item) => `<button type="button" class="rm-pill ${state[key] === item.id ? 'is-on' : ''} ${open(item) ? '' : 'is-locked'}" data-look="${key}" data-val="${item.id}" ${open(item) ? '' : `data-locked="${esc(lockNote(item))}"`}>${open(item) ? '' : ICON.lock}${esc(item.name)}</button>`;
+      body = `<h3 class="rm-sub">Walls</h3><div class="rm-opts is-pills">${WALLS.map((w) => pill('wall', w)).join('')}</div>
+        <h3 class="rm-sub">Floor</h3><div class="rm-opts is-pills">${FLOORS.map((f) => pill('floor', f)).join('')}</div>`;
+    } else {
+      const spots = engine.slotCount();
+      const hung = new Set(wallBoards.map((b) => b.id));
+      body = boards.length ? `<p class="rm-fine rm-fine-top">Your walls have room for ${spots} mosaics. Tap one to hang it or take it down.</p>
+        <ul class="rm-hang">${boards.map((b) => `<li><button type="button" class="rm-hang-row ${hung.has(b.id) ? 'is-on' : ''}" data-hang="${esc(b.id)}">
+          <span class="rm-hang-pic">${b.tiles[0] ? `<img alt="" src="${esc(tileSrc(b.tiles[0]))}" loading="lazy">` : ''}</span>
+          <span class="rm-hang-name">${esc(b.title)}<small>${b.tiles.length} ${b.tiles.length === 1 ? 'tile' : 'tiles'}</small></span>
+          <span class="rm-hang-state">${hung.has(b.id) ? 'On the wall ✓' : 'Hang it'}</span></button></li>`).join('')}</ul>`
+        : '<p class="rm-fine">Make a mosaic in Mosaic, and it hangs on your wall here!</p>';
+    }
+    sheet.innerHTML = `${head('Decorate', decoTab === 'things' ? (sel ? `Drag the ${esc(FURNITURE[sel].name.toLowerCase())} to move it, or tap the floor.` : 'Tap something in your room to move it.') : decoTab === 'style' ? 'Pick colors for your room.' : 'Pick the mosaics on your walls.')}
+      <div class="rm-tabs" role="tablist">${tabs.map(([id, name]) => `<button type="button" role="tab" aria-selected="${id === decoTab}" data-dtab="${id}">${name}</button>`).join('')}</div>
+      ${decoTab === 'things' && sel ? '<div class="rm-sel"><button type="button" class="rm-btn" data-rot>↻ Turn</button><button type="button" class="rm-btn rm-btn-soft" data-away>Put away</button></div>' : ''}
+      ${body}`;
+    sheet.querySelectorAll('[data-dtab]').forEach((b) => b.addEventListener('click', () => {
+      decoTab = b.dataset.dtab;
+      if (decoTab !== 'things') engine.setMode('decorate'); // drops the selection and its hint
+      renderDecorate();
+    }));
     sheet.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.item;
-      if (!mine.has(id)) { const g = GOALS.find((x) => x.id === FURNITURE[id].goal); toastQuick(`Earn “${g?.title}” in Goals to get this!`); return; }
-      if (placed.has(id)) return;
+      if (!owned().has(id)) { toastQuick(lockNote(FURNITURE[id]).replace('unlock this', 'get this')); return; }
+      if (engine.getPlacements().some((p) => p.id === id)) return;
       if (!engine.placeItem(id)) toastQuick('Your room is full! Put something away first.');
+    }));
+    sheet.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.locked) { toastQuick(b.dataset.locked); return; }
+      const key = b.dataset.look;
+      state[key] = b.dataset.val;
+      engine.setRoom({ [key]: b.dataset.val });
+      save({ [key]: b.dataset.val });
+      renderDecorate();
+    }));
+    sheet.querySelectorAll('[data-hang]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.hang;
+      let list = wallBoards.map((x) => x.id);
+      if (list.includes(id)) list = list.filter((x) => x !== id);
+      else {
+        if (list.length >= engine.slotCount()) { toastQuick('Your walls are full. Take one down first!'); return; }
+        list.push(id);
+      }
+      state.hung = list;
+      hangBoards();
+      save({ hung: list });
+      renderDecorate();
     }));
     sheet.querySelector('[data-rot]')?.addEventListener('click', () => { if (!engine.rotateSelected()) toastQuick('No room to turn it here.'); });
     sheet.querySelector('[data-away]')?.addEventListener('click', () => engine.removeSelected());
   }
 
   // goals
+  function sizeCard() {
+    const now = ROOM_SIZES[state.size];
+    const next = state.nextSize;
+    if (!next) return `<div class="rm-grow"><span class="rm-grow-icon">🏰</span><div><h3>${esc(now.name)}</h3><p>Your room is as big as it gets!</p></div></div>`;
+    const need = Math.max(0, next.mosaics - state.mosaics);
+    const pct = Math.min(100, Math.round((state.mosaics / next.mosaics) * 100));
+    return `<div class="rm-grow"><span class="rm-grow-icon">🏠</span><div><h3>${esc(now.name)}</h3>
+      <p>Make ${need} more ${need === 1 ? 'mosaic' : 'mosaics'} with ${TILES_TO_COUNT}+ tiles to grow into a <b>${esc(next.name.toLowerCase())}</b>.</p>
+      <div class="rm-meter" role="img" aria-label="${state.mosaics} of ${next.mosaics} mosaics"><i style="width:${pct}%"></i></div></div>
+      ${preview ? '<button type="button" class="rm-btn rm-btn-soft rm-btn-sm" data-grow>Pretend</button>' : ''}</div>`;
+  }
   function renderGoals() {
-    const rows = GOALS.map((g) => {
-      const done = state.earned.includes(g.id);
+    const row = (g) => {
+      const done = earned().includes(g.id);
+      const asked = (state.asks || []).includes(g.id);
       const rewards = rewardsFor(g.id).map((r) => `<span class="rm-reward">${r.icon} ${esc(r.name)}</span>`).join('');
-      const action = done ? '<span class="rm-done">Earned ✓</span>'
-        : g.how === 'pretend' && demo ? `<button type="button" class="rm-btn rm-btn-soft rm-btn-sm" data-pretend="${g.id}">Pretend I did it</button>` : '';
+      let action = '';
+      if (done) action = '<span class="rm-done">Earned ✓</span>';
+      else if (g.how === 'grownup') action = asked ? '<span class="rm-waiting">Waiting for your grown-up 💌</span>' : `<button type="button" class="rm-btn rm-btn-soft rm-btn-sm" data-ask="${g.id}">Tell my grown-up</button>`;
+      if (!done && preview) action += `<button type="button" class="rm-link" data-pretend="${g.id}">Pretend</button>`;
       return `<li class="rm-goal ${done ? 'is-done' : ''}"><span class="rm-goal-icon">${g.icon}</span>
-        <div class="rm-goal-body"><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p><div class="rm-rewards">${rewards}</div></div>${action}</li>`;
-    }).join('');
+        <div class="rm-goal-body"><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p><div class="rm-rewards">${rewards}</div></div><div class="rm-goal-act">${action}</div></li>`;
+    };
     sheet.innerHTML = `${head('Goals', 'Earn new things for your room. No hurry: goals never run out.')}
-      <ul class="rm-goals">${rows}</ul>
-      ${demo ? '<p class="rm-fine">“Pretend” buttons are only in this prototype, for goals that need friends or a grown-up. <button type="button" class="rm-link" data-reset>Start the room over</button></p>' : ''}`;
-    sheet.querySelectorAll('[data-pretend]').forEach((b) => b.addEventListener('click', () => { earn(b.dataset.pretend); renderGoals(); }));
-    sheet.querySelector('[data-reset]')?.addEventListener('click', () => {
-      try { localStorage.removeItem(KEY); } catch (_) { /* fine */ }
-      location.reload();
-    });
+      ${sizeCard()}
+      <h3 class="rm-sub">Mosaic notices these</h3>
+      <ul class="rm-goals">${GOALS.filter((g) => g.how === 'app').map(row).join('')}</ul>
+      <h3 class="rm-sub">Your grown-up says yes to these</h3>
+      <ul class="rm-goals">${GOALS.filter((g) => g.how === 'grownup').map(row).join('')}</ul>
+      ${preview ? '<p class="rm-fine">This is a preview. “Pretend” buttons are only here, so you can try every goal. <button type="button" class="rm-link" data-reset>Start the room over</button></p>' : ''}`;
+    sheet.querySelectorAll('[data-ask]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        apply(await store.ask(b.dataset.ask));
+        engine.wave();
+        engine.say('I told my grown-up!');
+        renderGoals();
+      } catch (err) { toastQuick(err.message); b.disabled = false; }
+    }));
+    sheet.querySelectorAll('[data-pretend]').forEach((b) => b.addEventListener('click', async () => { apply(await store.pretend(b.dataset.pretend)); renderGoals(); }));
+    sheet.querySelector('[data-grow]')?.addEventListener('click', async () => { apply(await store.grow()); renderGoals(); });
+    sheet.querySelector('[data-reset]')?.addEventListener('click', () => { store.reset(); location.reload(); });
     markSeen();
   }
 
@@ -285,38 +432,42 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
   }
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
 
-  // ---------- goals + rewards
-  const queue = [];
+  // ---------- celebrations: each goal (and each bigger room) gets its party once
   let showing = false;
-  function earn(id, { later = false } = {}) {
-    if (state.earned.includes(id)) return;
-    state.earned.push(id);
-    if (later) { state.toastLater = [...(state.toastLater || []), id]; saveState(state); updateBadge(); return; }
-    saveState(state);
-    queue.push(id);
-    updateBadge();
-    if (panel === 'decorate') renderDecorate();
-    if (panel === 'dress') renderDress();
-    nextToast();
+  function nextParty() {
+    const done = new Set(state.celebrated || []);
+    const goal = state.earned.find((g) => !done.has(g));
+    if (goal) return { key: goal, goal: goalOf(goal) };
+    if (state.size > 0 && !done.has(`size:${state.size}`)) return { key: `size:${state.size}`, size: ROOM_SIZES[state.size] };
+    return null;
   }
-  function nextToast() {
-    if (showing || !queue.length) return;
+  function celebrate() {
+    if (showing) return;
+    const party = nextParty();
+    if (!party) return;
     showing = true;
-    const next = queue.shift();
-    const g = GOALS.find((x) => x.id === next);
-    const rewards = rewardsFor(g.id);
     const toast = $('.rm-toast');
-    toast.innerHTML = `<div class="rm-confetti" aria-hidden="true">${Array.from({ length: 14 }, (_, k) => `<i style="--k:${k}"></i>`).join('')}</div>
-      <span class="rm-toast-icon">${g.icon}</span>
-      <div><p class="rm-toast-kicker">Goal earned!</p><h3>${esc(g.title)}</h3>
-      <p>New for you: ${rewards.map((r) => `<b>${esc(r.name)}</b>`).join(' and ')}</p></div>
-      <button type="button" class="rm-btn" data-ok>Yay!</button>`;
+    const confetti = `<div class="rm-confetti" aria-hidden="true">${Array.from({ length: 14 }, (_, k) => `<i style="--k:${k}"></i>`).join('')}</div>`;
+    if (party.goal) {
+      const rewards = rewardsFor(party.goal.id);
+      toast.innerHTML = `${confetti}<span class="rm-toast-icon">${party.goal.icon}</span>
+        <div><p class="rm-toast-kicker">Goal earned!</p><h3>${esc(party.goal.title)}</h3>
+        <p>New for you: ${rewards.map((r) => `<b>${esc(r.name)}</b>`).join(' and ')}</p></div>
+        <button type="button" class="rm-btn" data-ok>Yay!</button>`;
+    } else {
+      toast.innerHTML = `${confetti}<span class="rm-toast-icon">🏠</span>
+        <div><p class="rm-toast-kicker">Your room grew!</p><h3>${esc(party.size.name)}</h3>
+        <p>More floor for your things, and wall space for <b>${engine.slotCount()} mosaics</b>.</p></div>
+        <button type="button" class="rm-btn" data-ok>Yay!</button>`;
+    }
     toast.hidden = false;
     engine.hop();
     toast.querySelector('[data-ok]').addEventListener('click', () => {
       toast.hidden = true;
       showing = false;
-      setTimeout(nextToast, 250);
+      state.celebrated = [...(state.celebrated || []), party.key];
+      save({ celebrated: [party.key] });
+      setTimeout(celebrate, 250);
     });
   }
   let quickTimer = 0;
@@ -328,19 +479,20 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     clearTimeout(quickTimer);
     quickTimer = setTimeout(() => el.classList.remove('is-on'), 2400);
   }
-  const SEEN = () => state.seen || [];
+  // Goals badge: earned goals the kid hasn't looked at in the Goals panel yet.
+  let seen = new Set(state.earned);
   function updateBadge() {
-    const n = state.earned.filter((g) => !SEEN().includes(g)).length;
+    const n = state.earned.filter((g) => !seen.has(g)).length;
     const b = $('.rm-badge');
     b.hidden = !n;
     b.textContent = n;
   }
-  function markSeen() { state.seen = [...state.earned]; saveState(state); updateBadge(); }
+  function markSeen() { seen = new Set(state.earned); updateBadge(); }
 
   // ---------- toolbar
   root.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     const v = b.dataset.view;
-    if (v === 'wall' && !wallBoards.length) { toastQuick('Make a board first, then it hangs on your wall!'); return; }
+    if (v === 'wall' && !wallBoards.length) { toastQuick(boards.length ? 'Pick mosaics for your walls in Decorate!' : 'Make a mosaic first, then it hangs on your wall!'); return; }
     if (panel && panel !== 'board' && !(panel === 'dress' && v === 'me')) closePanel();
     engine.setView(v);
   }));
@@ -363,19 +515,21 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     timerEl.textContent = fmt(endsAt - Date.now());
   }
   function realBye() {
+    const already = earned().includes('timing');
     modal.innerHTML = `<div class="rm-modal-card rm-bye-card" role="dialog" aria-label="Done for now?">
       <div class="rm-modal-body"><p class="rm-big">👋</p><h2>All done for now?</h2>
-      <p>Mosaic will take a break until a grown-up unlocks it. You’ll earn <b>Good timing</b> for finishing early!</p>
+      <p>Mosaic will take a break until a grown-up unlocks it.${already ? '' : ' You’ll earn <b>Good timing</b> for finishing early!'}</p>
       <div class="rm-modal-actions"><button type="button" class="rm-btn" data-yes>Yes, bye!</button><button type="button" class="rm-btn rm-btn-soft" data-x>Keep playing</button></div></div></div>`;
     modal.hidden = false;
     modal.querySelector('[data-x]').addEventListener('click', () => { modal.hidden = true; });
-    modal.querySelector('[data-yes]').addEventListener('click', () => {
+    modal.querySelector('[data-yes]').addEventListener('click', async () => {
       modal.hidden = true;
       closePanel();
+      clearTimeout(saveTimer);
+      if (Object.keys(pending).length) { const p = pending; pending = {}; await save(p); }
       engine.setView('me');
       engine.wave();
       engine.say('Bye! See you later!', 3000);
-      earn('timing', { later: true });
       setTimeout(() => screenTime.finishEarly().catch((err) => toastQuick(err.message)), 1800);
     });
   }
@@ -390,31 +544,26 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
       modal.innerHTML = `<div class="rm-modal-card rm-bye-card" role="dialog" aria-label="All done">
         <div class="rm-modal-body"><p class="rm-big">👋</p><h2>All done for now!</h2>
         <p>You finished with <b>${Math.max(1, Math.floor(left / 60000))} minutes</b> to spare. Nice job!</p>
-        <p class="rm-fine">In the real app, this ends your turn and your grown-up gets the device back.</p>
-        <div class="rm-modal-actions"><button type="button" class="rm-btn" data-x>Back to my room (prototype)</button></div></div></div>`;
+        <p class="rm-fine">For kids, this ends their turn and their grown-up gets the device back.</p>
+        <div class="rm-modal-actions"><button type="button" class="rm-btn" data-x>Back to the room (preview)</button></div></div></div>`;
       modal.hidden = false;
-      modal.querySelector('[data-x]').addEventListener('click', () => { modal.hidden = true; engine.setView('room'); earn('timing'); });
+      modal.querySelector('[data-x]').addEventListener('click', async () => { modal.hidden = true; engine.setView('room'); apply(await store.pretend('timing')); });
     }, 1600);
   });
 
   // ---------- start
   placeSheet();
   updateBadge();
-  // goals earned just before a break show their celebration next time
-  if (state.toastLater?.length) {
-    queue.push(...state.toastLater);
-    state.toastLater = [];
-    saveState(state);
-    setTimeout(nextToast, 1500);
-  }
-  if (boards.length >= 3) setTimeout(() => earn('collector'), 1200);
+  setTimeout(celebrate, 1500);
   setTimeout(() => {
     engine.wave();
-    engine.say(state.dressed ? 'Welcome back!' : 'Hi! This is my room!');
+    engine.say(state.earned.includes('me') ? 'Welcome back!' : 'Hi! This is my room!');
   }, 700);
 
   const destroy = () => { clearInterval(timerIv); engine.dispose(); };
   // Mosaic's lock screen covers everything when time is up: stop the room underneath.
   window.addEventListener('mosaic:lockscreen', () => { destroy(); root.hidden = true; }, { once: true });
+  // Save anything still waiting if the kid leaves the page.
+  window.addEventListener('pagehide', () => { if (Object.keys(pending).length) store.save(pending).catch(() => {}); });
   return { engine, destroy };
 }

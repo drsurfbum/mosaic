@@ -28,6 +28,7 @@ export function userView(u) {
     saved: u.saved || [],
     interests: u.interests || [],
     interestsChosen: !!u.interestsSet,
+    ...(u.role === 'kid' ? { room: !u.roomOff } : {}),
   };
 }
 
@@ -37,7 +38,7 @@ export function userView(u) {
 export const parentIdsOf = (kid) => [...new Set([kid.parentId, ...(kid.coParentIds || [])].filter(Boolean))];
 export const isParentOf = (kid, user) => !!user && kid?.role === 'kid' && parentIdsOf(kid).includes(user.id);
 // Things a parent does to a kid's account; the log names which parent did each one.
-const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left', 'filters changed by parent', 'tile hidden by parent', 'tile shown again by parent']);
+const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left', 'filters changed by parent', 'tile hidden by parent', 'tile shown again by parent', 'room goal given by parent', 'room goal not yet', 'room turned on by parent', 'room turned off by parent']);
 
 export const displayName = (u) => (u ? u.displayName || u.name || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
 
@@ -95,6 +96,8 @@ export function createAccounts(ctx) {
       tiles: { pending: subs.filter((s) => s.status === 'pending').length, approved: subs.filter((s) => s.status === 'approved').length, rejected: subs.filter((s) => s.status === 'rejected').length },
       parents: parentsView(k),
       band: AGE_BANDS.find((x) => x.id === k.filters?.band)?.label || '',
+      room: !k.roomOff,
+      roomAsks: Object.keys(k.room?.asks || {}).filter((id) => !k.room.earned?.[id]).length,
     };
   };
   const tileTitle = (id) => S.content.pins.find((p) => p.id === id)?.title || null;

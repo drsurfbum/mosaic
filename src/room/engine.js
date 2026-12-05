@@ -1,76 +1,31 @@
 // The 3D room: a small diorama with the kid's boards on two walls, furniture they've earned,
 // and their chibi character. Built only from soft rounded boxes so it stays light on tablets.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { drawTileArt, roundRectPath } from './tile-art.js';
-import { FURNITURE } from './catalog.js';
+import { FURNITURE, ROOM_SIZES, WALLS, FLOORS, ORIGIN, wallSlots } from './catalog.js';
+import { rbox, mat, mesh, canvasTexture, buildAvatar, buildFurniture } from './models.js';
 
-const ROOM = 7;
-const HALF = ROOM / 2;
 const WALL_H = 4.2;
 const CELL = 0.5;
-const N = ROOM / CELL; // 14 x 14 floor squares
 const BOARD_W = 1.7;
 const BOARD_H = 1.3;
 const BOARD_Y = 2.6;
-
-// Where boards hang. side = which way the character steps so it doesn't block the board.
-const SLOTS = [
-  { wall: 'back', x: -2.2, z: -HALF, side: 1 },
-  { wall: 'back', x: 0, z: -HALF, side: 1 },
-  { wall: 'back', x: 2.2, z: -HALF, side: -1 },
-  { wall: 'left', x: -HALF, z: -1.25, side: 1 },
-  { wall: 'left', x: -HALF, z: 1.35, side: -1 },
-];
-export const MAX_WALL_BOARDS = SLOTS.length;
+export const MAX_WALL_BOARDS = wallSlots(ROOM_SIZES.length - 1).length;
+export const slotsForSize = (size) => wallSlots(size).length;
 const FRAME_COLORS = ['#ffb3c1', '#9fd8b8', '#ffd28a', '#a9c8ff', '#c9b4ff'];
 
-// ---------- small helpers
-const geoCache = new Map();
-function rbox(w, h, d, r = 0.08, seg = 2) {
-  const key = `${w}|${h}|${d}|${r}|${seg}`;
-  if (!geoCache.has(key)) {
-    const rr = Math.min(r, Math.min(w, h, d) / 2 - 0.002);
-    geoCache.set(key, new RoundedBoxGeometry(w, h, d, seg, Math.max(rr, 0.001)));
-  }
-  return geoCache.get(key);
-}
-const matCache = new Map();
-function mat(color, extra) {
-  const key = color + (extra ? JSON.stringify(extra) : '');
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshLambertMaterial({ color, ...extra }));
-  return matCache.get(key);
-}
-function mesh(geo, material, x = 0, y = 0, z = 0, { cast = true, receive = false } = {}) {
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(x, y, z);
-  m.castShadow = cast;
-  m.receiveShadow = receive;
-  return m;
-}
 const lerp = (a, b, t) => a + (b - a) * t;
 function angleLerp(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 }
-const cellCenter = (i) => -HALF + (i + 0.5) * CELL;
-const toCell = (v) => Math.floor((v + HALF) / CELL);
+// The back-left corner stays put when the room grows, so floor squares never move.
+const cellCenter = (i) => ORIGIN + (i + 0.5) * CELL;
+const toCell = (v) => Math.floor((v - ORIGIN) / CELL);
 
 // ---------- textures
-function canvasTexture(w, h, draw, repeat) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
-  return t;
-}
-const plankTexture = () => canvasTexture(512, 512, (c, w, h) => {
-  const tones = ['#f0c79b', '#ebbd8e', '#f3cfa6', '#e8b887'];
+const plankTexture = (tones, repeat) => canvasTexture(512, 512, (c, w, h) => {
   const rows = 10;
   for (let r = 0; r < rows; r++) {
     const y = (r * h) / rows;
@@ -88,11 +43,11 @@ const plankTexture = () => canvasTexture(512, 512, (c, w, h) => {
     c.fillStyle = 'rgba(150,95,50,0.22)';
     c.fillRect(0, y, w, 3);
   }
-});
-const dotsTexture = (rx, ry) => canvasTexture(128, 128, (c, w, h) => {
-  c.fillStyle = '#fff4e8';
+}, repeat);
+const dotsTexture = (rx, ry, look) => canvasTexture(128, 128, (c, w, h) => {
+  c.fillStyle = look.paper;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = 'rgba(190,160,255,0.35)';
+  c.fillStyle = look.dot;
   for (const [x, y] of [[32, 32], [96, 96]]) { c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill(); }
 }, [rx, ry]);
 const ringTexture = () => canvasTexture(256, 256, (c, w, h) => {
@@ -194,222 +149,6 @@ function boardTexture(board, onReady) {
   return tex;
 }
 
-// ---------- character
-function buildAvatar(cfg) {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const skin = mat(cfg.skin);
-  const top = mat(cfg.top);
-  const bottom = mat(cfg.bottom);
-  const hair = mat(cfg.hairColor);
-  const dark = mat('#2b2340');
-  const shoe = mat('#fdfdfd');
-
-  const legs = [-1, 1].map((s) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(s * 0.14, 0.38, 0);
-    pivot.add(mesh(rbox(0.21, 0.3, 0.23, 0.08), bottom, 0, -0.15, 0));
-    pivot.add(mesh(rbox(0.25, 0.13, 0.31, 0.06), shoe, 0, -0.31, 0.03));
-    body.add(pivot);
-    return pivot;
-  });
-  body.add(mesh(rbox(0.64, 0.52, 0.45, 0.16, 3), top, 0, 0.62, 0));
-  body.add(mesh(rbox(0.6, 0.12, 0.43, 0.05), bottom, 0, 0.42, 0));
-  const arms = [-1, 1].map((s) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(s * 0.39, 0.82, 0);
-    pivot.add(mesh(rbox(0.18, 0.34, 0.2, 0.08), top, 0, -0.14, 0));
-    pivot.add(mesh(rbox(0.17, 0.14, 0.18, 0.07), skin, 0, -0.35, 0));
-    body.add(pivot);
-    return pivot;
-  });
-  const head = new THREE.Group();
-  head.position.set(0, 0.86, 0);
-  body.add(head);
-  head.add(mesh(rbox(0.98, 0.86, 0.86, 0.28, 3), skin, 0, 0.43, 0));
-  const eyes = new THREE.Group();
-  eyes.position.set(0, 0.4, 0.43);
-  head.add(eyes);
-  for (const s of [-1, 1]) {
-    eyes.add(mesh(rbox(0.12, 0.18, 0.04, 0.05), dark, s * 0.2, 0, 0, { cast: false }));
-    eyes.add(mesh(rbox(0.045, 0.055, 0.02, 0.015), mat('#ffffff'), s * 0.2 + 0.025, 0.04, 0.022, { cast: false }));
-    head.add(mesh(rbox(0.15, 0.075, 0.02, 0.03), mat('#ff9fb4'), s * 0.32, 0.26, 0.432, { cast: false }));
-  }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.017, 6, 14, Math.PI), dark);
-  smile.rotation.z = Math.PI;
-  smile.position.set(0, 0.27, 0.435);
-  head.add(smile);
-
-  addHair(head, cfg.hair, hair);
-  addHat(head, cfg.hat, hair);
-
-  root.traverse((o) => { if (o.isMesh) o.userData.avatar = true; });
-  return { root, body, legs, arms, head, eyes };
-}
-
-function addHair(head, style, m) {
-  const add = (g, x, y, z, rz = 0) => { const o = mesh(g, m, x, y, z); o.rotation.z = rz; head.add(o); return o; };
-  if (style === 'cloud') {
-    add(rbox(1.2, 0.66, 1.06, 0.3, 3), 0, 0.86, -0.1);
-    add(rbox(0.5, 0.4, 0.5, 0.2), -0.38, 1.08, -0.18);
-    add(rbox(0.46, 0.38, 0.46, 0.2), 0.36, 1.1, -0.12);
-    return;
-  }
-  const cap = style === 'short' ? rbox(1.03, 0.32, 0.92, 0.15, 3) : rbox(1.05, 0.38, 0.94, 0.17, 3);
-  add(cap, 0, 0.76, -0.02);
-  add(rbox(0.5, 0.15, 0.1, 0.05), 0.2, 0.65, 0.39, -0.12); // side-swept fringe
-  if (style === 'bob') {
-    for (const s of [-1, 1]) add(rbox(0.17, 0.58, 0.8, 0.08), s * 0.5, 0.47, -0.04);
-    add(rbox(1.04, 0.64, 0.18, 0.09), 0, 0.48, -0.43);
-  } else if (style === 'long') {
-    for (const s of [-1, 1]) add(rbox(0.17, 0.86, 0.72, 0.08), s * 0.5, 0.34, -0.08);
-    add(rbox(1.04, 1.08, 0.18, 0.09), 0, 0.28, -0.44);
-  } else if (style === 'pigtails') {
-    add(rbox(1.02, 0.42, 0.16, 0.07), 0, 0.62, -0.43);
-    for (const s of [-1, 1]) {
-      add(rbox(0.36, 0.4, 0.36, 0.17, 3), s * 0.66, 0.56, -0.12);
-      head.add(mesh(rbox(0.1, 0.16, 0.16, 0.04), mat('#ff8fb0'), s * 0.5, 0.6, -0.12));
-    }
-  } else if (style === 'bun') {
-    add(rbox(1.02, 0.4, 0.16, 0.07), 0, 0.62, -0.43);
-    add(rbox(0.42, 0.36, 0.42, 0.18, 3), 0, 1.04, -0.14);
-  } else if (style === 'short') {
-    add(rbox(1.0, 0.36, 0.15, 0.06), 0, 0.64, -0.43);
-    add(rbox(0.22, 0.22, 0.24, 0.1), -0.12, 0.96, 0.18, 0.5);
-  }
-}
-
-function addHat(head, hat, hairMat) {
-  if (hat === 'bow') {
-    const g = new THREE.Group();
-    const m = mat('#ff6f91');
-    g.add(mesh(rbox(0.13, 0.13, 0.1, 0.04), m));
-    for (const s of [-1, 1]) { const l = mesh(rbox(0.22, 0.2, 0.08, 0.08), m, s * 0.15, 0, 0); l.rotation.z = s * 0.3; g.add(l); }
-    g.position.set(0.3, 0.98, 0.18);
-    g.rotation.z = -0.3;
-    head.add(g);
-  } else if (hat === 'beanie') {
-    head.add(mesh(rbox(1.1, 0.36, 0.98, 0.18, 3), mat('#7cc4ff'), 0, 0.9, -0.02));
-    head.add(mesh(rbox(1.12, 0.13, 1.0, 0.06), mat('#5aa8ef'), 0, 0.75, -0.02));
-    head.add(mesh(rbox(0.22, 0.22, 0.22, 0.11), mat('#ffffff'), 0, 1.13, -0.02));
-  } else if (hat === 'catears') {
-    for (const s of [-1, 1]) {
-      const e = mesh(rbox(0.26, 0.26, 0.12, 0.05), hairMat, s * 0.3, 0.98, -0.02);
-      e.rotation.z = Math.PI / 4;
-      head.add(e);
-      const inner = mesh(rbox(0.14, 0.14, 0.04, 0.03), mat('#ffb3c6'), s * 0.3, 0.99, 0.045, { cast: false });
-      inner.rotation.z = Math.PI / 4;
-      head.add(inner);
-    }
-  } else if (hat === 'flowers') {
-    const colors = ['#ff8fb0', '#ffd36b', '#ffffff', '#b49cff', '#8fd6a8'];
-    for (let k = 0; k < 9; k++) {
-      const ang = -Math.PI * 0.62 + (k / 8) * Math.PI * 1.24;
-      const f = mesh(rbox(0.15, 0.15, 0.15, 0.06), mat(colors[k % colors.length]), Math.sin(ang) * 0.53, 0.88, Math.cos(ang) * 0.48 - 0.02);
-      f.rotation.set(0.4, ang, 0.6);
-      head.add(f);
-    }
-  } else if (hat === 'headphones') {
-    const m = mat('#b49cff');
-    head.add(mesh(rbox(1.14, 0.12, 0.16, 0.05), m, 0, 0.98, 0));
-    for (const s of [-1, 1]) {
-      head.add(mesh(rbox(0.1, 0.42, 0.14, 0.04), m, s * 0.56, 0.75, 0));
-      head.add(mesh(rbox(0.18, 0.32, 0.32, 0.09), mat('#ff9fb4'), s * 0.56, 0.44, 0));
-    }
-  }
-}
-
-// ---------- furniture
-function buildFurniture(id) {
-  const g = new THREE.Group();
-  const wood = mat('#e6aa72');
-  const add = (geo, m, x, y, z, opts) => { const o = mesh(geo, m, x, y, z, opts); g.add(o); return o; };
-  switch (id) {
-    case 'bed':
-      add(rbox(1.5, 0.34, 2.0, 0.1), wood, 0, 0.17, 0, { receive: true });
-      add(rbox(1.38, 0.22, 1.86, 0.1), mat('#ffffff'), 0, 0.44, 0.04, { receive: true });
-      add(rbox(1.44, 0.14, 1.2, 0.07), mat('#b9a2ff'), 0, 0.56, 0.38, { receive: true });
-      add(rbox(1.46, 0.06, 0.12, 0.03), mat('#ffffff'), 0, 0.6, -0.2);
-      add(rbox(0.86, 0.18, 0.42, 0.09), mat('#fff3f6'), 0, 0.62, -0.62);
-      add(rbox(1.5, 1.0, 0.16, 0.08), wood, 0, 0.6, -0.94);
-      break;
-    case 'rug':
-      add(rbox(2.4, 0.04, 1.9, 0.02, 1), mat('#a8e6cf'), 0, 0.02, 0, { cast: false, receive: true });
-      add(rbox(1.9, 0.045, 1.4, 0.02, 1), mat('#ffd6e3'), 0, 0.025, 0, { cast: false, receive: true });
-      add(rbox(1.3, 0.05, 0.8, 0.02, 1), mat('#fff5fa'), 0, 0.03, 0, { cast: false, receive: true });
-      break;
-    case 'plant': {
-      add(rbox(0.4, 0.38, 0.4, 0.09), mat('#ec8f6c'), 0, 0.19, 0);
-      add(rbox(0.34, 0.04, 0.34, 0.02), mat('#7a5236'), 0, 0.38, 0);
-      const leaf = mat('#6cc28a');
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2;
-        const l = add(rbox(0.16, 0.5, 0.08, 0.06), k % 2 ? leaf : mat('#4fae75'), Math.sin(a) * 0.1, 0.62, Math.cos(a) * 0.1);
-        l.rotation.set(Math.cos(a) * 0.45, a, -Math.sin(a) * 0.45);
-      }
-      break;
-    }
-    case 'lamp':
-      add(rbox(0.36, 0.08, 0.36, 0.04), mat('#fff7ef'), 0, 0.04, 0);
-      add(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8), mat('#fff7ef'), 0, 0.7, 0);
-      add(rbox(0.54, 0.4, 0.54, 0.15), mat('#fff0b3', { emissive: '#ffe28a', emissiveIntensity: 0.55 }), 0, 1.45, 0);
-      break;
-    case 'bookshelf': {
-      // open-front case: sides, top, bottom and a darker back, so the books show
-      for (const sx of [-1, 1]) add(rbox(0.08, 1.6, 0.44, 0.03), wood, sx * 0.67, 0.8, 0);
-      add(rbox(1.42, 0.08, 0.44, 0.03), wood, 0, 1.56, 0);
-      add(rbox(1.42, 0.1, 0.44, 0.03), wood, 0, 0.05, 0);
-      add(rbox(1.3, 1.5, 0.04, 0.02), mat('#c98e5a'), 0, 0.8, -0.2, { cast: false });
-      const colors = ['#ff8fa3', '#7cc4ff', '#ffd36b', '#8fd6a8', '#b49cff', '#ffffff'];
-      for (let shelf = 0; shelf < 3; shelf++) {
-        const y = 0.22 + shelf * 0.5;
-        add(rbox(1.3, 0.04, 0.36, 0.01), wood, 0, y - 0.04, 0.02, { cast: false });
-        let x = -0.56;
-        let k = shelf * 2;
-        while (x < 0.5) {
-          const w = 0.09 + ((k * 7) % 4) * 0.02;
-          const h = 0.3 + ((k * 5) % 3) * 0.04;
-          add(rbox(w, h, 0.28, 0.02), mat(colors[k % colors.length]), x + w / 2, y + h / 2, 0.02, { cast: false });
-          x += w + 0.015;
-          k++;
-        }
-      }
-      break;
-    }
-    case 'beanbag':
-      add(rbox(0.96, 0.5, 0.96, 0.24, 3), mat('#ff9fb4'), 0, 0.25, 0);
-      add(rbox(0.66, 0.2, 0.66, 0.1, 3), mat('#ffb8c8'), 0, 0.48, 0.06);
-      break;
-    case 'fishbowl': {
-      add(rbox(0.44, 0.56, 0.44, 0.07), mat('#ffffff'), 0, 0.28, 0);
-      add(new THREE.SphereGeometry(0.25, 20, 14), new THREE.MeshLambertMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.5 }), 0, 0.8, 0, { cast: false });
-      const fish = add(rbox(0.13, 0.08, 0.05, 0.03), mat('#ff9a3c'), 0.06, 0.78, 0, { cast: false });
-      fish.userData.swim = true;
-      break;
-    }
-    case 'easel': {
-      for (const s of [-1, 1]) { const l = add(rbox(0.06, 1.3, 0.06, 0.02), wood, s * 0.3, 0.62, 0); l.rotation.z = s * -0.18; }
-      const back = add(rbox(0.06, 1.2, 0.06, 0.02), wood, 0, 0.58, -0.25); back.rotation.x = -0.3;
-      add(rbox(0.9, 0.06, 0.12, 0.02), wood, 0, 0.55, 0.04);
-      add(rbox(0.8, 0.62, 0.04, 0.02), mat('#ffffff'), 0, 0.92, 0.05);
-      add(rbox(0.3, 0.3, 0.02, 0.1), mat('#ffd36b'), -0.15, 1.0, 0.075, { cast: false });
-      add(rbox(0.5, 0.14, 0.02, 0.05), mat('#8fd6a8'), 0.08, 0.72, 0.075, { cast: false });
-      add(rbox(0.16, 0.16, 0.02, 0.08), mat('#ff8fa3'), 0.2, 1.06, 0.075, { cast: false });
-      break;
-    }
-    case 'toybox':
-      add(rbox(0.92, 0.5, 0.48, 0.07), mat('#7cc4ff'), 0, 0.25, 0);
-      add(rbox(0.96, 0.1, 0.52, 0.04), mat('#ffd36b'), 0, 0.53, 0);
-      add(rbox(0.2, 0.2, 0.2, 0.09), mat('#ff8fa3'), -0.2, 0.68, 0);
-      add(rbox(0.16, 0.24, 0.16, 0.06), mat('#8fd6a8'), 0.18, 0.7, 0.04);
-      break;
-    default:
-      add(rbox(0.4, 0.4, 0.4, 0.1), mat('#cccccc'), 0, 0.2, 0);
-  }
-  return g;
-}
-
 // ---------- engine
 export function createRoomEngine(canvas, opts = {}) {
   const on = opts.on || {};
@@ -433,34 +172,61 @@ export function createRoomEngine(canvas, opts = {}) {
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
 
-  // room shell
-  const room = new THREE.Group();
+  sun.target.position.set(0, 0, 0);
+  scene.add(sun.target);
+
+  // room shell: rebuilt when the room grows or gets new walls or floor
+  const room = new THREE.Group(); // shell + boards
   scene.add(room);
-  room.add(mesh(rbox(ROOM + 0.6, 0.5, ROOM + 0.6, 0.2, 3), mat('#d8c6ff'), 0, -0.25, 0, { cast: false, receive: true }));
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM, ROOM), new THREE.MeshLambertMaterial({ map: plankTexture() }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0.003;
-  floor.receiveShadow = true;
-  room.add(floor);
-  const wallMat = mat('#fff1e4');
-  room.add(mesh(rbox(ROOM + 0.6, WALL_H, 0.3, 0.12), wallMat, 0, WALL_H / 2, -HALF - 0.15, { receive: true }));
-  room.add(mesh(rbox(0.3, WALL_H, ROOM + 0.3, 0.12), wallMat, -HALF - 0.15, WALL_H / 2, 0.15, { receive: true }));
-  const upperH = WALL_H - 1.42;
-  const backPaper = new THREE.Mesh(new THREE.PlaneGeometry(ROOM, upperH), new THREE.MeshLambertMaterial({ map: dotsTexture(10, 4) }));
-  backPaper.position.set(0, 1.42 + upperH / 2, -HALF + 0.004);
-  backPaper.receiveShadow = true;
-  room.add(backPaper);
-  const leftPaper = new THREE.Mesh(new THREE.PlaneGeometry(ROOM, upperH), new THREE.MeshLambertMaterial({ map: dotsTexture(10, 4) }));
-  leftPaper.rotation.y = Math.PI / 2;
-  leftPaper.position.set(-HALF + 0.004, 1.42 + upperH / 2, 0);
-  leftPaper.receiveShadow = true;
-  room.add(leftPaper);
-  room.add(mesh(rbox(ROOM, 1.36, 0.06, 0.02), mat('#eadfff'), 0, 0.68, -HALF + 0.03, { cast: false, receive: true }));
-  room.add(mesh(rbox(0.06, 1.36, ROOM, 0.02), mat('#eadfff'), -HALF + 0.03, 0.68, 0, { cast: false, receive: true }));
-  room.add(mesh(rbox(ROOM, 0.1, 0.12, 0.04), mat('#c3adff'), 0, 1.38, -HALF + 0.06, { receive: true }));
-  room.add(mesh(rbox(0.12, 0.1, ROOM, 0.04), mat('#c3adff'), -HALF + 0.06, 1.38, 0, { receive: true }));
-  room.add(mesh(rbox(ROOM, 0.14, 0.1, 0.04), mat('#ffffff'), 0, 0.07, -HALF + 0.05, { cast: false, receive: true }));
-  room.add(mesh(rbox(0.1, 0.14, ROOM, 0.04), mat('#ffffff'), -HALF + 0.05, 0.07, 0, { cast: false, receive: true }));
+  const shell = new THREE.Group();
+  room.add(shell);
+  let size = 0;
+  let RW = 7; let RD = 7; let NX = 14; let NZ = 14;
+  let slots = wallSlots(0);
+  let floor = null;
+  const look = { wall: WALLS[0].id, floor: FLOORS[0].id };
+  const center = new THREE.Vector3();
+  function buildShell() {
+    for (const o of [...shell.children]) {
+      shell.remove(o);
+      if (o.material?.map) o.material.map.dispose();
+    }
+    const W = WALLS.find((x) => x.id === look.wall) || WALLS[0];
+    const F = FLOORS.find((x) => x.id === look.floor) || FLOORS[0];
+    const cx = ORIGIN + RW / 2; const cz = ORIGIN + RD / 2;
+    center.set(cx, 0, cz);
+    shell.add(mesh(rbox(RW + 0.6, 0.5, RD + 0.6, 0.2, 3), mat('#d8c6ff'), cx, -0.25, cz, { cast: false, receive: true }));
+    floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), new THREE.MeshLambertMaterial({ map: plankTexture(F.tones, [RW / 7, RD / 7]) }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(cx, 0.003, cz);
+    floor.receiveShadow = true;
+    shell.add(floor);
+    const wallMat = mat('#fff1e4');
+    shell.add(mesh(rbox(RW + 0.6, WALL_H, 0.3, 0.12), wallMat, cx, WALL_H / 2, ORIGIN - 0.15, { receive: true }));
+    shell.add(mesh(rbox(0.3, WALL_H, RD + 0.3, 0.12), wallMat, ORIGIN - 0.15, WALL_H / 2, cz + 0.15, { receive: true }));
+    const upperH = WALL_H - 1.42;
+    const backPaper = new THREE.Mesh(new THREE.PlaneGeometry(RW, upperH), new THREE.MeshLambertMaterial({ map: dotsTexture((10 * RW) / 7, 4, W) }));
+    backPaper.position.set(cx, 1.42 + upperH / 2, ORIGIN + 0.004);
+    backPaper.receiveShadow = true;
+    shell.add(backPaper);
+    const leftPaper = new THREE.Mesh(new THREE.PlaneGeometry(RD, upperH), new THREE.MeshLambertMaterial({ map: dotsTexture((10 * RD) / 7, 4, W) }));
+    leftPaper.rotation.y = Math.PI / 2;
+    leftPaper.position.set(ORIGIN + 0.004, 1.42 + upperH / 2, cz);
+    leftPaper.receiveShadow = true;
+    shell.add(leftPaper);
+    shell.add(mesh(rbox(RW, 1.36, 0.06, 0.02), mat(W.low), cx, 0.68, ORIGIN + 0.03, { cast: false, receive: true }));
+    shell.add(mesh(rbox(0.06, 1.36, RD, 0.02), mat(W.low), ORIGIN + 0.03, 0.68, cz, { cast: false, receive: true }));
+    shell.add(mesh(rbox(RW, 0.1, 0.12, 0.04), mat(W.rail), cx, 1.38, ORIGIN + 0.06, { receive: true }));
+    shell.add(mesh(rbox(0.12, 0.1, RD, 0.04), mat(W.rail), ORIGIN + 0.06, 1.38, cz, { receive: true }));
+    shell.add(mesh(rbox(RW, 0.14, 0.1, 0.04), mat('#ffffff'), cx, 0.07, ORIGIN + 0.05, { cast: false, receive: true }));
+    shell.add(mesh(rbox(0.1, 0.14, RD, 0.04), mat('#ffffff'), ORIGIN + 0.05, 0.07, cz, { cast: false, receive: true }));
+    // light and shadows cover the whole room
+    const r = Math.max(RW, RD) / 2 + 2;
+    sun.position.set(cx + 5, 10, cz + 6);
+    sun.target.position.copy(center);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
 
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2;
@@ -499,14 +265,16 @@ export function createRoomEngine(canvas, opts = {}) {
   // ---------- boards
   let boards = [];
   const boardGroups = [];
+  let allBoards = [];
   function setBoards(list) {
-    boards = list.slice(0, SLOTS.length);
+    allBoards = list;
+    boards = list.slice(0, slots.length);
     for (const g of boardGroups.splice(0)) {
       room.remove(g);
       g.traverse((o) => { if (o.material?.map && o.userData.ownTex) o.material.map.dispose(); });
     }
     boards.forEach((b, i) => {
-      const slot = SLOTS[i];
+      const slot = slots[i];
       const g = new THREE.Group();
       g.add(mesh(rbox(BOARD_W + 0.2, BOARD_H + 0.2, 0.12, 0.07), mat(FRAME_COLORS[i % FRAME_COLORS.length]), 0, 0, 0.06));
       const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), new THREE.MeshLambertMaterial({ map: boardTexture(b) }));
@@ -522,7 +290,7 @@ export function createRoomEngine(canvas, opts = {}) {
     });
   }
   function slotInfo(i) {
-    const s = SLOTS[i];
+    const s = slots[i];
     const normal = s.wall === 'back' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
     const tangent = s.wall === 'back' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
     const center = new THREE.Vector3(s.x, BOARD_Y, s.z);
@@ -543,11 +311,11 @@ export function createRoomEngine(canvas, opts = {}) {
   }
   function centerOf(p) {
     const { w, d } = footprint(p);
-    return new THREE.Vector3(-HALF + (p.i + w / 2) * CELL, 0, -HALF + (p.j + d / 2) * CELL);
+    return new THREE.Vector3(ORIGIN + (p.i + w / 2) * CELL, 0, ORIGIN + (p.j + d / 2) * CELL);
   }
   function fits(p, ignore = -1) {
     const { w, d } = footprint(p);
-    if (p.i < 0 || p.j < 0 || p.i + w > N || p.j + d > N) return false;
+    if (p.i < 0 || p.j < 0 || p.i + w > NX || p.j + d > NZ) return false;
     const walk = !!FURNITURE[p.id].walk;
     return placements.every((q, k) => {
       if (k === ignore || !!FURNITURE[q.id].walk !== walk) return true;
@@ -556,12 +324,13 @@ export function createRoomEngine(canvas, opts = {}) {
     });
   }
   function blockedGrid() {
-    const g = new Uint8Array(N * N);
-    for (let k = 0; k < N; k++) { g[k] = 1; g[k * N] = 1; } // squares hugging the walls
+    const g = new Uint8Array(NX * NZ);
+    for (let k = 0; k < NX; k++) g[k] = 1; // squares hugging the walls
+    for (let k = 0; k < NZ; k++) g[k * NX] = 1;
     for (const p of placements) {
       if (FURNITURE[p.id].walk) continue;
       const { w, d } = footprint(p);
-      for (let i = p.i; i < p.i + w; i++) for (let j = p.j; j < p.j + d; j++) if (i < N && j < N) g[j * N + i] = 1;
+      for (let i = p.i; i < p.i + w; i++) for (let j = p.j; j < p.j + d; j++) if (i < NX && j < NZ) g[j * NX + i] = 1;
     }
     return g;
   }
@@ -601,9 +370,9 @@ export function createRoomEngine(canvas, opts = {}) {
     const f = FURNITURE[id];
     for (let rot = 0; rot < 2; rot++) {
       const cands = [];
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) cands.push({ id, i, j, rot });
+      for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) cands.push({ id, i, j, rot });
       // prefer spots near the middle of the room so new things are easy to see
-      cands.sort((a, b) => centerOf(a).lengthSq() - centerOf(b).lengthSq());
+      cands.sort((a, b) => centerOf(a).distanceToSquared(center) - centerOf(b).distanceToSquared(center));
       const hit = cands.find((p) => fits(p) && (f.walk || !coversAvatar(p)));
       if (hit) return hit;
     }
@@ -611,10 +380,10 @@ export function createRoomEngine(canvas, opts = {}) {
   }
 
   // ---------- path finding (A* on the half-unit floor squares)
-  const free = (i, j) => i >= 0 && j >= 0 && i < N && j < N && !grid[j * N + i];
+  const free = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && !grid[j * NX + i];
   function nearestFree(i, j) {
     if (free(i, j)) return [i, j];
-    for (let r = 1; r < N; r++) {
+    for (let r = 1; r < Math.max(NX, NZ); r++) {
       let best = null;
       for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !free(i + di, j + dj)) continue;
@@ -627,9 +396,9 @@ export function createRoomEngine(canvas, opts = {}) {
   }
   function findPath(from, to) {
     const s = nearestFree(toCell(from.x), toCell(from.z));
-    const e = nearestFree(Math.min(N - 1, Math.max(0, toCell(to.x))), Math.min(N - 1, Math.max(0, toCell(to.z))));
+    const e = nearestFree(Math.min(NX - 1, Math.max(0, toCell(to.x))), Math.min(NZ - 1, Math.max(0, toCell(to.z))));
     if (!s || !e) return [];
-    const key = (i, j) => j * N + i;
+    const key = (i, j) => j * NX + i;
     const g = new Map([[key(...s), 0]]);
     const came = new Map();
     const open = [[...s]];
@@ -658,7 +427,7 @@ export function createRoomEngine(canvas, opts = {}) {
     const ek = key(...e);
     if (!g.has(ek)) return [];
     const cells = [];
-    for (let k = ek; k !== undefined; k = came.get(k)) cells.unshift([k % N, Math.floor(k / N)]);
+    for (let k = ek; k !== undefined; k = came.get(k)) cells.unshift([k % NX, Math.floor(k / NX)]);
     const pts = cells.map(([i, j]) => new THREE.Vector3(cellCenter(i), 0, cellCenter(j)));
     // the exact spot tapped, when it's walkable
     const exact = to.clone().setY(0);
@@ -733,23 +502,24 @@ export function createRoomEngine(canvas, opts = {}) {
   let zoom = 1;
   const insets = { right: 0, bottom: 0, top: 0 };
   const curInsets = { right: 0, bottom: 0, top: 0 };
-  let size = { w: 1, h: 1 };
+  let view2d = { w: 1, h: 1 };
 
   function fitDist(worldW, worldH) {
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const freeW = Math.max(160, size.w - curInsets.right);
-    const freeH = Math.max(160, size.h - curInsets.bottom - curInsets.top);
-    const xHalf = tanV * (freeW / size.h);
-    const yHalf = tanV * (freeH / size.h);
+    const freeW = Math.max(160, view2d.w - curInsets.right);
+    const freeH = Math.max(160, view2d.h - curInsets.bottom - curInsets.top);
+    const xHalf = tanV * (freeW / view2d.h);
+    const yHalf = tanV * (freeH / view2d.h);
     return Math.max(worldW / 2 / xHalf, worldH / 2 / yHalf);
   }
   function computeWant() {
     if (view === 'room') {
-      want.target.set(-0.35, 1.25, -0.35);
+      want.target.set(center.x - 0.35, 1.25, center.z - 0.35);
       want.yaw = Math.PI / 4 + userYaw;
       want.pitch = 0.6 + userPitch;
-      // tall phone screens can crop the empty corners a little
-      want.dist = (size.w / size.h < 0.75 ? fitDist(9.2, 9.4) : fitDist(10.6, 9.4)) * zoom;
+      // tall phone screens can crop the empty corners a little; bigger rooms pull back
+      const k = (RW + RD) / 14;
+      want.dist = (view2d.w / view2d.h < 0.75 ? fitDist(9.2 * k, 9.4 * k) : fitDist(10.6 * k, 9.4 * k)) * zoom;
     } else if (view === 'me') {
       want.target.copy(actor.pos).add(new THREE.Vector3(0, 1.05, 0));
       want.yaw = THREE.MathUtils.clamp(Math.PI / 4 + userYaw, -0.2, Math.PI / 2 + 0.2);
@@ -757,7 +527,7 @@ export function createRoomEngine(canvas, opts = {}) {
       want.dist = fitDist(3.4, 2.9) * zoom;
     } else if (view === 'wall') {
       const s = slotInfo(wallBoard);
-      want.target.copy(s.center).add(new THREE.Vector3(0, -0.75, 0)).addScaledVector(s.tangent, SLOTS[wallBoard].side * 0.6).addScaledVector(s.normal, 0.6);
+      want.target.copy(s.center).add(new THREE.Vector3(0, -0.75, 0)).addScaledVector(s.tangent, slots[wallBoard].side * 0.6).addScaledVector(s.normal, 0.6);
       want.yaw = Math.atan2(s.normal.x, s.normal.z) + userYaw * 0.4;
       want.pitch = 0.16;
       want.dist = fitDist(4.6, 3.9);
@@ -772,7 +542,7 @@ export function createRoomEngine(canvas, opts = {}) {
     );
     camera.lookAt(cam.target);
     // keep the room centred in the part of the screen that panels don't cover
-    camera.setViewOffset(size.w, size.h, curInsets.right / 2, (curInsets.bottom - curInsets.top) / 2, size.w, size.h);
+    camera.setViewOffset(view2d.w, view2d.h, curInsets.right / 2, (curInsets.bottom - curInsets.top) / 2, view2d.w, view2d.h);
   }
   function setView(v, boardIndex) {
     if (v === 'wall') {
@@ -794,7 +564,7 @@ export function createRoomEngine(canvas, opts = {}) {
     userYaw = 0; userPitch = 0; zoom = 1;
     const s = slotInfo(wallBoard);
     // stand beside the board, turned mostly toward the camera like showing it off
-    walkTo(s.stand, () => { actor.faceTo = s.stand.clone().addScaledVector(s.normal, 1).addScaledVector(s.tangent, -SLOTS[wallBoard].side * 0.7); });
+    walkTo(s.stand, () => { actor.faceTo = s.stand.clone().addScaledVector(s.normal, 1).addScaledVector(s.tangent, -slots[wallBoard].side * 0.7); });
     if (was !== 'wall') on.view?.(view);
     on.boardOpen?.(wallBoard);
   }
@@ -831,7 +601,7 @@ export function createRoomEngine(canvas, opts = {}) {
     if (!p || selected < 0) return null;
     const cur = placements[selected];
     const { w, d } = footprint(cur);
-    return { ...cur, i: Math.round((p.x + HALF) / CELL - w / 2), j: Math.round((p.z + HALF) / CELL - d / 2) };
+    return { ...cur, i: Math.round((p.x - ORIGIN) / CELL - w / 2), j: Math.round((p.z - ORIGIN) / CELL - d / 2) };
   }
   function hideMoveHint() {
     hint.visible = false;
@@ -851,7 +621,7 @@ export function createRoomEngine(canvas, opts = {}) {
       const at = centerOf(c);
       if (at.distanceTo(actor.pos) < 1.6) continue; // keep clear of the character
       // prefer about 4 squares away, toward the camera, and away from the walls
-      const score = Math.abs(dist - 4) * 2 - (di + dj) * 0.3 + (Math.abs(at.x) + Math.abs(at.z)) * 0.4;
+      const score = Math.abs(dist - 4) * 2 - (di + dj) * 0.3 + (Math.abs(at.x - center.x) + Math.abs(at.z - center.z)) * 0.4;
       cands.push([score, c]);
     }
     if (!cands.length) return false;
@@ -973,9 +743,9 @@ export function createRoomEngine(canvas, opts = {}) {
   // ---------- size + loop
   function resize() {
     const r = canvas.parentElement.getBoundingClientRect();
-    size = { w: Math.max(1, r.width), h: Math.max(1, r.height) };
-    renderer.setSize(size.w, size.h, false);
-    camera.aspect = size.w / size.h;
+    view2d = { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+    renderer.setSize(view2d.w, view2d.h, false);
+    camera.aspect = view2d.w / view2d.h;
     camera.updateProjectionMatrix();
   }
   const ro = new ResizeObserver(resize);
@@ -1043,10 +813,14 @@ export function createRoomEngine(canvas, opts = {}) {
       av.eyes.scale.y = actor.blink < 0.12 ? 0.15 : 1;
     }
 
-    // fish swims in the bowl
+    // little things move: the fish swims, the globe turns, the cat's tail swishes
     for (const g of furnGroups.values()) g.traverse((o) => {
-      if (o.userData.swim) { o.position.x = Math.sin(t * 1.3) * 0.1; o.position.z = Math.cos(t * 1.3) * 0.1; o.rotation.y = t * 1.3 + Math.PI; }
+      const u = o.userData;
+      if (u.swim) { o.position.x = Math.sin(t * 1.3) * 0.1; o.position.z = Math.cos(t * 1.3) * 0.1; o.rotation.y = t * 1.3 + Math.PI; }
+      else if (u.spin) o.rotation.y = t * 0.4;
+      else if (u.wag) o.rotation.y = Math.sin(t * 2.2) * 0.5;
     });
+    if (av?.wings) for (const w of av.wings) w.rotation.y = w.userData.side * (0.35 + Math.sin(t * (moving ? 9 : 2.5)) * 0.18);
     if (mode === 'decorate' && selected >= 0) {
       const g = furnGroups.get(selected);
       if (g) g.position.y = Math.abs(Math.sin(t * 5)) * 0.06;
@@ -1094,7 +868,22 @@ export function createRoomEngine(canvas, opts = {}) {
   const onVis = () => { if (!document.hidden) clock.getDelta(); };
   document.addEventListener('visibilitychange', onVis);
 
+  // Grow the room or change its walls and floor. Furniture keeps its squares.
+  function setRoom({ size: sz = size, wall = look.wall, floor: fl = look.floor } = {}) {
+    size = Math.max(0, Math.min(ROOM_SIZES.length - 1, sz));
+    const R = ROOM_SIZES[size];
+    RW = R.w; RD = R.d; NX = Math.round(RW / CELL); NZ = Math.round(RD / CELL);
+    slots = wallSlots(size);
+    look.wall = wall; look.floor = fl;
+    buildShell();
+    setBoards(allBoards);
+    placements = placements.filter((p) => fits(p, placements.indexOf(p)));
+    layoutFurniture();
+  }
+
   // ---------- start
+  size = opts.size || 0;
+  setRoom({ size, wall: opts.wall || look.wall, floor: opts.floor || look.floor });
   setBoards(opts.boards || []);
   setAvatar(opts.avatar);
   setPlacements(opts.placements || []);
@@ -1102,6 +891,8 @@ export function createRoomEngine(canvas, opts = {}) {
 
   return {
     setBoards,
+    setRoom,
+    slotCount: () => slots.length,
     setAvatar,
     setPlacements,
     getPlacements: () => placements.map((p) => ({ ...p })),
@@ -1141,8 +932,8 @@ export function createRoomEngine(canvas, opts = {}) {
       const nb = footprint(turned);
       turned.i = Math.round(p.i + (w - nb.w) / 2);
       turned.j = Math.round(p.j + (d - nb.d) / 2);
-      turned.i = Math.min(Math.max(turned.i, 0), N - nb.w);
-      turned.j = Math.min(Math.max(turned.j, 0), N - nb.d);
+      turned.i = Math.min(Math.max(turned.i, 0), NX - nb.w);
+      turned.j = Math.min(Math.max(turned.j, 0), NZ - nb.d);
       if (!fits(turned, selected)) return false;
       placements[selected] = turned;
       const keep = selected;
