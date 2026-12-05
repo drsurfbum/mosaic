@@ -519,7 +519,8 @@ export function createRoomEngine(canvas, opts = {}) {
       want.pitch = 0.6 + userPitch;
       // tall phone screens can crop the empty corners a little; bigger rooms pull back
       const k = (RW + RD) / 14;
-      want.dist = (view2d.w / view2d.h < 0.75 ? fitDist(9.2 * k, 9.4 * k) : fitDist(10.6 * k, 9.4 * k)) * zoom;
+      const crop = view2d.w / view2d.h < 0.75 && size === 0;
+      want.dist = (crop ? fitDist(9.2, 9.4) : fitDist(10.6 * k, 9.4 * k)) * zoom;
     } else if (view === 'me') {
       want.target.copy(actor.pos).add(new THREE.Vector3(0, 1.05, 0));
       want.yaw = THREE.MathUtils.clamp(Math.PI / 4 + userYaw, -0.2, Math.PI / 2 + 0.2);
