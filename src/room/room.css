@@ -225,3 +225,31 @@ body.rm-body {
 .rm-body .stl .btn, .rm-body .sts .btn-red { background: var(--red); color: #fff; }
 .rm-body .sts .btn-gray { background: #e5e5e0; color: #000; }
 .rm-body .stl, .rm-body .sts { font-family: var(--font); color: var(--ink); }
+
+/* ---- real rooms: dress tabs with styles + colors, decorate tabs, growing room, asks */
+.rm-dress { display: grid; gap: 14px; }
+.rm-sub { margin: 16px 0 8px; font-size: 14px; font-weight: 800; color: var(--rm-ink-2); text-transform: none; }
+.rm-sheet .rm-sub:first-of-type { margin-top: 4px; }
+.rm-fine-top { margin: 0 0 10px; }
+.rm-goal-act { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; max-width: 42%; }
+.rm-goal-act .rm-link { font-size: 13px; }
+.rm-waiting { font-size: 13px; font-weight: 800; color: var(--rm-violet); text-align: right; }
+.rm-grow { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; background: linear-gradient(135deg, #fff2d6, #ffe0ec); margin-bottom: 4px; }
+.rm-grow > div { flex: 1; min-width: 0; }
+.rm-grow h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.rm-grow p { margin: 2px 0 8px; font-size: 14px; font-weight: 600; color: var(--rm-ink-2); }
+.rm-grow-icon { font-size: 30px; width: 48px; height: 48px; display: grid; place-items: center; background: #fff; border-radius: 16px; flex: none; }
+.rm-meter { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.85); overflow: hidden; }
+.rm-meter i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #ffb35c, #ff6f91); }
+.rm-hang { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rm-hang-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 18px; background: var(--rm-soft) !important; text-align: left; min-height: 64px; }
+.rm-hang-row.is-on { background: #eaf8f0 !important; }
+.rm-hang-pic { width: 48px; height: 48px; border-radius: 12px; overflow: hidden; background: #fff; flex: none; }
+.rm-hang-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rm-hang-name { flex: 1; min-width: 0; font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.rm-hang-name small { display: block; font-size: 12px; font-weight: 700; color: var(--rm-ink-2); }
+.rm-hang-state { font-size: 13px; font-weight: 800; color: var(--rm-violet); white-space: nowrap; }
+.rm-hang-row.is-on .rm-hang-state { color: #2f9a62; }
+.rm-off { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center; color: var(--rm-ink); font-family: var(--font); }
+.rm-off h1 { margin: 0; font-size: 24px; }
+.rm-off p { margin: 0 0 12px; max-width: 340px; font-weight: 600; color: var(--rm-ink-2); }

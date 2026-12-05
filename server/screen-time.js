@@ -30,7 +30,7 @@ export const validMinutes = (m) => Number.isInteger(m) && m >= MIN_MIN && m <= M
 const OPEN_WHILE_LOCKED = new Set(['/api/me', '/api/logout', '/api/login', '/api/time', '/api/time/beat', '/api/time/start']);
 
 export function createScreenTime(ctx) {
-  const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity } = ctx;
+  const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity, finishedEarly } = ctx;
   const pinTries = new Map();
   const st = {
     now: () => Date.now(),
@@ -156,7 +156,10 @@ export function createScreenTime(ctx) {
       const u = needUser(req);
       if (u.role !== 'kid') throw httpError(403, 'This is for kids’ accounts.');
       touch(u);
+      const t = timer(u);
+      const msLeft = t.locked ? 0 : t.limitMin * 60e3 - t.used;
       lock(u, 'done');
+      finishedEarly?.(u, msLeft);
       db.save();
       return send(res, 200, { time: status(u) });
     }

@@ -61,6 +61,13 @@ const ACTIVITY = {
   'tile shown again by parent': 'A hidden tile was shown again by {by}',
   'picked interests': 'Picked their interests',
   'cleared interests': 'Cleared their interests (For you shows everything)',
+  'earned room goal': 'Earned a My Room goal',
+  'asked for room goal': 'Asked you to say yes to a My Room goal',
+  'room goal given by parent': 'My Room goal given by {by}',
+  'room goal not yet': 'My Room goal marked “not yet” by {by}',
+  'room grew': 'Their room grew',
+  'room turned off by parent': 'My Room turned off by {by}',
+  'room turned on by parent': 'My Room turned on by {by}',
 };
 const activityText = (x) => {
   const by = x.by || 'a parent';
@@ -111,7 +118,7 @@ function kidRow(k) {
   <article class="fam-kid ${k.paused ? 'is-paused' : ''}">
     <div class="fam-avatar" aria-hidden="true">${esc(k.displayName[0].toUpperCase())}</div>
     <div class="fam-kid-b">
-      <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''} ${timeLine(time.kids[k.id])}</h3>
+      <h3>${esc(k.displayName)} <span class="fam-user">@${esc(k.username)}</span>${k.paused ? ' <span class="cr-status st-no">Paused</span>' : ''} ${timeLine(time.kids[k.id])}${k.roomAsks ? ` <span class="cr-status st-wait">${k.roomAsks} My Room ${k.roomAsks === 1 ? 'goal' : 'goals'} to check</span>` : ''}</h3>
       ${otherParents(k).length ? `<p class="fam-meta">Shared with ${esc(otherParents(k).map((p) => p.displayName).join(', '))}</p>` : ''}
       <p class="fam-meta">${k.band ? `Age band: ${esc(k.band)} · ` : ''}Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
     </div>
@@ -249,6 +256,7 @@ async function loadAudit(id) {
     <h3 class="fam-h">Interests</h3>
     <p class="fam-likes">${(a.interests || []).length ? a.interests.map((t) => `<span class="fam-like">${esc(t)}</span>`).join('') : `<span class="cr-empty">${a.interestsChosen ? 'None picked, so For you shows everything.' : 'Not picked yet. Mosaic asks the first time they open Home.'}</span>`}</p>
     <p class="cr-sub">${esc(k.displayName)} picks these, and can change them from Me. They only change the order of For you: tiles from these topics come first. They never show anything your filters below hide.</p>
+    <div class="fam-room" id="fam-room"></div>
     <div class="fam-filters" id="fam-filters"></div>
     <div class="fam-parents" id="fam-parents"></div>
 
@@ -272,7 +280,7 @@ async function loadAudit(id) {
     <h3 class="fam-h">Activity</h3>
     ${a.activity.length ? `<ol class="fam-log">${a.activity.map((x) => {
       const what = activityText(x);
-      const detail = x.title || (x.tile && tileName(x.tile)) || (x.topics?.length ? x.topics.join(', ') : '');
+      const detail = x.title || x.goal || x.size || (x.tile && tileName(x.tile)) || (x.topics?.length ? x.topics.join(', ') : '');
       return `<li><time>${esc(when(x.at))}</time><span>${esc(what)}${detail ? `: <b>${esc(detail)}</b>` : ''}${x.site ? ` → ${esc(x.site)}` : ''}${x.reasons ? ` (${esc(x.reasons.join(', '))})` : ''}</span></li>`;
     }).join('')}</ol>` : '<p class="cr-empty">Nothing yet.</p>'}`;
 
@@ -303,6 +311,7 @@ async function loadAudit(id) {
   el.querySelector('[data-time-act="start"]')?.addEventListener('click', () => setTime({ action: 'start', minutes: Number(el.querySelector('[data-time-min]').value) }));
   el.querySelector('[data-time-act="lock"]')?.addEventListener('click', () => setTime({ action: 'lock' }));
   loadParents(k);
+  roomBox(document.getElementById('fam-room'), k);
   filtersBox(document.getElementById('fam-filters'), k, {
     kidsCount: kids.length,
     onChange: (nf) => { kids = kids.map((x) => (x.id === k.id ? { ...x, band: nf.bands.find((b) => b.id === nf.band)?.label || '' } : x)); },
@@ -314,6 +323,43 @@ async function loadAudit(id) {
       render();
     } catch (err) { msg.textContent = err.message; msg.classList.add('is-error'); }
   });
+}
+
+// My Room: on/off, goals earned, and the "Tell my grown-up" asks waiting for a yes.
+async function roomBox(el, k) {
+  if (!el) return;
+  const url = `/api/family/kids/${encodeURIComponent(k.id)}/room`;
+  let room;
+  let note = '';
+  const draw = () => {
+    const asks = room.goals.filter((g) => g.asked && !g.earned);
+    const grown = room.goals.filter((g) => g.how === 'grownup' && !g.earned && !g.asked);
+    const earned = room.goals.filter((g) => g.earned);
+    el.innerHTML = `
+      <h3 class="fam-h">My Room</h3>
+      <label class="fam-switch"><input type="checkbox" data-room-on ${room.on ? 'checked' : ''}>
+        <span><b>${room.on ? 'On' : 'Off'}</b>: ${esc(k.displayName)}’s 3D room with their mosaics on the walls. Room time counts toward screen time. Turning it off keeps everything for later.</span></label>
+      ${room.on ? `<p class="cr-sub">Room size: ${esc(room.size)}. It grows as they make mosaics.</p>` : ''}
+      ${asks.length ? `<div class="fam-asks">${asks.map((g) => `<div class="fam-ask"><span class="fam-ask-icon">${g.icon}</span>
+        <div><b>${esc(k.displayName)} says they did this: ${esc(g.text)}</b><span class="cr-date">${esc(g.title)} · asked ${esc(when(g.asked))}</span></div>
+        <button class="btn btn-red" data-give="${g.id}">Yes, they did!</button><button class="btn btn-gray" data-notyet="${g.id}">Not yet</button></div>`).join('')}</div>` : ''}
+      ${grown.length ? `<p class="fam-meta">Give a goal for something they did off screen: ${grown.map((g) => `<button class="btn btn-gray btn-sm" data-give="${g.id}">${g.icon} ${esc(g.title)}</button>`).join(' ')}</p>` : ''}
+      <p class="fam-meta">Goals earned (${earned.length} of ${room.goals.length}): ${earned.length ? earned.map((g) => `${g.icon} ${esc(g.title)}`).join(' · ') : 'none yet'}</p>
+      ${note ? `<p class="cr-msg">${esc(note)}</p>` : ''}`;
+    el.querySelector('[data-room-on]').addEventListener('change', (e) => post({ on: e.target.checked }));
+    el.querySelectorAll('[data-give]').forEach((b) => b.addEventListener('click', () => post({ give: b.dataset.give }, `${room.goals.find((g) => g.id === b.dataset.give).title} given. ${k.displayName} will see a celebration next time they open My Room.`)));
+    el.querySelectorAll('[data-notyet]').forEach((b) => b.addEventListener('click', () => post({ notYet: b.dataset.notyet }, `Okay. ${k.displayName} can ask again any time.`)));
+  };
+  const post = async (body, after = '') => {
+    try {
+      room = (await api(url, { method: 'POST', body })).room;
+      note = after;
+      kids = kids.map((x) => (x.id === k.id ? { ...x, room: room.on, roomAsks: room.goals.filter((g) => g.asked && !g.earned).length } : x));
+      draw();
+    } catch (err) { note = err.message; draw(); }
+  };
+  try { room = (await api(url)).room; } catch (err) { el.innerHTML = `<p class="cr-msg is-error">${esc(err.message)}</p>`; return; }
+  draw();
 }
 
 // Who looks after this kid: both parents get the same controls. A parent invites another
