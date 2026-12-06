@@ -59,3 +59,11 @@
 @media (max-width: 767px) { .fam-partner > .btn { width: 100%; } }
 .fam-likes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
 .fam-like { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; background: #ece8fd; color: #4a2fd1; font-size: 14px; font-weight: 600; }
+/* My Room box */
+.fam-switch { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.fam-switch input { width: 22px; height: 22px; margin-top: 1px; accent-color: #6246ea; flex: none; }
+.fam-asks { display: grid; gap: 8px; margin: 12px 0; }
+.fam-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #fff7e0; }
+.fam-ask > div { flex: 1; min-width: 180px; display: grid; gap: 2px; }
+.fam-ask-icon { font-size: 24px; }
+.fam-room .fam-meta .btn { margin: 4px 4px 0 0; }

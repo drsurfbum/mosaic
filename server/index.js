@@ -17,6 +17,7 @@ import { createMcp } from './mcp.js';
 import { normalizeDomain, linkAllowed } from './safety.js';
 import { filterForViewer, createKidFilters } from './kid-filters.js';
 import { createInterests } from './interests.js';
+import { createRoom } from './room.js';
 import { createAccounts, userView, displayName } from './accounts.js';
 import { createScreenTime } from './screen-time.js';
 import { createCoParents } from './coparents.js';
@@ -343,8 +344,10 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const localizer = createLocalizer({ S, db, uploadsDir, log, allowPrivate: allowPrivateImages });
   const copyPictures = () => { if (autoLocalize) localizer.run(); };
   // Kids' screen time: a locked kid gets no tiles or pictures until a parent unlocks it.
+  const room = createRoom({ S, db, str, httpError, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a) });
   const screenTime = createScreenTime({
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a),
+    finishedEarly: (kid, msLeft) => room.finishedEarly(kid, msLeft),
   });
   const kidLocked = (req) => {
     const u = sessionUser(req);
@@ -376,6 +379,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if ((await myBoards.route(req, res, url)) !== false) return;
     if ((await kidFilters.route(req, res, url)) !== false) return;
     if ((await interests.route(req, res, url)) !== false) return;
+    if ((await room.route(req, res, url)) !== false) return;
 
     if (p === '/api/curator/inbox' || p.startsWith('/api/curator/inbox/')) return inbox.handle(req, res, url);
     if (p.startsWith('/api/curator/') || p === '/api/admin/curators' || p.startsWith('/api/admin/curators/')) return curator.handle(req, res, url);
