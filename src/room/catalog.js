@@ -8,13 +8,36 @@
 
 export const SKIN = ['#ffe3cc', '#f7cfa8', '#e5ad82', '#c98a5c', '#91603f', '#5f3c27'];
 export const HAIR_COLORS = ['#2e211b', '#5b3b24', '#a86a2c', '#ecc777', '#d9582f', '#f4a7c8', '#8fb8ff', '#b9a2ff'];
+// Body shapes. Saved characters from before figures existed have no `figure` and load as 'girl'.
+// (avatar-soft.js also knows 'soft', an earlier body that is not offered.)
+export const FIGURES = [
+  { id: 'girl', name: 'Girl' },
+  { id: 'boy', name: 'Boy' },
+];
+// `set` only groups the picker; every style fits every figure. Ids must match avatar-soft.js.
 export const HAIR_STYLES = [
-  { id: 'bob', name: 'Bob' },
-  { id: 'long', name: 'Long' },
-  { id: 'pigtails', name: 'Puffs' },
-  { id: 'bun', name: 'Bun' },
-  { id: 'short', name: 'Short' },
-  { id: 'cloud', name: 'Cloud' },
+  { id: 'bob', name: 'Bob', set: 'girl' },
+  { id: 'long', name: 'Long', set: 'girl' },
+  { id: 'pigtails', name: 'Puffs', set: 'girl' },
+  { id: 'bun', name: 'Bun', set: 'girl' },
+  { id: 'pixie', name: 'Pixie', set: 'girl' },
+  { id: 'curtain', name: 'Curtain bangs', set: 'girl' },
+  { id: 'bangs', name: 'Front bangs', set: 'girl' },
+  { id: 'wavy', name: 'Wavy', set: 'girl' },
+  { id: 'curly', name: 'Curly', set: 'girl' },
+  { id: 'shag', name: 'Shag', set: 'girl' },
+  { id: 'halfup', name: 'Half up', set: 'girl' },
+  { id: 'braid', name: 'Braid', set: 'girl' },
+  { id: 'cloud', name: 'Cloud', set: 'girl' },
+  { id: 'short', name: 'Short', set: 'boy' },
+  { id: 'crop', name: 'Textured crop', set: 'boy' },
+  { id: 'sweep', name: 'Side sweep', set: 'boy' },
+  { id: 'slick', name: 'Slick back', set: 'boy' },
+  { id: 'quiff', name: 'Quiff', set: 'boy' },
+  { id: 'curlytop', name: 'Curly top', set: 'boy' },
+  { id: 'flow', name: 'Flow', set: 'boy' },
+  { id: 'mop', name: 'Mop top', set: 'boy' },
+  { id: 'buzz', name: 'Buzz cut', set: 'boy' },
 ];
 export const TOPS = ['#ff8fa3', '#ffc46b', '#8fd6a8', '#7cc4ff', '#b49cff', '#ffffff', '#3f3a52'];
 export const BOTTOMS = ['#5566d9', '#3f3a52', '#f4a7c8', '#8fd6a8', '#ffc46b', '#ffffff'];
@@ -61,6 +84,7 @@ export const LOOK = {
   top: TOPS.map((id) => ({ id })),
   bottom: BOTTOMS.map((id) => ({ id })),
   shoes: SHOES.map((id) => ({ id })),
+  figure: FIGURES,
   hair: HAIR_STYLES,
   topStyle: TOP_STYLES,
   bottomStyle: BOTTOM_STYLES,
@@ -70,7 +94,7 @@ export const LOOK = {
 };
 
 export const DEFAULT_AVATAR = {
-  skin: SKIN[1], hair: 'bob', hairColor: HAIR_COLORS[1], top: TOPS[4], topStyle: 'tee',
+  figure: 'girl', skin: SKIN[1], hair: 'bob', hairColor: HAIR_COLORS[1], top: TOPS[4], topStyle: 'tee',
   bottom: BOTTOMS[0], bottomStyle: 'pants', shoes: SHOES[0], hat: 'none', glasses: 'none', back: 'none',
 };
 

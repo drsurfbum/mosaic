@@ -59,6 +59,28 @@ await step('a kid saves free looks; locked looks and furniture are dropped', asy
   assert.equal(floor, 'pale');
 });
 
+await step('the new character: figure and the 22 hairstyles save; old saves load as the girl', async () => {
+  let r = await kid('/api/me/room');
+  assert.equal(r.json.room.avatar.figure, 'girl', 'a save from before figures existed loads as the girl');
+  r = await kid('/api/me/room', { method: 'PUT', body: { avatar: { figure: 'boy', hair: 'quiff' } } });
+  assert.equal(r.json.room.avatar.figure, 'boy');
+  assert.equal(r.json.room.avatar.hair, 'quiff');
+  r = await kid('/api/me/room', { method: 'PUT', body: { avatar: { figure: 'soft', hair: 'mullet' } } });
+  assert.equal(r.json.room.avatar.figure, 'girl', "'soft' is not offered");
+  assert.equal(r.json.room.avatar.hair, 'bob');
+});
+
+await step('the character file and the catalog agree', async () => {
+  const soft = await import('../src/room/avatar-soft.js');
+  const cat = await import('../src/room/catalog.js');
+  for (const key of ['SKIN', 'HAIR_COLORS', 'TOPS', 'BOTTOMS']) assert.deepEqual(soft[key], cat[key], key);
+  assert.deepEqual(soft.HAIR_STYLES, cat.HAIR_STYLES, 'same hairstyles, names and sets');
+  for (const f of cat.FIGURES) assert.ok(soft.FIGURES.some((x) => x.id === f.id), f.id);
+  const softHats = new Set(soft.HATS.map((h) => h.id));
+  const stopgap = ['cap', 'sunhat', 'bunny']; // drawn in models.js until avatar-soft.js has them
+  for (const h of cat.HATS) assert.ok(softHats.has(h.id) || stopgap.includes(h.id), h.id);
+});
+
 await step('kids can claim only the two goals the room notices itself', async () => {
   assert.equal((await kid('/api/me/room/claim', { method: 'POST', body: { goal: 'me' } })).json.room.earned.includes('me'), true);
   assert.equal((await kid('/api/me/room/claim', { method: 'POST', body: { goal: 'collector' } })).status, 403);

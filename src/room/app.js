@@ -3,11 +3,12 @@
 // Grown-ups and signed-out visitors get a preview that saves on this device only.
 import { createRoomEngine } from './engine.js';
 import {
-  SKIN, HAIR_COLORS, HAIR_STYLES, TOPS, BOTTOMS, SHOES, TOP_STYLES, BOTTOM_STYLES, HATS, GLASSES, BACKS,
+  FIGURES, SKIN, HAIR_COLORS, HAIR_STYLES, TOPS, BOTTOMS, SHOES, TOP_STYLES, BOTTOM_STYLES, HATS, GLASSES, BACKS,
   DEFAULT_AVATAR, FURNITURE, STARTER_PLACEMENTS, WALLS, FLOORS, GOALS, ROOM_SIZES, TILES_TO_COUNT,
   sizeForMosaics, rewardsFor, unlocked,
 } from './catalog.js';
 import { tileSrc } from './tile-art.js';
+import { useBlockyCharacter, warmCharacter } from './models.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -151,6 +152,8 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     engine.setBoards(wallBoards);
   }
   hangBoards();
+  // the other figure's body takes a moment to work out the first time: do it while nothing happens
+  warmCharacter(state.avatar);
 
   // ---------- saving
   let pending = {};
@@ -210,7 +213,7 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
     root.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('is-on', b.dataset.panel === name));
     sheet.hidden = false;
     sheet.dataset.panel = name;
-    if (name === 'dress') { engine.setView('me'); renderDress(); }
+    if (name === 'dress') { engine.setView('me'); renderDress(); warmCharacter(state.avatar, { hair: true }); }
     if (name === 'decorate') { engine.setMode('decorate'); renderDecorate(); }
     if (name === 'goals') renderGoals();
     if (name === 'board') renderBoard(arg);
@@ -244,11 +247,15 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
   const lockNote = (item) => `Earn “${goalOf(item.goal)?.title || ''}” in Goals to unlock this!`;
 
   // dress up
+  // The new character (avatar-soft.js) can't show hoodie / stripes or pants / skirt yet, so those
+  // pills only show with the old blocky one. A saved pick is kept either way.
+  const blocky = useBlockyCharacter();
+  const hairBy = (set) => HAIR_STYLES.filter((h) => h.set === set);
   const TABS = [
-    { id: 'hair', name: 'Hair', pills: [['hair', HAIR_STYLES]], swatches: [['hairColor', HAIR_COLORS]] },
-    { id: 'skin', name: 'Skin', swatches: [['skin', SKIN]] },
-    { id: 'top', name: 'Top', pills: [['topStyle', TOP_STYLES]], swatches: [['top', TOPS]] },
-    { id: 'bottom', name: 'Bottoms', pills: [['bottomStyle', BOTTOM_STYLES]], swatches: [['bottom', BOTTOMS]] },
+    { id: 'body', name: 'Body', pills: blocky ? [] : [['figure', FIGURES]], swatches: [['skin', SKIN]] },
+    { id: 'hair', name: 'Hair', pills: [['hair', hairBy('girl'), 'Girl styles'], ['hair', hairBy('boy'), 'Boy styles']], swatches: [['hairColor', HAIR_COLORS]] },
+    { id: 'top', name: 'Top', pills: blocky ? [['topStyle', TOP_STYLES]] : [], swatches: [['top', TOPS]] },
+    { id: 'bottom', name: 'Bottoms', pills: blocky ? [['bottomStyle', BOTTOM_STYLES]] : [], swatches: [['bottom', BOTTOMS]] },
     { id: 'shoes', name: 'Shoes', swatches: [['shoes', SHOES]] },
     { id: 'hat', name: 'Hats', pills: [['hat', HATS]] },
     { id: 'glasses', name: 'Glasses', pills: [['glasses', GLASSES]] },
@@ -257,7 +264,7 @@ export function mountRoom(root, { boards = [], homeHref = '/', tileHref = null, 
   function renderDress() {
     const a = state.avatar;
     const tab = TABS.find((t) => t.id === dressTab);
-    const pills = (tab.pills || []).map(([key, list]) => `<div class="rm-opts is-pills">${list.map((item) => {
+    const pills = (tab.pills || []).map(([key, list, title]) => `${title ? `<h3 class="rm-sub">${esc(title)}</h3>` : ''}<div class="rm-opts is-pills">${list.map((item) => {
       const ok = open(item);
       return `<button type="button" class="rm-pill ${a[key] === item.id ? 'is-on' : ''} ${ok ? '' : 'is-locked'}" data-set="${key}" data-val="${item.id}" ${ok ? '' : `data-locked="${esc(lockNote(item))}"`}>${ok ? '' : ICON.lock}${esc(item.name)}</button>`;
     }).join('')}</div>`).join('');

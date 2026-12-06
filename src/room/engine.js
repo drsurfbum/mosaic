@@ -150,6 +150,20 @@ function boardTexture(board, onReady) {
 }
 
 // ---------- engine
+// The new character's arm bones sit where the old blocky shoulders were (x = 0.378), which is outside
+// its slim shoulders, so a sideways arm move (wave, hop) would stretch the shirt. Turning the bone
+// about a point further in (x = inX) is the same as turning it about its own spot and then sliding
+// the bone, so this moves the bone instead of changing avatar-soft.js.
+const _rest = new THREE.Vector3();
+const _off = new THREE.Vector3();
+function pivotAt(bone, inX) {
+  const rest = bone.userData.rest || (bone.userData.rest = bone.position.clone());
+  const side = Math.sign(rest.x);
+  _off.set(rest.x - side * inX, 0, 0); // from the inner pivot to the bone's rest spot
+  _rest.copy(_off).applyEuler(bone.rotation).sub(_off); // how far that spot moves when turned
+  bone.position.copy(rest).add(_rest);
+}
+
 export function createRoomEngine(canvas, opts = {}) {
   const on = opts.on || {};
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -757,6 +771,14 @@ export function createRoomEngine(canvas, opts = {}) {
   let running = true;
   let first = true;
   const headPos = new THREE.Vector3();
+  // ?fps=1 on the room's address shows frames per second, triangles and draw calls in a corner,
+  // for checking the room on a real phone
+  const meter = new URLSearchParams(location.search).has('fps') ? Object.assign(document.createElement('div'), {
+    style: 'position:fixed;left:8px;bottom:110px;z-index:99;padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font:12px/1.3 monospace;pointer-events:none',
+  }) : null;
+  if (meter) document.body.append(meter);
+  let meterN = 0;
+  let meterT = performance.now();
   function tick() {
     if (!running) return;
     requestAnimationFrame(tick);
@@ -801,14 +823,15 @@ export function createRoomEngine(canvas, opts = {}) {
       av.arms[1].rotation.set(sw * 0.5 * w, 0, 0.08);
       if (actor.wave > 0) {
         actor.wave -= dt;
-        av.arms[1].rotation.set(0, 0, 2.5 + Math.sin(t * 14) * 0.35);
+        av.arms[1].rotation.set(0, 0, (av.waveZ || 2.5) + Math.sin(t * 14) * 0.35);
       }
       if (actor.hop > 0) {
         actor.hop = Math.max(0, actor.hop - dt);
         const k = 1 - actor.hop / 0.7;
         av.body.position.y += Math.sin(Math.PI * k) * 0.6;
-        av.arms[0].rotation.z = -2.4; av.arms[1].rotation.z = 2.4;
+        av.arms[0].rotation.z = -(av.hopZ || 2.4); av.arms[1].rotation.z = av.hopZ || 2.4;
       }
+      if (av.shoulderX) for (const arm of av.arms) pivotAt(arm, av.shoulderX);
       actor.blink -= dt;
       if (actor.blink < 0) actor.blink = 2.5 + Math.random() * 3;
       av.eyes.scale.y = actor.blink < 0.12 ? 0.15 : 1;
@@ -851,6 +874,12 @@ export function createRoomEngine(canvas, opts = {}) {
     applyCamera();
 
     renderer.render(scene, camera);
+    if (meter && ++meterN && performance.now() - meterT > 1000) {
+      const { triangles, calls } = renderer.info.render;
+      meter.textContent = `${Math.round((meterN * 1000) / (performance.now() - meterT))} fps · ${(triangles / 1000).toFixed(1)}k tris · ${calls} draws`;
+      meterN = 0;
+      meterT = performance.now();
+    }
 
     if (hintEl && hint.visible) {
       const hp = hint.position.clone().setY(0.7).project(camera);
