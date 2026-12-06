@@ -138,7 +138,7 @@ export function createCurator(ctx) {
   function overview(me) {
     const mine = Object.values(S.curation).filter((c) => c.by === me.id).length;
     return {
-      me: { name: displayName(me), role: me.role, mustChangePassword: !!me.mustChangePassword },
+      me: { name: displayName(me), role: me.role, ...(me.alsoParent ? { alsoParent: true } : {}), mustChangePassword: !!me.mustChangePassword },
       topics: topics(),
       boards: S.content.boards.map((b) => ({ id: b.id, title: b.title, category: b.category, count: (b.pins || []).length, visible: b.visible !== false })),
       bans: Object.values(BAN_CATEGORIES).map((c) => c.label),

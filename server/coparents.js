@@ -12,14 +12,15 @@
 //   - The parent who made the kid's account (or the site admin) can remove a co-parent;
 //     a co-parent can remove themselves. The parent who made the account can't be removed.
 import crypto from 'node:crypto';
-import { parentIdsOf, isParentOf } from './accounts.js';
+import { parentIdsOf, isParentOf, canParent } from './accounts.js';
 
 const INVITE_DAYS = 7;
 const MAX_PARENTS = 4;
 const OPEN_PER_KID = 3;
 const SENT_PER_PARENT_PER_DAY = 10;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PARENT_ROLES = ['parent', 'admin'];
+// Accounts an invite can be sent to. A curator who accepts becomes a parent too.
+const INVITABLE_ROLES = ['parent', 'admin', 'curator'];
 
 const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -50,7 +51,7 @@ export function createCoParents(ctx) {
   const siteName = () => S.content?.site?.name || 'Mosaic';
   const needParent = (req) => {
     const parent = needUser(req);
-    if (!PARENT_ROLES.includes(parent.role)) throw httpError(403, 'Your account can’t do that.');
+    if (!canParent(parent)) throw httpError(403, 'Your account can’t do that.');
     return parent;
   };
   const myKid = (req, kidId) => {
@@ -78,7 +79,7 @@ export function createCoParents(ctx) {
     if (!kids.length) throw httpError(400, 'Pick at least one kid.');
     const existing = S.users.find((u) => u.email === email);
     if (existing?.id === parent.id) throw httpError(400, 'That’s your own email. Enter the other parent’s.');
-    if (existing && !PARENT_ROLES.includes(existing.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
+    if (existing && !INVITABLE_ROLES.includes(existing.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
     for (const kid of kids) {
       if (existing && isParentOf(kid, existing)) throw httpError(409, `${displayName(existing)} already looks after ${displayName(kid)}.`);
       if (parentIdsOf(kid).length >= MAX_PARENTS) throw httpError(400, `${displayName(kid)} already has ${MAX_PARENTS} parents on Mosaic, the most a kid can have.`);
@@ -201,7 +202,7 @@ export function createCoParents(ctx) {
       const me = sessionUser(req);
       if (user) {
         if (user.disabled) throw httpError(403, 'This account is paused. Contact the site admin.');
-        if (!PARENT_ROLES.includes(user.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
+        if (!INVITABLE_ROLES.includes(user.role)) throw httpError(409, 'That email belongs to a Mosaic account that can’t be a parent. Ask the site admin.');
         // Already signed in as the invited parent, or they type that account's password.
         if (me?.id !== user.id) {
           const pw = String(b.password || '');
@@ -213,6 +214,8 @@ export function createCoParents(ctx) {
         S.users.push(user);
         logActivity(user, 'joined');
       }
+      // A curator keeps their curator tools and gets My family as well.
+      if (user.role === 'curator' && !user.alsoParent) { user.alsoParent = true; logActivity(user, 'became a parent too'); }
       for (const kid of kids) if (!isParentOf(kid, user)) addParent(kid, user, inv);
       inv.usedAt = Date.now();
       inv.usedBy = user.id;

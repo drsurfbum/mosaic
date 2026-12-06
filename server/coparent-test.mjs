@@ -159,5 +159,35 @@ await step('one invite from the top of My family covers several kids', async () 
   assert.equal((await mom(`/api/family/kids/${kid2.id}/parents`)).json.invites.length, 0);
 });
 
+await step('a curator can be invited as a parent and keeps their curator tools', async () => {
+  const made = (await admin('/api/admin/curators', { method: 'POST', body: { name: 'Morgan', email: 'morgan@example.com' } })).json;
+  const cur = app.client();
+  await cur.login('morgan@example.com', made.password);
+  assert.equal((await cur('/api/family')).status, 403, 'not a parent before the invite');
+  outbox.length = 0;
+  const r = await mom(`${base}/parents`, { method: 'POST', body: { email: 'Morgan@Example.com' } });
+  assert.equal(r.status, 200, r.text);
+  const token = tokenOf(outbox[0]);
+  const info = (await cur(`/api/co-invite?token=${token}`)).json;
+  assert.equal(info.hasAccount, true);
+  assert.equal(info.signedInAs.role, 'curator');
+  const a = await cur('/api/co-invite/accept', { method: 'POST', body: { token } });
+  assert.equal(a.status, 200, a.text);
+  assert.equal(a.json.user.role, 'curator');
+  assert.equal(a.json.user.alsoParent, true);
+  assert.deepEqual((await cur('/api/family')).json.kids.map((k) => k.id), [kid.id]);
+  assert.equal((await cur(base)).status, 200);
+  assert.equal((await cur(`${base}/time`, { method: 'POST', body: { action: 'max', minutes: 30 } })).status, 200);
+  assert.equal((await cur('/api/family/pin')).status, 200);
+  assert.equal((await cur('/api/curator/overview')).json.me.alsoParent, true, 'curator tools still work');
+  assert.ok((await admin('/api/admin/families')).json.parents.some((p) => p.email === 'morgan@example.com'));
+  // A curator who isn't anyone's parent still can't open My family.
+  const plain = (await admin('/api/admin/curators', { method: 'POST', body: { name: 'Sam', email: 'sam@example.com' } })).json;
+  const sam = app.client();
+  await sam.login('sam@example.com', plain.password);
+  assert.equal((await sam('/api/family')).status, 403);
+  assert.equal((await sam('/api/family/pin')).status, 403);
+});
+
 app.server.close();
 report('co-parent');

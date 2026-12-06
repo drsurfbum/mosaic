@@ -194,7 +194,7 @@ function render() {
   ];
   app.innerHTML = `
   ${modeBar({
-    user: { name: me.name, role: me.role },
+    user: { name: me.name, role: me.role, alsoParent: me.alsoParent },
     mode: 'curator',
     title: 'Curator tools',
     status: 'cu-status',

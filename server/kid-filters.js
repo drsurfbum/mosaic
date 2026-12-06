@@ -12,7 +12,7 @@
 // links, My Room), so a filter works even if a browser runs old page code.
 import { filterForVisitors, blockedMatcher } from './safety.js';
 import { tileText } from './tile-media.js';
-import { isParentOf, displayName } from './accounts.js';
+import { isParentOf, displayName, canParent } from './accounts.js';
 
 export const AGE_BANDS = [
   { id: 'under9', label: 'Under 9' },
@@ -80,7 +80,7 @@ export function createKidFilters({ S, db, str, httpError, readJson, send, needUs
   const topics = () => (S.content.categories || []).filter((c) => c && c !== 'All');
   const needParentish = (req) => {
     const u = needUser(req);
-    if (u.role !== 'parent' && u.role !== 'admin') throw httpError(403, 'Your account can’t do that.');
+    if (!canParent(u)) throw httpError(403, 'Your account can’t do that.');
     return u;
   };
   const kidsOf = (parent) => S.users.filter((u) => isParentOf(u, parent));

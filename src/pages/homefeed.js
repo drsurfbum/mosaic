@@ -6,7 +6,7 @@ import '../styles.css';
 import '../mz/mz.css';
 import { loadContent, feedPins, approvedBoards, approvedPins } from '../store.js';
 import { esc, safeUrl, mark, setTitle } from '../ui.js';
-import { switcher, bindModeBar, placesFor, placeIcon } from '../modebar.js';
+import { switcher, bindModeBar, placesFor, placeIcon, canParent } from '../modebar.js';
 import { currentUser, isSaved, toggleSave } from '../auth.js';
 import { pinSrc } from '../images.js';
 import { api } from '../api.js';
@@ -128,7 +128,7 @@ function drawHome() {
   if (user && user.role !== 'kid') {
     top = h('div', 'mz-topline');
     const sw = h('div', 'mz-switch');
-    sw.innerHTML = switcher({ user: { name: user.displayName || user.username, role: user.role }, mode: 'home' });
+    sw.innerHTML = switcher({ user: { name: user.displayName || user.username, role: user.role, alsoParent: user.alsoParent }, mode: 'home' });
     top.append(tabs, sw);
     bindModeBar();
   }
@@ -429,7 +429,7 @@ async function openLink(t, pin) {
 }
 
 function tileMenu(t) {
-  const parentish = user?.role === 'parent' || user?.role === 'admin';
+  const parentish = canParent(user);
   openSheet([
     row({ name: 'See the canvas around this', icon: '▦' }, () => { closeSheet(); goTo(`#canvas/${t.id}`); }),
     ...(parentish ? [row({ name: 'Hide from my kids', small: 'Pick which of your kids won’t see it', icon: '⊘' }, () => hideFromKidsSheet(t))] : []),
@@ -582,7 +582,7 @@ function mePage() {
   const top = h('div', 'mz-me-head');
   const av = h('div', 'mz-av', name[0].toUpperCase());
   const who = h('div');
-  who.append(h('b', null, name), h('span', null, isKid ? 'Kid account · set up by your grown-up' : user?.role === 'parent' ? 'Parent account' : user?.role === 'admin' ? 'Runs this Mosaic' : 'Curator'));
+  who.append(h('b', null, name), h('span', null, isKid ? 'Kid account · set up by your grown-up' : user?.role === 'parent' ? 'Parent account' : user?.role === 'admin' ? 'Runs this Mosaic' : user?.alsoParent ? 'Curator and parent' : 'Curator'));
   top.append(av, who);
   box.append(top);
   if (isKid) {
@@ -613,7 +613,7 @@ function mePage() {
     row({ name: 'Tiles I added', small: 'Including ones waiting for a grown-up to check', icon: '+' }, () => { location.href = '/create/'; }),
   );
   // Grown-up places: the same list, order and words as the circle menu on their pages.
-  const places = placesFor(user?.role).filter((p) => p.key !== 'home');
+  const places = placesFor(user).filter((p) => p.key !== 'home');
   if (places.length) {
     box.append(h('h2', 'mz-lbl', 'Grown-up places'));
     for (const p of places) {

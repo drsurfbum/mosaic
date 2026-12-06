@@ -17,7 +17,8 @@ const coToken = (location.hash.match(/co=([a-f0-9]{64})/) || [])[1] || '';
 if (coToken) {
   await coParentInvite(coToken);
 } else if (currentUser()) {
-  location.replace(currentUser().role === 'parent' ? '/family/' : '/homefeed/');
+  const u = currentUser();
+  location.replace(u.role === 'parent' || u.role === 'admin' || u.alsoParent ? '/family/' : '/homefeed/');
 } else {
   let valid = null;
   if (code) { try { valid = (await api(`/api/join?code=${encodeURIComponent(code)}`)).valid; } catch (_) { valid = null; } }
@@ -89,7 +90,7 @@ async function coParentInvite(token) {
   const skipPassword = info.signedInAs?.match;
   app.innerHTML = wrap(`
     <h1 class="lg-title">Help look after ${esc(info.kid)}</h1>
-    <div class="lg-sub">${esc(info.from)} invited you to be one of ${esc(info.kid)}’s parents on Mosaic. You’ll see everything ${esc(info.kid)} does here, and you can set their screen time, unlock it with your own PIN, and pause or change their account. ${esc(info.from)} will see your changes in the activity log, and you’ll see theirs.</div>
+    <div class="lg-sub">${esc(info.from)} invited you to be one of ${esc(info.kid)}’s parents on Mosaic. You’ll see everything ${esc(info.kid)} does here, and you can set their screen time, unlock it with your own PIN, and pause or change their account. ${esc(info.from)} will see your changes in the activity log, and you’ll see theirs.${info.signedInAs?.match && info.signedInAs.role === 'curator' ? ' Your curator tools stay just as they are; My family joins them on the same login.' : ''}</div>
     ${signedInElse ? `<p class="su-msg">You’re logged in as ${esc(info.signedInAs.email || 'someone else')}. This invite is for ${esc(info.email)}. <button class="ad-link" type="button" id="co-out">Log out first</button></p>` : ''}
     <form class="wl-form" id="co-join" novalidate>
       <label class="ad-field"><span>Email</span><input class="field" value="${esc(info.email)}" readonly></label>
