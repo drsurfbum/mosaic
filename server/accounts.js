@@ -29,8 +29,14 @@ export function userView(u) {
     interests: u.interests || [],
     interestsChosen: !!u.interestsSet,
     ...(u.role === 'kid' ? { room: !u.roomOff } : {}),
+    ...(u.role === 'curator' && u.alsoParent ? { alsoParent: true } : {}),
   };
 }
+
+// Who can look after kids (My family, time limits, PIN). Parents and the admin always can.
+// A curator can too once they accept another parent's invite, so one grown-up keeps one
+// login for both jobs (their curator tools stay as they are).
+export const canParent = (u) => !!u && (u.role === 'parent' || u.role === 'admin' || (u.role === 'curator' && !!u.alsoParent));
 
 // A kid can have more than one parent (two parents sharing one kid). `parentId` is the
 // parent who made the account; `coParentIds` are parents who joined it later with an invite.
@@ -65,6 +71,11 @@ export function createAccounts(ctx) {
   const needRole = (req, ...roles) => {
     const u = needUser(req);
     if (!roles.includes(u.role)) throw httpError(403, 'Your account can’t do that.');
+    return u;
+  };
+  const needParent = (req) => {
+    const u = needUser(req);
+    if (!canParent(u)) throw httpError(403, 'Your account can’t do that.');
     return u;
   };
   const checkNewPassword = (pw) => {
@@ -200,11 +211,11 @@ export function createAccounts(ctx) {
 
     // ---------------- parents
     if (p === '/api/family' && m === 'GET') {
-      const parent = needRole(req, 'parent', 'admin');
+      const parent = needParent(req);
       return send(res, 200, { kids: kidsOf(parent).map(kidSummary) });
     }
     if (p === '/api/family/kids' && m === 'POST') {
-      const parent = needRole(req, 'parent', 'admin');
+      const parent = needParent(req);
       const b = await readJson(req);
       if (kidsOf(parent).length >= KIDS_PER_PARENT) throw httpError(400, `A family can have up to ${KIDS_PER_PARENT} kid accounts.`);
       const username = str(b.username, 24).toLowerCase();
@@ -218,7 +229,7 @@ export function createAccounts(ctx) {
       return send(res, 200, { kid: kidSummary(kid) });
     }
     if ((mm = p.match(/^\/api\/family\/kids\/([a-z0-9]+)(?:\/(password|pause))?$/))) {
-      const parent = needRole(req, 'parent', 'admin');
+      const parent = needParent(req);
       const kid = kidsOf(parent).find((k) => k.id === mm[1]);
       if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
       if (m === 'GET' && !mm[2]) return send(res, 200, kidAudit(kid, parent));
@@ -243,7 +254,7 @@ export function createAccounts(ctx) {
     // ---------------- admin: invites and families
     if (p === '/api/admin/families' && m === 'GET') {
       needRole(req, 'admin');
-      const parents = S.users.filter((u) => u.role === 'parent' || (u.role === 'admin' && kidsOf(u).length)).map((par) => ({
+      const parents = S.users.filter((u) => u.role === 'parent' || (canParent(u) && kidsOf(u).length)).map((par) => ({
         id: par.id, email: par.email, displayName: displayName(par), created: par.created, paused: !!par.disabled, lastLogin: par.lastLogin || null,
         kids: kidsOf(par).map(kidSummary),
       }));
@@ -273,7 +284,7 @@ export function createAccounts(ctx) {
         endSessionsFor(u.id);
         // Pausing a parent pauses their kids too, unless another parent who isn't paused
         // shares the kid (that parent still looks after them).
-        if (u.role === 'parent') {
+        if (canParent(u)) {
           for (const k of kidsOf(u)) {
             const others = parentIdsOf(k).filter((id) => id !== u.id).map((id) => S.users.find((x) => x.id === id));
             if (others.some((o) => o && !o.disabled)) continue;

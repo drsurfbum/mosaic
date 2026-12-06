@@ -12,7 +12,7 @@ import {
   LOOK, DEFAULT_AVATAR, FURNITURE, STARTER_PLACEMENTS, WALLS, FLOORS, GOALS, GOAL_IDS, ROOM_SIZES,
   TILES_TO_COUNT, sizeForMosaics, wallSlots, rewardsFor, unlocked,
 } from '../src/room/catalog.js';
-import { isParentOf } from './accounts.js';
+import { isParentOf, canParent } from './accounts.js';
 import { filterForViewer } from './kid-filters.js';
 
 const CLAIMABLE = new Set(['me', 'peek']); // the room notices these by itself
@@ -147,7 +147,7 @@ export function createRoom({ S, db, str, httpError, readJson, send, needUser, lo
   const kidsOf = (parent) => S.users.filter((k) => isParentOf(k, parent));
   function needOwnKid(req, id) {
     const parent = needUser(req);
-    if (parent.role !== 'parent' && parent.role !== 'admin') throw httpError(403, 'Your account can’t do that.');
+    if (!canParent(parent)) throw httpError(403, 'Your account can’t do that.');
     const kid = kidsOf(parent).find((k) => k.id === id);
     if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
     return { parent, kid };

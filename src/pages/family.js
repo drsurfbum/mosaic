@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { pinSrc } from '../images.js';
 import { filtersBox } from '../kid-filters-ui.js';
 import { esc, icon, appShell, bindOpeners, bindForms, bindSearch, setTitle } from '../ui.js';
+import { canParent } from '../modebar.js';
 
 const content = await loadContent();
 setTitle(content, 'My family');
@@ -97,7 +98,7 @@ function shell(inner) {
   bindSearch(content);
 }
 
-if (me.role !== 'parent' && me.role !== 'admin') {
+if (!canParent(me)) {
   shell(`<div class="cr-card cr-note"><h1>My family</h1><p>This page is for parents. ${me.role === 'kid' ? 'Ask your parent if you need help with your account.' : ''}</p></div>`);
 } else {
   await load();

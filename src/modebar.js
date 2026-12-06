@@ -29,15 +29,21 @@ const PLACES = [
   { key: 'admin', label: 'Admin', sub: 'Review queue, families, settings', href: '/admin/', roles: ['admin'] },
 ];
 
-export function placesFor(role) {
-  return PLACES.filter((p) => p.roles.includes(role));
+// A curator who also looks after a kid (they accepted another parent's invite) gets
+// My family too, on the same login.
+export const canParent = (user) => !!user && (user.role === 'parent' || user.role === 'admin' || (user.role === 'curator' && !!user.alsoParent));
+
+// user: { role, alsoParent } (a plain role string works too)
+export function placesFor(user) {
+  const u = typeof user === 'string' ? { role: user } : user;
+  return PLACES.filter((p) => p.roles.includes(u?.role) || (p.key === 'family' && canParent(u)));
 }
 export const placeIcon = (key) => ICON[key] || '';
 
 const HELP = { curator: '/curator/help/' };
 
 /**
- * user: { name, role }
+ * user: { name, role, alsoParent }
  * mode: 'home' | 'family' | 'curator' | 'admin' (which place this page belongs to)
  * title: what this page is called
  * status: optional id for a small status line under the title
@@ -62,7 +68,7 @@ export function modeBar({ user, mode, title, status = '', statusText = '', right
 // Just your circle and its menu, for pages with their own top (the tile app's home).
 export function switcher({ user, mode, extra = [] }) {
   const name = user?.name || 'You';
-  const places = placesFor(user?.role);
+  const places = placesFor(user);
   const here = places.find((p) => p.key === mode);
   const help = HELP[mode] || '/guide/';
   const placeRow = (p) => p.key === mode

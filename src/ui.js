@@ -67,7 +67,7 @@ export function appShell(content, active) {
   const [mode, title] = SHELL[active] || ['home', content.site?.name || 'Mosaic'];
   queueMicrotask(() => bindModeBar());
   if (!u) return `<header class="mb"><a class="mb-home" href="/">${mark(22)}<span>Home</span></a><div class="mb-mid"><b class="mb-title">${esc(title)}</b></div><div class="mb-r"><a class="btn btn-red" href="/">Log in</a></div></header>`;
-  return modeBar({ user: { name: u.displayName || u.username, role: u.role }, mode, title });
+  return modeBar({ user: { name: u.displayName || u.username, role: u.role, alsoParent: u.alsoParent }, mode, title });
 }
 
 // ------------------------------------------------------------------ cards

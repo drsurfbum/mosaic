@@ -10,9 +10,8 @@
 // Gaps longer than GAP_MS (the app closed or the screen off) don't count. After BREAK_MS away
 // from Mosaic, a sitting that didn't lock starts over; a lock stays until a parent lifts it.
 // Admins can also be parents: they run the site and may have kids on it too.
-import { parentIdsOf, isParentOf } from './accounts.js';
+import { parentIdsOf, isParentOf, canParent } from './accounts.js';
 
-const isParentRole = (role) => role === 'parent' || role === 'admin';
 
 export const STEP_MIN = 15;
 export const MIN_MIN = 15;
@@ -42,7 +41,7 @@ export function createScreenTime(ctx) {
   };
 
   // All of a kid's parents (two parents can share a kid). Each has their own PIN; any of them unlocks.
-  const parentsOf = (kid) => parentIdsOf(kid).map((id) => S.users.find((u) => u.id === id && isParentRole(u.role) && !u.disabled)).filter(Boolean);
+  const parentsOf = (kid) => parentIdsOf(kid).map((id) => S.users.find((u) => u.id === id && canParent(u) && !u.disabled)).filter(Boolean);
   const maxOf = (kid) => (validMinutes(kid.screenTime?.maxMin) ? kid.screenTime.maxMin : DEFAULT_MIN);
   const choices = (kid) => Array.from({ length: maxOf(kid) / STEP_MIN }, (_, i) => (i + 1) * STEP_MIN);
   const timer = (kid) => (kid.timer ||= { used: 0, limitMin: maxOf(kid), handoff: false, lastSeen: 0, locked: false });
@@ -181,12 +180,12 @@ export function createScreenTime(ctx) {
     // ---------------- the parent's own account
     if (p === '/api/family/pin' && m === 'GET') {
       const u = needUser(req);
-      if (!isParentRole(u.role)) throw httpError(403, 'Your account can’t do that.');
+      if (!canParent(u)) throw httpError(403, 'Your account can’t do that.');
       return send(res, 200, { pinSet: !!u.pinHash });
     }
     if (p === '/api/family/pin' && m === 'POST') {
       const u = needUser(req);
-      if (!isParentRole(u.role)) throw httpError(403, 'Your account can’t do that.');
+      if (!canParent(u)) throw httpError(403, 'Your account can’t do that.');
       const b = await readJson(req);
       // Asking for the password keeps a kid on a parent's signed-in phone from changing it.
       if (!checkPassword(String(b.password || ''), u.hash)) throw httpError(401, 'Your password isn’t right.');
@@ -199,13 +198,13 @@ export function createScreenTime(ctx) {
     }
     if (p === '/api/family/time' && m === 'GET') {
       const u = needUser(req);
-      if (!isParentRole(u.role)) throw httpError(403, 'Your account can’t do that.');
+      if (!canParent(u)) throw httpError(403, 'Your account can’t do that.');
       const kids = S.users.filter((k) => isParentOf(k, u));
       return send(res, 200, { pinSet: !!u.pinHash, kids: Object.fromEntries(kids.map((k) => [k.id, status(k)])) });
     }
     if ((mm = p.match(/^\/api\/family\/kids\/([a-z0-9]+)\/time$/)) && m === 'POST') {
       const parent = needUser(req);
-      if (!isParentRole(parent.role)) throw httpError(403, 'Your account can’t do that.');
+      if (!canParent(parent)) throw httpError(403, 'Your account can’t do that.');
       const kid = S.users.find((k) => k.id === mm[1] && isParentOf(k, parent));
       if (!kid) throw httpError(404, 'That kid account isn’t in your family.');
       const b = await readJson(req);
