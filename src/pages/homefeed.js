@@ -570,7 +570,15 @@ function resultsPage(q, color) {
 function canvasPage(focus) {
   if (!pins.length) return null;
   setTitle(content, 'Canvas');
-  return makeCanvas({ content, pins: shown(pins), srcOf, focus, onOpen: (t) => goTo(`#tile/${t.id}`), onBack: goBack });
+  // Leaving must always work, even in a Home Screen app with no browser back button: if
+  // going back in history doesn't take the canvas away, close every page instead.
+  const leave = () => {
+    const was = location.hash;
+    goBack();
+    setTimeout(() => { if (location.hash === was && cv.isConnected) { pushes = 0; history.replaceState(null, '', location.pathname + location.search); route(); } }, 450);
+  };
+  const cv = makeCanvas({ content, pins: shown(pins), srcOf, focus, onOpen: (t) => goTo(`#tile/${t.id}`), onBack: leave });
+  return cv;
 }
 
 // ---- me
