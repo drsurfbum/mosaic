@@ -3,6 +3,8 @@
 // shared materials, so it stays light on phones and tablets.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildAvatar as buildSoftAvatar, buildHair } from './avatar-soft.js';
+import { FIGURES, HAIR_STYLES } from './catalog.js';
 // ---------- small helpers
 const geoCache = new Map();
 export function rbox(w, h, d, r = 0.08, seg = 2) {
@@ -40,7 +42,131 @@ export function canvasTexture(w, h, draw, repeat) {
 }
 
 // ---------- character
+// The character comes from avatar-soft.js (girl / boy figures, made upstream: don't edit it here).
+// Until the new one is approved, the old blocky one is still reachable: add ?character=blocky to
+// the room's address, or set localStorage 'mosaic-room-character' to 'blocky'.
+export function useBlockyCharacter() {
+  try {
+    const q = new URLSearchParams(location.search).get('character');
+    if (q) localStorage.setItem('mosaic-room-character', q);
+    return localStorage.getItem('mosaic-room-character') === 'blocky';
+  } catch { return false; }
+}
 export function buildAvatar(cfg) {
+  if (useBlockyCharacter()) return buildBlockyAvatar(cfg);
+  const av = buildSoftAvatar(cfg);
+  av.wings = addSoftExtras(av, cfg);
+  av.shoulderX = 0.2; // where sideways arm moves turn (see pivotAt in engine.js); README: BONE_AT
+  // the big head hides an arm raised as high as the old one, so wave and cheer a little lower
+  av.waveZ = 1.85;
+  av.hopZ = 1.9;
+  return av;
+}
+
+// Each figure's body is worked out the first time it is built (about half a second on a slow phone)
+// and each hairstyle the first time it is used; both are kept after that. Do it ahead of time, one
+// piece per quiet moment, so tapping Boy or a new hairstyle doesn't stall the room.
+const warmed = new Set();
+const warmJobs = [];
+const whenIdle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 120));
+function pumpWarm() {
+  if (!warmJobs.length) return;
+  whenIdle(() => {
+    const job = warmJobs.shift();
+    try { job(); } catch (e) { console.warn('warm-up', e); }
+    pumpWarm();
+  });
+}
+export function warmCharacter(cfg, { hair = false } = {}) {
+  if (useBlockyCharacter()) return;
+  const was = warmJobs.length;
+  const queue = (key, job) => { if (!warmed.has(key)) { warmed.add(key); warmJobs.push(job); } };
+  warmed.add(`fig|${cfg.figure || 'girl'}`); // the room just built this one
+  for (const f of FIGURES) queue(`fig|${f.id}`, () => buildSoftAvatar({ ...cfg, figure: f.id, hat: 'none' }));
+  if (hair) for (const h of HAIR_STYLES) queue(`hair|${h.id}`, () => buildHair(h.id, cfg.hairColor, cfg.figure || 'girl'));
+  if (!was) pumpWarm();
+}
+
+// Stopgap: looks the room has that avatar-soft.js doesn't make yet (shoe colours, glasses, things on
+// the back, and the cap, sun hat and bunny ears). They are fitted to the new figure here until they
+// arrive upstream. Hoodie / stripes tops and pants / skirt bottoms need the body itself, so the new
+// figure shows its T-shirt and shorts for now.
+const shoeMats = new Map();
+function addSoftExtras(av, cfg) {
+  const fig = cfg.figure === 'boy' ? 'boy' : 'girl';
+  if (cfg.shoes && cfg.shoes !== '#fdfdfd') {
+    // each leg bone carries its shoe, then its sole
+    for (const leg of av.legs) {
+      const shoe = leg.children.find((o) => o.isMesh);
+      if (!shoe) continue;
+      if (!shoeMats.has(cfg.shoes)) { const m = shoe.material.clone(); m.color.set(cfg.shoes); shoeMats.set(cfg.shoes, m); }
+      shoe.material = shoeMats.get(cfg.shoes);
+    }
+  }
+  if (['cap', 'sunhat', 'bunny'].includes(cfg.hat)) addSoftHat(av.head, cfg.hat);
+  if (cfg.glasses && cfg.glasses !== 'none') {
+    const g = new THREE.Group();
+    g.position.set(0, 0.39 - 0.41 * 1.18, 0); // lenses over the new eyes (y 0.39, 0.47 apart)
+    g.scale.set(1.18, 1.18, 1);
+    av.head.add(g);
+    addGlasses(g, cfg.glasses, 0.47);
+  }
+  let wings = null;
+  if (cfg.back && cfg.back !== 'none') {
+    // the new torso is much slimmer: about 0.36 wide (girl) and its back at z = -0.13
+    const backZ = fig === 'boy' ? -0.15 : -0.13;
+    const frontZ = fig === 'boy' ? 0.16 : 0.1;
+    const add = (o) => { av.body.add(o); return o; };
+    if (cfg.back === 'backpack') {
+      const m = mat('#ff8fa3');
+      add(mesh(rbox(0.36, 0.36, 0.18, 0.08, 3), m, 0, 0.62, backZ - 0.09));
+      add(mesh(rbox(0.26, 0.13, 0.06, 0.03), mat('#ffb3c1'), 0, 0.53, backZ - 0.2));
+      for (const s of [-1, 1]) add(mesh(rbox(0.05, 0.3, 0.025, 0.012), m, s * 0.09, 0.66, frontZ, { cast: false }));
+    } else if (cfg.back === 'cape') {
+      const cape = add(mesh(rbox(0.48, 0.56, 0.04, 0.02), mat('#ff6f91'), 0, 0.52, backZ - 0.04));
+      cape.rotation.x = 0.1;
+      add(mesh(rbox(0.42, 0.05, (frontZ - backZ) + 0.06, 0.02), mat('#ff6f91'), 0, 0.8, (frontZ + backZ) / 2, { cast: false }));
+    } else if (cfg.back === 'wings') {
+      const m = new THREE.MeshLambertMaterial({ color: '#d9c8ff', transparent: true, opacity: 0.85 });
+      wings = [-1, 1].map((s) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.1, 0.62, backZ - 0.04); // low and wide enough to show past long hair
+        pivot.scale.setScalar(1.1);
+        pivot.add(mesh(rbox(0.46, 0.42, 0.03, 0.14), m, s * 0.24, 0.1, 0, { cast: false }));
+        pivot.add(mesh(rbox(0.3, 0.28, 0.03, 0.1), mat('#ffc8dd'), s * 0.18, -0.2, 0, { cast: false }));
+        pivot.userData.side = s;
+        av.body.add(pivot);
+        return pivot;
+      });
+    }
+  }
+  av.root.traverse((o) => { if (o.isMesh) o.userData.avatar = true; });
+  return wings;
+}
+
+// The new hair reaches about 0.92 up the head, 0.65 out to the sides and 0.6 back (head space), so
+// these hats are sized to sit over it, like avatar-soft.js's own beanie.
+function addSoftHat(head, hat) {
+  const add = (o) => { head.add(o); return o; };
+  if (hat === 'cap') {
+    add(mesh(rbox(1.36, 0.36, 1.26, 0.18, 3), mat('#ff8fa3'), 0, 0.88, -0.03));
+    add(mesh(rbox(0.86, 0.06, 0.44, 0.03), mat('#ff6f91'), 0, 0.75, 0.7));
+    add(mesh(rbox(0.13, 0.08, 0.13, 0.04), mat('#ffffff'), 0, 1.07, -0.03));
+  } else if (hat === 'sunhat') {
+    add(mesh(rbox(1.95, 0.06, 1.85, 0.03, 1), mat('#ffe2a8'), 0, 0.8, -0.03));
+    add(mesh(rbox(1.36, 0.36, 1.26, 0.18, 3), mat('#ffe2a8'), 0, 0.97, -0.03));
+    add(mesh(rbox(1.39, 0.09, 1.29, 0.05), mat('#ff8fa3'), 0, 0.86, -0.03, { cast: false }));
+  } else if (hat === 'bunny') {
+    for (const s of [-1, 1]) {
+      const e = add(mesh(rbox(0.19, 0.52, 0.1, 0.09), mat('#ffffff'), s * 0.24, 1.14, -0.04));
+      e.rotation.z = -s * 0.15;
+      const inner = add(mesh(rbox(0.09, 0.36, 0.03, 0.04), mat('#ffb3c6'), s * 0.24, 1.12, 0.02, { cast: false }));
+      inner.rotation.z = -s * 0.15;
+    }
+  }
+}
+
+function buildBlockyAvatar(cfg) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -158,13 +284,13 @@ function glassesTexture(style) {
   glassesTex.set(style, t);
   return t;
 }
-function addGlasses(head, style) {
+function addGlasses(head, style, faceZ = 0.43) {
   if (!style || style === 'none') return;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.35), new THREE.MeshLambertMaterial({ map: glassesTexture(style), transparent: true, depthWrite: false }));
-  face.position.set(0, 0.41, 0.452);
+  face.position.set(0, 0.41, faceZ + 0.022);
   head.add(face);
   const arm = mat(style === 'star' ? '#ffbf3c' : style === 'heart' ? '#ff5c8a' : '#3f3a52');
-  for (const s of [-1, 1]) head.add(mesh(rbox(0.03, 0.035, 0.42, 0.012), arm, s * 0.5, 0.44, 0.22, { cast: false }));
+  for (const s of [-1, 1]) head.add(mesh(rbox(0.03, 0.035, 0.42, 0.012), arm, s * 0.5, 0.44, faceZ - 0.21, { cast: false }));
 }
 
 // Things worn on the back. Wings come back so the room can flutter them.
