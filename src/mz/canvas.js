@@ -1,6 +1,11 @@
 // The canvas: a dark wall of approved tiles you drag and pinch. Tapping a tile keeps it
 // where it is, darkens the rest and regrows the wall around it, best matches nearest.
 // Each tile you tap joins a little strip at the bottom; tap one to jump back there.
+//
+// Every tile is placed in screen space (its own translate + scale), never inside one big
+// moving layer. iPad WebKit (Safari, Brave, Home Screen app) left part of such a layer
+// unpainted: a black band at the top that flickered while dragging, which also hid the
+// way out. Close sits in the bottom dock too, so leaving never depends on the top bar.
 import { rankAround } from '../related.js';
 
 const CW = 150;
@@ -19,7 +24,7 @@ export function makeCanvas({ content, pins, srcOf, focus, onOpen, onBack }) {
     <div class="mz-bar"><button class="mz-ib" data-cv-back aria-label="Back">‹</button>
       <span class="mz-cv-z"><button class="mz-ib" data-cv-out aria-label="Zoom out">−</button><button class="mz-ib" data-cv-in aria-label="Zoom in">+</button></span></div>
     <div class="mz-cv-hint">Drag around · tap a tile to grow around it</div>
-    <div class="mz-trail" aria-label="Tiles you tapped"></div>`;
+    <div class="mz-cv-dock"><button class="mz-cv-close" data-cv-close>✕ Close</button><div class="mz-trail" aria-label="Tiles you tapped"></div></div>`;
   const layer = root.querySelector('.mz-cv-layer');
   const trailEl = root.querySelector('.mz-trail');
   const hint = root.querySelector('.mz-cv-hint');
@@ -71,7 +76,7 @@ export function makeCanvas({ content, pins, srcOf, focus, onOpen, onBack }) {
 
   function render(ripple) {
     const W = root.clientWidth || 360; const H = root.clientHeight || 700;
-    layer.style.transform = `translate(${W / 2 - cam.x * cam.s}px, ${H / 2 - cam.y * cam.s}px) scale(${cam.s})`;
+    const ox = W / 2 - cam.x * cam.s; const oy = H / 2 - cam.y * cam.s; const s = cam.s;
     root.classList.toggle('is-near', cam.s >= 0.9);
     const x0 = cam.x - W / 2 / cam.s - CW; const x1 = cam.x + W / 2 / cam.s + CW;
     const y0 = cam.y - H / 2 / cam.s - 60; const y1 = cam.y + H / 2 / cam.s + 60;
@@ -101,7 +106,8 @@ export function makeCanvas({ content, pins, srcOf, focus, onOpen, onBack }) {
           el.replaceChildren(img, open);
           el.setAttribute('aria-label', t.title);
         }
-        el.style.transform = `translate(${c * (CW + G) - CW / 2}px, ${yAt(c, r)}px)`;
+        const sx = ox + (c * (CW + G) - CW / 2) * s; const sy = oy + yAt(c, r) * s;
+        el.style.transform = `translate(${sx.toFixed(2)}px, ${sy.toFixed(2)}px) scale(${s})`;
       }
     }
     for (const [k, el] of pool) if (!seen.has(k)) { el.remove(); pool.delete(k); }
@@ -160,8 +166,9 @@ export function makeCanvas({ content, pins, srcOf, focus, onOpen, onBack }) {
   root.querySelector('[data-cv-in]').addEventListener('click', () => zoomTo(cam.s * 1.3, root.clientWidth / 2, root.clientHeight / 2));
   root.querySelector('[data-cv-out]').addEventListener('click', () => zoomTo(cam.s / 1.3, root.clientWidth / 2, root.clientHeight / 2));
   root.querySelector('[data-cv-back]').addEventListener('click', () => onBack());
+  root.querySelector('[data-cv-close]').addEventListener('click', () => onBack());
   root.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.mz-bar,.mz-trail')) return;
+    if (e.target.closest('.mz-bar,.mz-cv-dock')) return;
     root.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, local(e));
     vel = { x: 0, y: 0 };

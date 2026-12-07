@@ -220,10 +220,11 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-time-bar::after { content: ''; display: block; height: 100%; width: var(--f, 0%); background: var(--mz-v); border-radius: 4px; }
 
 /* ---------- canvas */
-.mz-cv { background: var(--mz-cv-bg); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; outline: 0; }
-.mz-cv-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mz-cv { background: var(--mz-cv-bg); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: 0; isolation: isolate; }
+/* The layer stays put and the size of the screen; each tile moves itself (see canvas.js). */
+.mz-cv-layer { position: absolute; inset: 0; overflow: hidden; }
 .mz-ct {
-  position: absolute; left: 0; top: 0; overflow: hidden; border-radius: 12px; cursor: pointer;
+  position: absolute; left: 0; top: 0; overflow: hidden; border-radius: 12px; cursor: pointer; transform-origin: 0 0;
   transition: opacity .35s, filter .35s;
 }
 .mz-ct img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .45s; pointer-events: none; }
@@ -236,19 +237,34 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
   opacity: 0; pointer-events: none; transition: opacity .2s;
 }
 .mz-cv.is-near .mz-ct-open { opacity: 1; pointer-events: auto; }
-.mz-cv > .mz-bar { position: absolute; left: 0; right: 0; top: 0; justify-content: space-between; padding: 0 12px; background: transparent; backdrop-filter: none; }
-.mz-cv .mz-ib { background: rgba(255, 255, 255, .14); color: #fff; backdrop-filter: blur(8px); }
+.mz-cv > .mz-bar {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 3; justify-content: space-between;
+  height: auto; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  background: linear-gradient(rgba(29, 23, 36, .7), transparent); backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none;
+}
+.mz-cv > .mz-bar > * { pointer-events: auto; }
+/* Solid, no backdrop blur: blur over a wall that moves every frame flickers on iPad. */
+.mz-cv .mz-ib { background: rgba(58, 50, 68, .92); color: #fff; }
 .mz-cv-z { display: flex; gap: 8px; }
 .mz-cv-hint {
-  position: absolute; left: 50%; top: 66px; transform: translateX(-50%); padding: 8px 14px; border-radius: 16px;
+  position: absolute; z-index: 3; left: 50%; top: calc(66px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 14px; border-radius: 16px;
   background: rgba(255, 255, 255, .14); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap;
   pointer-events: none; transition: opacity .4s;
 }
-.mz-trail {
-  position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  display: flex; gap: 6px; max-width: calc(100% - 24px); overflow-x: auto; padding: 6px; border-radius: 18px;
-  background: rgba(255, 255, 255, .14); backdrop-filter: blur(10px); scrollbar-width: none;
+.mz-cv-dock {
+  position: absolute; z-index: 3; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
 }
+.mz-cv-close {
+  flex: none; height: 52px; padding: 0 18px; border-radius: 26px; background: #fff; color: var(--mz-ink);
+  font-size: 15px; font-weight: 700; box-shadow: 0 4px 18px rgba(0, 0, 0, .3); -webkit-tap-highlight-color: transparent;
+}
+.mz-cv-close:active { transform: scale(.96); }
+.mz-trail {
+  min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 6px; border-radius: 18px;
+  background: rgba(58, 50, 68, .92); scrollbar-width: none;
+}
+.mz-trail[hidden] { display: none; }
 .mz-trail::-webkit-scrollbar { display: none; }
 .mz-crumb { flex: none; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; opacity: .6; transition: opacity .2s, transform .2s; }
 .mz-crumb img { width: 100%; height: 100%; object-fit: cover; }
