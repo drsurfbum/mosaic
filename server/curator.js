@@ -343,7 +343,7 @@ export function createCurator(ctx) {
       if (n >= SUGGEST_PER_DAY) return send(res, 200, { ...base, note: 'That’s a lot of ideas for one day. Tag ideas from the words still work; picture ideas come back tomorrow.' });
       suggestCount.set(me.id, { day, n: n + 1 });
       let image = '';
-      try { image = await localImage(b.image); } catch (e) { return send(res, 200, { ...base, note: e.message }); }
+      try { image = await localImage(b.image); } catch (e) { return send(res, 200, { ...base, note: b.image ? `Caption ideas need the picture: ${e.message}` : 'Caption ideas need a picture on the tile.' }); }
       const r = await suggester.suggest(image, { title, description, topics: topics(), knownTags: vocab });
       const out = { ...base, ai: r.checked, image: image !== b.image ? image : undefined };
       if (!r.checked) return send(res, 200, { ...out, note: 'The idea helper couldn’t look at this picture just now. Try again in a moment.' });
