@@ -2,6 +2,7 @@
 // feed, the "Add to Mosaic" browser button, picture files or picture addresses. They wait
 // here until a curator approves them; nothing reaches kids before that.
 import { api } from '../api.js';
+import { suggestBlock, bindSuggest, forgetSuggestion } from './curator-suggest.js';
 import { esc } from '../ui.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -108,7 +109,8 @@ function card(it, ctx) {
       ${waiting
         ? `<label class="ad-field"><span>Title</span><input class="field" data-title="${esc(it.id)}" value="${esc(e.title ?? it.title)}" maxlength="200" placeholder="Give it a short title"></label>
            <label class="ad-field"><span>Caption</span><textarea class="field ib-desc" data-desc="${esc(it.id)}" rows="2" maxlength="2000" placeholder="Optional words under the picture">${esc(e.description ?? it.description ?? '')}</textarea></label>
-           <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>`
+           <label class="ad-field"><span>Topic</span><select class="field" data-topic="${esc(it.id)}">${ctx.topicOptions(e.topic ?? it.topic)}</select></label>
+           ${suggestBlock(`i${it.id}`, e.tags ?? it.tags ?? [], { enabled: ctx.suggestOn?.() })}`
         : `<b>${esc(it.title)}</b>${it.description ? `<span class="ad-small ib-cap">${esc(it.description)}</span>` : ''}<span class="ad-small">${esc(it.topic || '')}</span>`}
       ${screenBadge(it)}
       ${overrideBox(it)}${overruled(it)}
@@ -298,6 +300,23 @@ export function bindInbox(ctx) {
     }
   }));
   root.querySelectorAll('[data-desc]').forEach((b) => b.addEventListener('input', () => { (edits[b.dataset.desc] ||= {}).description = b.value; }));
+  root.querySelectorAll('.ib-card').forEach((art) => {
+    const id = art.dataset.id;
+    const it = state.items.find((x) => x.id === id);
+    if (!it || it.status !== 'waiting') return;
+    bindSuggest(art, {
+      read: () => ({ image: it.image, title: edits[id]?.title ?? it.title, description: edits[id]?.description ?? it.description, category: edits[id]?.topic ?? it.topic }),
+      apply: (field, v) => {
+        const el = art.querySelector(field === 'caption' ? '[data-desc]' : field === 'topic' ? '[data-topic]' : '[data-title]');
+        if (!el) return;
+        el.value = v;
+        el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+      },
+      getTags: () => edits[id]?.tags ?? it.tags ?? [],
+      setTags: (list) => { (edits[id] ||= {}).tags = list; },
+      topics: () => ctx.topics?.() || [],
+    });
+  });
   root.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('change', async () => {
     let v = b.value;
     if (v === '__new') { v = await ctx.newTopic(); }
@@ -387,7 +406,7 @@ export function bindInbox(ctx) {
     run(`Approving ${plural(ids.length, 'picture')}…`, async () => {
       const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, overrides, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
       const failed = r.results.filter((x) => !x.ok);
-      for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; if (overriding === x.id) overriding = null; delete pendingWhy[x.id]; }
+      for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; forgetSuggestion(`i${x.id}`); if (overriding === x.id) overriding = null; delete pendingWhy[x.id]; }
       barMessage = failed.length
         ? { kind: 'bad', text: `${plural(r.approved, 'tile')} added to Mosaic. ${plural(failed.length, 'picture')} weren’t: ${[...new Set(failed.flatMap((x) => x.reasons || []))].join(' ')}` }
         : { kind: 'good', text: `${plural(r.approved, 'tile')} added to Mosaic. Kids can see ${r.approved === 1 ? 'it' : 'them'} now.` };

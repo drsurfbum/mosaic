@@ -16,18 +16,21 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { checkContentBans, describeBans, BAN_CATEGORIES } from './content-bans.js';
 import { fetchImageToUploads, storeImage, fetchPage } from './fetch-image.js';
-import { tileText, storeVideo, LOCAL_VIDEO, LOCAL_IMAGE, MAX_PICTURES, MAX_STEPS } from './tile-media.js';
+import { tileText, cleanTags, normTag, storeVideo, LOCAL_VIDEO, LOCAL_IMAGE, MAX_PICTURES, MAX_STEPS } from './tile-media.js';
 import { parseHowTo } from './howto.js';
 import { blockedMatcher } from './safety.js';
+import { tagsFromWords } from './suggest.js';
 
 const MAX_BATCH = 100;
 const LOG_KEEP = 1000;
+const SUGGEST_PER_DAY = 400; // per curator: plenty for a big sorting day, stops a runaway loop
 
 export function createCurator(ctx) {
   const {
     S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId,
-    imageFetchOptions = {}, screenSubmission = () => {},
+    imageFetchOptions = {}, screenSubmission = () => {}, suggester = null,
   } = ctx;
+  const suggestCount = new Map(); // user id -> { day, n }
   S.curation ||= {};
   S.curationLog ||= [];
 
@@ -103,6 +106,13 @@ export function createCurator(ctx) {
   }
 
   const topics = () => (S.content.categories || []).filter((c) => c && c !== 'All');
+  // Tags curators already use, most used first (topics count too, so tags line up with
+  // the interests kids pick).
+  function knownTags() {
+    const n = new Map();
+    for (const p of S.content.pins) for (const t of p.tags || []) n.set(t, (n.get(t) || 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+  }
   const findBoard = (id) => S.content.boards.find((b) => b.id === id);
 
   function addToBoard(board, pinId) {
@@ -130,7 +140,7 @@ export function createCurator(ctx) {
       ratio: p.ratio, palette: p.palette, visible: p.visible !== false, added: c.at || null, addedBy: c.by ? displayName(by) : 'Starter content',
       mine: !!c.by && c.by === me.id,
       boards: S.content.boards.filter((b) => b.pins?.includes(p.id)).map((b) => b.id),
-      goesWith: p.goesWith || [],
+      goesWith: p.goesWith || [], tags: p.tags || [],
     };
   }
   const canEdit = (me, pinId) => me.role === 'admin' || S.curation[pinId]?.by === me.id;
@@ -143,6 +153,8 @@ export function createCurator(ctx) {
       boards: S.content.boards.map((b) => ({ id: b.id, title: b.title, category: b.category, count: (b.pins || []).length, visible: b.visible !== false })),
       bans: Object.values(BAN_CATEGORIES).map((c) => c.label),
       blockedWords: S.content.settings?.blockedWords || [],
+      tags: knownTags().slice(0, 60),
+      suggest: !!suggester?.enabled,
       counts: { mine, curated: Object.keys(S.curation).length, all: S.content.pins.length },
     };
   }
@@ -153,7 +165,7 @@ export function createCurator(ctx) {
     if (!title) return { ok: false, reasons: ['Give the tile a title.'] };
     const category = str(raw.category, 60);
     if (!category) return { ok: false, reasons: ['Choose a topic.'] };
-    const text = { title, description: str(raw.description, 2000), category, link: str(raw.link, 2000) };
+    const text = { title, description: str(raw.description, 2000), category, link: str(raw.link, 2000), ...cleanTags(raw.tags) };
     const stepsText = Array.isArray(raw.steps) ? raw.steps.map((s) => ({ text: str(s?.text, 600) })) : [];
     const why = problems({ ...text, steps: stepsText, credit: str(raw.credit, 120) });
     if (why.length) {
@@ -315,6 +327,45 @@ export function createCurator(ctx) {
       return send(res, 200, { title: draft.title, credit: draft.credit, image: await copy(draft.image), steps, found: draft.found, reasons: problems({ title: draft.title, steps, credit: draft.credit }) });
     }
 
+    // Ideas for one picture's title, caption, topic and tags. Nothing is saved: the curator
+    // picks what to use. Ideas that trip the word checks are left out.
+    if (m === 'POST' && p === '/api/curator/suggest') {
+      const b = await readJson(req);
+      const title = str(b.title, 200);
+      const description = str(b.description, 2000);
+      const vocab = [...knownTags(), ...topics()];
+      const fromWords = tagsFromWords(`${title} ${description}`, vocab);
+      const base = { ai: false, ok: true, concern: '', title: '', caption: '', topic: '', tags: fromWords.map((t) => ({ tag: t, known: true })), left: [] };
+      if (!suggester?.enabled) return send(res, 200, { ...base, off: true });
+      const day = new Date().toISOString().slice(0, 10);
+      const used = suggestCount.get(me.id);
+      const n = used?.day === day ? used.n : 0;
+      if (n >= SUGGEST_PER_DAY) return send(res, 200, { ...base, note: 'That’s a lot of ideas for one day. Tag ideas from the words still work; picture ideas come back tomorrow.' });
+      suggestCount.set(me.id, { day, n: n + 1 });
+      let image = '';
+      try { image = await localImage(b.image); } catch (e) { return send(res, 200, { ...base, note: e.message }); }
+      const r = await suggester.suggest(image, { title, description, topics: topics(), knownTags: vocab });
+      const out = { ...base, ai: r.checked, image: image !== b.image ? image : undefined };
+      if (!r.checked) return send(res, 200, { ...out, note: 'The idea helper couldn’t look at this picture just now. Try again in a moment.' });
+      if (!r.ok) return send(res, 200, { ...out, ok: false, concern: r.concern, tags: [] });
+      // Each idea goes through the same word checks a tile does.
+      const left = [];
+      const okText = (field, v) => { if (!v) return ''; if (problems({ title: v }).length) { left.push(field); return ''; } return v; };
+      out.title = okText('title', r.title);
+      out.caption = okText('caption', r.caption);
+      out.topic = r.topic;
+      const known = new Set(vocab.map((t) => normTag(t)));
+      const tags = [];
+      for (const t of [...r.tags, ...fromWords]) {
+        if (tags.some((x) => x.tag === t)) continue;
+        if (problems({ title: t }).length) { if (!left.includes('a tag')) left.push('a tag'); continue; }
+        tags.push({ tag: t, known: known.has(t) });
+      }
+      out.tags = tags.slice(0, 8);
+      out.left = left;
+      return send(res, 200, out);
+    }
+
     // Check text without adding anything (the page uses this to warn while typing).
     if (m === 'POST' && p === '/api/curator/check') {
       const b = await readJson(req);
@@ -349,6 +400,7 @@ export function createCurator(ctx) {
           category: b.category !== undefined ? str(b.category, 60) : pin.category,
           description: b.description !== undefined ? str(b.description, 2000) : pin.description,
           link: b.link !== undefined ? str(b.link, 2000) : pin.link,
+          tags: b.tags !== undefined ? cleanTags(b.tags).tags || [] : pin.tags || [],
         };
         if (!next.title) throw httpError(400, 'Give the tile a title.');
         if (!next.category) throw httpError(400, 'Choose a topic.');
@@ -362,7 +414,7 @@ export function createCurator(ctx) {
         if (why.length) { log(me, 'refused', { tileId: pin.id, title: next.title, reasons: why }); db.save(); throw httpError(422, why.join(' ')); }
         const clean = cleanPin({ ...pin, ...next, ...media, visible: b.visible !== undefined ? !!b.visible : pin.visible });
         // cleanPin leaves out fields that are now empty; drop them from the stored tile too.
-        for (const k of ['pictures', 'steps', 'credit']) if (!(k in clean)) delete pin[k];
+        for (const k of ['pictures', 'steps', 'credit', 'tags']) if (!(k in clean)) delete pin[k];
         Object.assign(pin, clean, { id: pin.id });
         if (!S.content.categories.includes(pin.category)) S.content.categories.push(pin.category);
         if (Array.isArray(b.boards)) {

@@ -350,7 +350,7 @@ export function bindSearch(content) {
     const cats = [...new Set(pins.map((p) => p.category))];
     const render = () => {
       const q = input.value.trim().toLowerCase();
-      const hits = q ? pins.filter((p) => p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)).slice(0, 6) : [];
+      const hits = q ? pins.filter((p) => p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || (p.tags || []).some((t) => t.includes(q))).slice(0, 6) : [];
       const ideas = q ? [] : cats.slice(0, 8);
       pop.innerHTML = q
         ? (hits.length

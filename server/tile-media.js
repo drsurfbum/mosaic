@@ -48,7 +48,7 @@ export function cleanMedia(p, picture) {
 
 // All the words on a tile, for the word filters.
 export function tileText(p) {
-  return [p.title, p.description, p.category, p.credit, ...(p.steps || []).map((s) => s.text)].filter(Boolean).join(' \n ');
+  return [p.title, p.description, p.category, ...(p.tags || []), p.credit, ...(p.steps || []).map((s) => s.text)].filter(Boolean).join(' \n ');
 }
 
 // What kids are sent: only stored pictures and videos, no review stills.
@@ -167,4 +167,16 @@ export function storeVideo(req, uploadsDir) {
       });
     });
   });
+}
+
+// Short words that help kids find a tile (search) and help For you match interests.
+// Lower case, one to three words each, no repeats.
+export function cleanTags(list) {
+  if (!Array.isArray(list)) return {};
+  const tags = [...new Set(list.map(normTag).filter(Boolean))].slice(0, 12);
+  return tags.length ? { tags } : {};
+}
+export function normTag(x) {
+  const t = String(x ?? '').toLowerCase().replace(/^#/, '').replace(/[^\p{L}\p{N}&' -]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return t && t.length <= 30 && t.split(' ').length <= 3 ? t : '';
 }

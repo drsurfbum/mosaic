@@ -13,6 +13,7 @@ import { pinSrc } from '../images.js';
 import { inboxView, bindInbox } from './curator-inbox.js';
 import { loadCatalog, picksDialog, boardCards, boardPage, bindBoardPage, findBoard } from './curator-organize.js';
 import { richRow, richDialog, prepareVideo, fetchHowTo, richSummary } from './curator-rich.js';
+import { suggestBlock, bindSuggest, forgetSuggestion } from './curator-suggest.js';
 
 const app = document.getElementById('app');
 const DRAFTS_KEY = 'mosaic.curator.drafts.v1';
@@ -237,6 +238,8 @@ const inboxCtx = {
   preparePicture: (f) => preparePicture(f),
   titleFromFile: (n) => titleFromFile(n),
   isActive: () => tab === 'inbox' && !!me,
+  suggestOn: () => !!info.suggest,
+  topics: () => info.topics,
   rerender: () => { if (tab !== 'inbox' || !me) return; const y = window.scrollY; const main = document.getElementById('cu-main'); if (!main) return; main.innerHTML = inboxView(inboxCtx); bindInbox(inboxCtx); window.scrollTo(0, y); },
 };
 
@@ -357,6 +360,7 @@ function draftCard(d, i) {
         <label class="ad-field"><span>Description</span><textarea class="field ad-area" data-f="description" rows="2" maxlength="2000">${esc(d.description)}</textarea></label>
         <label class="ad-field"><span>Link (optional)</span><input class="field" data-f="link" value="${esc(d.link)}" placeholder="https://"></label>
       </details>
+      ${suggestBlock(`d${d.key}`, d.tags || [], { enabled: info.suggest })}
       ${richRow(d)}
       ${reasons.length ? `<p class="cu-why">${reasons.map(esc).join('<br>')}</p>` : ''}
     </div>
@@ -407,7 +411,21 @@ const binders = {
 
     app.querySelectorAll('.cu-draft').forEach((card) => {
       const i = Number(card.dataset.i);
-      card.querySelector('[data-remove]').addEventListener('click', () => { drafts.splice(i, 1); saveDrafts(); render(); });
+      card.querySelector('[data-remove]').addEventListener('click', () => { forgetSuggestion(`d${drafts[i].key}`); drafts.splice(i, 1); saveDrafts(); render(); });
+      bindSuggest(card, {
+        read: () => ({ image: drafts[i].image, title: drafts[i].title, description: drafts[i].description, category: drafts[i].category }),
+        apply: (field, v) => {
+          const el = card.querySelector(`[data-f="${field === 'caption' ? 'description' : field === 'topic' ? 'category' : 'title'}"]`);
+          if (!el) return;
+          if (field === 'caption') el.closest('details')?.setAttribute('open', '');
+          el.value = v;
+          el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+        },
+        getTags: () => drafts[i].tags || [],
+        setTags: (list) => { drafts[i].tags = list; saveDrafts(); },
+        setImage: (url) => { drafts[i].image = url; saveDrafts(); const img = card.querySelector('.cu-draft-img img'); if (img) img.src = url; },
+        topics: () => info.topics,
+      });
       card.querySelector('[data-rich]').addEventListener('click', () => richDialog(drafts[i], {
         dialog, preparePicture, uploadBlob,
         onSave: (v) => { Object.assign(drafts[i], v, { status: 'draft', reasons: [] }); saveDrafts(); render(); checkDraft(i); },
@@ -608,7 +626,7 @@ async function submitDrafts() {
       status(`Adding ${start + 1}–${start + part.length} of ${drafts.length}…`);
       const r = await api('/api/curator/tiles', {
         method: 'POST',
-        body: { tiles: part.map((d) => ({ title: d.title, category: d.category, boardId: d.boardId || undefined, description: d.description, link: d.link, image: d.image, ratio: d.ratio, pictures: d.pictures, steps: d.steps, credit: d.credit, video: d.video, frames: d.frames })) },
+        body: { tiles: part.map((d) => ({ title: d.title, category: d.category, boardId: d.boardId || undefined, description: d.description, link: d.link, tags: d.tags, image: d.image, ratio: d.ratio, pictures: d.pictures, steps: d.steps, credit: d.credit, video: d.video, frames: d.frames })) },
       });
       r.results.forEach((res, j) => {
         if (res.ok && res.held) { added += 1; held += 1; } else if (res.ok) added += 1;
@@ -681,7 +699,7 @@ function dialog(html, { locked = false } = {}) {
   return host;
 }
 
-function editDialog(t) {
+function editDialog(t, tags = [...(t?.tags || [])]) {
   if (!t) return;
   const host = dialog(`
     <h2>Edit tile</h2>
@@ -692,6 +710,7 @@ function editDialog(t) {
         <label class="ad-field"><span>Topic</span><select class="field" id="e-cat">${topicOptions(t.category)}</select></label>
         <label class="ad-field"><span>Description</span><textarea class="field ad-area" id="e-desc" rows="3" maxlength="2000">${esc(t.description)}</textarea></label>
         <label class="ad-field"><span>Link (optional)</span><input class="field" id="e-link" value="${esc(t.link)}" placeholder="https://"></label>
+        ${suggestBlock(`e${t.id}`, tags, { enabled: info.suggest })}
         ${richRow(t, 'id="e-rich"')}
         ${info.boards.length ? `<div class="ad-field"><span>Boards</span><div class="ad-switches">${info.boards.map((b) => `<label class="check"><input type="checkbox" data-board="${esc(b.id)}" ${t.boards.includes(b.id) ? 'checked' : ''}> ${esc(b.title)}</label>`).join('')}</div></div>` : ''}
         <p class="ad-err" id="e-err" role="alert"></p>
@@ -703,6 +722,13 @@ function editDialog(t) {
     </div>`);
   const cat = host.querySelector('#e-cat');
   cat.addEventListener('change', async () => { if (cat.value === '__new') cat.innerHTML = topicOptions(await newTopic() || t.category); });
+  bindSuggest(host, {
+    read: () => ({ image: t.image, title: host.querySelector('#e-title').value, description: host.querySelector('#e-desc').value, category: cat.value }),
+    apply: (field, v) => { host.querySelector(field === 'caption' ? '#e-desc' : field === 'topic' ? '#e-cat' : '#e-title').value = v; },
+    getTags: () => tags,
+    setTags: (list) => { tags = list; },
+    topics: () => info.topics,
+  });
   // Pictures and steps save straight away (the rest of the form saves with Save).
   host.querySelector('#e-rich').addEventListener('click', () => {
     const keep = { title: host.querySelector('#e-title').value, category: cat.value, description: host.querySelector('#e-desc').value, link: host.querySelector('#e-link').value };
@@ -713,7 +739,7 @@ function editDialog(t) {
         status('Pictures and steps saved');
         Object.assign(t, r.tile);
         setTimeout(() => {
-          editDialog(t);
+          editDialog(t, tags);
           const h2 = document.getElementById('ad-dialog');
           h2.querySelector('#e-title').value = keep.title;
           h2.querySelector('#e-desc').value = keep.description;
@@ -733,6 +759,7 @@ function editDialog(t) {
           category: cat.value === '__new' ? t.category : cat.value,
           description: host.querySelector('#e-desc').value,
           link: host.querySelector('#e-link').value,
+          tags,
           boards: [...host.querySelectorAll('[data-board]:checked')].map((c) => c.dataset.board),
         },
       });

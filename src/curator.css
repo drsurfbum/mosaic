@@ -207,3 +207,35 @@ body { background: #fbfbf9; }
 .ib-why-own .field { flex: 1; min-width: 0; }
 .ib-why-x { align-self: flex-start; }
 .ib-why .ad-small { margin: 0; }
+
+/* ---------- caption and tag ideas (curator-suggest.js) */
+.sg { display: flex; flex-direction: column; gap: 8px; }
+.sg-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 44px; padding: 6px; border: 1px solid #cdcdc6; border-radius: var(--r-md); background: #fff; }
+.sg-tags:focus-within { border-color: #000; box-shadow: 0 0 0 2px rgba(0, 0, 0, .12); }
+.sg-tag { display: inline-flex; align-items: center; gap: 2px; background: var(--btn-gray); border-radius: 999px; padding: 4px 4px 4px 12px; font-size: 14px; }
+.sg-tag button { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; color: var(--text-2); }
+.sg-tag button:hover { background: rgba(0, 0, 0, .08); }
+.sg-tag-in { flex: 1 1 120px; min-width: 120px; border: 0; outline: 0; font: inherit; font-size: 16px; padding: 6px 4px; background: transparent; }
+.sg-go { align-self: flex-start; min-height: 44px; }
+.sg-box { background: #f6f3ff; border: 1px solid #ddd3ff; border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sg-box.sg-warn { background: #fff6e2; border-color: #e7b65c; color: #5a3a00; }
+.sg-box p { margin: 0; }
+.sg-head { font-size: 14px; color: #4a3d7a; }
+.sg-row { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: center; }
+.sg-k { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.sg-v { font-size: 15px; line-height: 20px; }
+.sg-use { min-height: 40px; padding: 0 14px; }
+.sg-used { font-size: 13px; color: #2f7a3a; font-weight: 600; }
+.sg-row-tags { grid-template-columns: 64px 1fr; }
+.sg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-chip { min-height: 36px; padding: 0 12px; border-radius: 999px; background: #fff; border: 1px solid #cfc3f7; font-size: 14px; }
+.sg-chip small { color: var(--text-2); font-size: 11px; }
+.sg-chip.is-on { display: inline-flex; align-items: center; background: #e5f4e7; border-color: #bfe0c4; color: #2f7a3a; }
+.sg-note { font-size: 13px; color: var(--text-2); }
+.sg-actions { display: flex; gap: 12px; align-items: center; }
+.sg-actions .btn { min-height: 40px; }
+@media (max-width: 480px) {
+  .sg-row { grid-template-columns: 1fr auto; }
+  .sg-row .sg-k { grid-column: 1 / -1; }
+  .sg-row-tags { grid-template-columns: 1fr; }
+}

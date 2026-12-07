@@ -28,7 +28,7 @@ export const curatorBoardsOf = boardsOf;
 export const isPick = (a, b) => (a.goesWith || []).includes(b.id) || (b.goesWith || []).includes(a.id);
 
 // How well tile b goes with tile a. Curator picks first, then same curator board, same
-// topic, similar colours and shared title words.
+// topic, similar colours, shared title words and shared tags.
 export function score(content, a, b) {
   let s = 0;
   if (isPick(a, b)) s += 10;
@@ -38,6 +38,9 @@ export function score(content, a, b) {
   if (a.palette?.[1] && b.palette?.[1]) s += Math.max(0, 2 - colorDistance(a.palette[1], b.palette[1]) / 60);
   const aw = words(a.title);
   for (const w of words(b.title)) if (aw.has(w)) s += 1;
+  // shared tags (capped so tags don't outweigh a curator's own picks and boards)
+  const at = new Set(a.tags || []);
+  s += Math.min(3, (b.tags || []).filter((t) => at.has(t)).length * 1.5);
   return s;
 }
 
@@ -99,7 +102,7 @@ export function searchTiles(content, pins, q) {
   return pins
     .map((p) => {
       const title = p.title.toLowerCase();
-      const rest = `${p.category} ${p.description || ''} ${boardsOf(content, p.id).map((b) => b.title).join(' ')}`.toLowerCase();
+      const rest = `${p.category} ${(p.tags || []).join(' ')} ${p.description || ''} ${boardsOf(content, p.id).map((b) => b.title).join(' ')}`.toLowerCase();
       let s = 0;
       for (const w of ws) s += title.includes(w) ? 2 : rest.includes(w) ? 1 : 0;
       return [p, s];
