@@ -157,7 +157,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const edits = (b.edits && b.edits[id]) || {};
       const title = str(edits.title ?? it.title, 200);
       const category = str(b.topic, 60) || str(edits.topic ?? it.topic, 60);
-      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId }, i++);
+      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId, tags: Array.isArray(edits.tags) ? edits.tags : it.tags }, i++);
       if (r.ok) {
         const reasons = it.screen.reasons || [];
         Object.assign(it, { status: 'approved', title, topic: category, decidedBy: me.id, decidedAt: Date.now(), tileId: r.tile.id });

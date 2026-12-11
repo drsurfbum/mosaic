@@ -7,7 +7,10 @@ export function rankForYou(feed, interests = []) {
   const lanes = interests.map(() => []);
   const rest = [];
   for (const p of feed) {
-    const i = want.get(String(p.category || '').toLowerCase());
+    // A tile counts for a topic by its own topic first, then by a tag that names a topic
+    // ("Slime" tagged on a Science tile also shows for kids who picked Slime).
+    let i = want.get(String(p.category || '').toLowerCase());
+    if (i === undefined) for (const t of p.tags || []) { const k = want.get(String(t).toLowerCase()); if (k !== undefined) { i = k; break; } }
     if (i === undefined) rest.push(p); else lanes[i].push(p);
   }
   const mine = [];

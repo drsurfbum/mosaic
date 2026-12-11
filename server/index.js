@@ -28,9 +28,10 @@ import { createBeta } from './beta.js';
 import { createMyBoards } from './my-boards.js';
 import { createInbox } from './inbox.js';
 import { createScreener } from './screen.js';
+import { createSuggester } from './suggest.js';
 import { createMailer } from './mailer.js';
 import { createPasswordReset } from './password-reset.js';
-import { cleanMedia, tileText, LOCAL_IMAGE, LOCAL_VIDEO, MAX_PICTURES } from './tile-media.js';
+import { cleanMedia, cleanTags, tileText, LOCAL_IMAGE, LOCAL_VIDEO, MAX_PICTURES } from './tile-media.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -74,6 +75,7 @@ export function cleanPin(p, i = 0) {
     visible: p.visible !== false,
     ...(p.submittedBy ? { submittedBy: str(p.submittedBy, 40) } : {}),
     ...goesWith(p.goesWith),
+    ...cleanTags(p.tags),
     // carousel pictures, how-to steps, credit and video (tile-media.js)
     ...cleanMedia(p, imageUrl),
   };
@@ -199,7 +201,7 @@ function send(res, status, body, headers = {}) {
 }
 
 // ------------------------------------------------------------------ server
-export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, extraAdmins = [], imageFetchOptions, screener: screenerOpt, mailer: mailerOpt, publicUrl = '' } = {}) {
+export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = path.join(here, '..', 'dist'), adminEmail, adminPassword, log = console.log, allowPrivateImages = false, autoLocalize = true, autoBackup = true, trustProxy = 0, extraAdmins = [], imageFetchOptions, screener: screenerOpt, suggester: suggesterOpt, mailer: mailerOpt, publicUrl = '' } = {}) {
   const seedFile = [path.join(distDir, 'content.json'), path.join(here, '..', 'public', 'content.json')].find((f) => existsSync(f));
   const seed = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : { site: { name: 'Mosaic' }, settings: {}, categories: [], pages: {}, pins: [], boards: [] };
   const db = openDb(dataDir, seed);
@@ -575,8 +577,9 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     return S.tokens.find((t) => t.hash.length === h.length && crypto.timingSafeEqual(Buffer.from(t.hash), Buffer.from(h))) || null;
   }
 
+  const suggester = suggesterOpt || createSuggester({ uploadsDir, log });
   const curator = createCurator({
-    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions, screenSubmission,
+    S, db, uploadsDir, cleanPin, cleanBoard, httpError, str, readJson, readBody, send, sessionUser, hashPassword, newId, imageFetchOptions, screenSubmission, suggester,
   });
   const screener = screenerOpt || createScreener({ uploadsDir, log });
   const inbox = createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions, log });
