@@ -1,0 +1,78 @@
+/* River's Block Dungeon (the /egg/ page). The game's own look, kept as River made it:
+   stone grey and torch orange, green slimes, a diamond cyan sword; Lilita One + Press Start 2P.
+   Fonts are served by Mosaic (public/fonts), never from Google. */
+@font-face { font-family: "Lilita One"; src: url("/fonts/LilitaOne.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Press Start 2P"; src: url("/fonts/PressStart2P.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans.ttf") format("truetype"); font-weight: 200 800; font-display: swap; }
+
+/* Mosaic's tokens, for the timer and lock screen (this page doesn't load the main stylesheet) */
+:root { --font: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; --red: #6246ea; --ink: #2d2450; --text-2: #62625b;
+  --egg-ink: #fff; --accent: #3ee6ff; --warm: #ffb238; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1622; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+.egg { position: fixed; inset: 0; color-scheme: dark; color: var(--egg-ink); font: 17px/1.4 "Lilita One", system-ui, sans-serif; touch-action: none; }
+.egg * { box-sizing: border-box; min-width: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+
+/* ---- the game, as in River's repo */
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:calc(max(12px,env(safe-area-inset-left)) + 170px);flex-wrap:wrap;display:flex;gap:10px;pointer-events:none;z-index:3}
+.badge{background:#2b2333e6;border:4px solid #000;box-shadow:inset -4px -4px 0 #00000055,inset 4px 4px 0 #ffffff22;padding:8px 14px;font-size:24px;display:flex;align-items:center;gap:10px}
+.cube{width:22px;height:22px;background:#5fd35a;border:3px solid #000;box-shadow:inset -4px -4px 0 #2e8a2b}
+#stick{position:fixed;left:0;bottom:0;width:50%;height:70%;z-index:2}
+#knobBase{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;background:#ffffff1f;border:4px solid #ffffff55;display:none}
+#knob{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;background:#ffffffcc;border:4px solid #000}
+#hint{position:fixed;left:max(40px,env(safe-area-inset-left));bottom:max(40px,env(safe-area-inset-bottom));z-index:1;width:150px;height:150px;border-radius:50%;border:4px dashed #ffffff55;display:grid;place-items:center;font-size:18px;color:#ffffffaa;pointer-events:none;text-align:center}
+#sword{position:fixed;right:max(28px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:150px;height:150px;border:6px solid #000;background:#2bc6e8;box-shadow:inset -10px -10px 0 #127a96,inset 10px 10px 0 #9ff3ff,0 8px 0 #000;z-index:3;display:grid;place-items:center;cursor:pointer;touch-action:none}
+#sword:active,#sword.on{transform:translateY(6px);box-shadow:inset -10px -10px 0 #127a96,inset 10px 10px 0 #9ff3ff,0 2px 0 #000}
+#sword svg{width:96px;height:96px}
+#cheer{position:fixed;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;font-family:"Press Start 2P",monospace;font-size:clamp(28px,7vw,64px);color:#ffe14d;text-shadow:5px 5px 0 #000;opacity:0;transition:opacity .3s}
+#cheer.show{opacity:1}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#3a2d4acc,#120e17f2)}
+.card{text-align:center;padding:24px}
+.card h1{font-family:"Press Start 2P",monospace;font-size:clamp(26px,5.5vw,52px);line-height:1.3;margin:0 0 14px;color:#ffe14d;text-shadow:5px 5px 0 #000;text-wrap:balance}
+.card p{font-size:22px;margin:0 0 28px;color:#e9ddff}
+#play{font:inherit;font-family:"Press Start 2P",monospace;font-size:32px;color:#000;background:#5fd35a;border:6px solid #000;padding:26px 54px;box-shadow:inset -10px -10px 0 #2e8a2b,inset 10px 10px 0 #b6f7a8,0 10px 0 #000;cursor:pointer}
+#play:active{transform:translateY(8px);box-shadow:inset -10px -10px 0 #2e8a2b,inset 10px 10px 0 #b6f7a8,0 2px 0 #000}
+#play:focus-visible,#sword:focus-visible{outline:4px solid #fff;outline-offset:4px}
+#load{font-size:16px;color:#bba9d6;margin-top:22px}
+#flash{position:fixed;inset:0;background:#fffbe0;opacity:0;pointer-events:none;z-index:2}#flash.on{opacity:.55}
+.worlds{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;max-width:920px;margin:0 auto}
+.world{font:inherit;font-size:22px;line-height:1.15;color:#fff;text-shadow:3px 3px 0 #000;border:5px solid #000;min-height:124px;padding:12px;cursor:pointer;box-shadow:inset -8px -8px 0 #0005,inset 8px 8px 0 #fff3,0 8px 0 #000;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left}
+.world small{font-family:"Press Start 2P",monospace;font-size:11px;margin-bottom:8px;opacity:.9}
+.world:active{transform:translateY(6px);box-shadow:inset -8px -8px 0 #0005,inset 8px 8px 0 #fff3,0 2px 0 #000}
+.world:disabled{filter:grayscale(1) brightness(.55);cursor:default;transform:none}
+.world:focus-visible,#mapBtn:focus-visible{outline:4px solid #fff;outline-offset:4px}
+.dots{letter-spacing:4px;color:#ffe14d}
+#mapBtn{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:3;font:inherit;font-size:20px;color:#fff;cursor:pointer;min-height:48px}
+#start{overflow-y:auto}
+@media(max-width:600px){.world{min-height:96px;font-size:19px}#sword{width:120px;height:120px}#sword svg{width:76px;height:76px}#hint{width:120px;height:120px;font-size:15px}}
+#hot{position:fixed;left:0;top:0;z-index:4;pointer-events:none;font-family:"Press Start 2P",monospace;font-size:clamp(16px,3vw,26px);color:#ff7a1a;text-shadow:3px 3px 0 #000;white-space:nowrap;display:none;transform:translate(-50%,-100%)}
+@media(prefers-reduced-motion:reduce){#cheer{transition:none}}
+
+/* ---- Back to Mosaic: always there, even on the world picker (Home Screen apps have no Back button) */
+.egg-home { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 6; min-height: 56px; padding: 8px 12px; color: #fff; text-decoration: none; font-size: 20px; }
+.egg-home svg { width: 26px; height: 26px; flex: none; }
+.egg-home:active { transform: translateY(3px); }
+.egg-home:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+#start { grid-template-columns: minmax(0, 1fr); } /* the world grid fits small phones instead of spilling off the side */
+#start .card { width: 100%; padding-top: 84px; }
+
+/* ---- Mosaic's timer (signed-in kids) sits top right, clear of the sword button */
+.egg-body .stc { top: max(12px, env(safe-area-inset-top)); bottom: auto; right: max(12px, env(safe-area-inset-right)); height: 48px; }
+.egg-body .stc-note, .egg-body .stp { top: calc(max(12px, env(safe-area-inset-top)) + 58px); bottom: auto; }
+.egg.has-timer #mapBtn { right: calc(max(12px, env(safe-area-inset-right)) + 140px); }
+/* buttons on the lock screen and PIN sheet */
+.egg-body .stl .btn, .egg-body .sts .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 18px; border: 0; border-radius: 16px; font: 700 16px/1 var(--font); cursor: pointer; }
+.egg-body .stl .btn, .egg-body .sts .btn-red { background: var(--red); color: #fff; }
+.egg-body .sts .btn-gray { background: #e5e5e0; color: #000; }
+.egg-body .stl, .egg-body .sts { font-family: var(--font); color: var(--ink); }
+
+@media (max-width: 600px) {
+  .egg .badge { font-size: 18px; padding: 6px 10px; }
+  .egg .hud { left: calc(max(12px, env(safe-area-inset-left)) + 60px); right: 110px; }
+  /* with a timer, Worlds moves under it so the score and world name keep their room */
+  .egg.has-timer .hud { right: 150px; }
+  .egg.has-timer #mapBtn { right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  .egg-home { min-height: 48px; }
+  .egg-home span { display: none; } /* just the arrow on phones */
+  #mapBtn { font-size: 16px; }
+}
