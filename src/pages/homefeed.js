@@ -15,6 +15,7 @@ import { relatedTiles, similarToSet, searchTiles, tilesInColor, isPick, curatorB
 import { makeCanvas } from '../mz/canvas.js';
 import { heroMedia, stepsBlock, tileBadge } from '../mz/rich.js';
 import { rankForYou } from '../interests.js';
+import { isEggWord } from '../egg-word.js';
 
 const content = await loadContent();
 const user = currentUser();
@@ -546,7 +547,12 @@ function searchPage() {
     if (!hits.length) nodes.push(h('p', 'mz-sheet-note', `Press search to look for “${q}”.`));
     body.replaceChildren(...nodes);
   });
-  form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (q) goTo(`#search/q/${encodeURIComponent(q)}`); });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (isEggWord(q)) { location.href = '/egg/'; return; } // River's secret game
+    if (q) goTo(`#search/q/${encodeURIComponent(q)}`);
+  });
   idle();
   sc.append(body);
   pg.append(sc, barWrap);
@@ -554,6 +560,7 @@ function searchPage() {
   return pg;
 }
 function resultsPage(q, color) {
+  if (isEggWord(q)) { location.replace('/egg/'); return h('div'); } // a typed #search/q/<secret word>
   setTitle(content, q || 'Colour');
   const list = shown(color ? tilesInColor(pins, color) : searchTiles(content, pins, q));
   let title = [`“${q}”`];

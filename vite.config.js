@@ -22,6 +22,7 @@ export default defineConfig({
         create: r('create/index.html'),
         guide: r('guide/index.html'),
         room: r('room/index.html'),
+        egg: r('egg/index.html'),
       },
     },
   },

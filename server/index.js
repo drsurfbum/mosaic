@@ -651,6 +651,11 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     let p;
     try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Bad address'); }
     if (p.includes('\0')) return send(res, 400, 'Bad address');
+    // The hidden game (/egg/) is only for signed-in people, and never under a kid's lock screen.
+    if (p === '/egg' || p.startsWith('/egg/')) {
+      if (!sessionUser(req)) { res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end(); }
+      if (kidLocked(req)) { res.writeHead(302, { Location: '/homefeed/', 'Cache-Control': 'no-store' }); return res.end(); }
+    }
     // The seed file from the build is never served as-is: content needs a signed-in person.
     if ((p === '/content.json' || p.startsWith('/uploads/')) && kidLocked(req)) return send(res, 423, { error: 'Time’s up for now.' });
     if (p === '/content.json') return sessionUser(req) ? send(res, 200, publicContent(sessionUser(req))) : send(res, 401, { error: 'Please log in first.' });
