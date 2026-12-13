@@ -47,10 +47,21 @@ export function collectPictures(origin, max) {
     seen.add(key); seen.add(u);
     found.push({ image: u, title: String(t || '').replace(/\s+/g, ' ').trim().slice(0, 140) });
   };
+  // On Pinterest, keep only pictures that are pins (not section covers, avatars or ads), and stop at
+  // the board's own pin count, shown near the top ("75 Pins"), in case "More ideas" has no heading.
+  const onPinterest = /(^|\.)pinterest\.[a-z.]+$/i.test(location.hostname);
+  if (onPinterest) {
+    for (const el of document.querySelectorAll('div,span,h2,h3')) {
+      if (el.children.length > 2) continue;
+      const m = /^\s*([\d,]+)\s+pins?\s*$/i.exec(el.textContent || '');
+      if (m) { const n = parseInt(m[1].replace(/,/g, ''), 10); if (n > 0) max = Math.min(max, n); break; }
+    }
+  }
   const grab = () => {
     const stop = moreIdeas();
     for (const i of document.images) {
       if (found.length >= max) return;
+      if (onPinterest && !i.closest('a[href*="/pin/"]')) continue;
       if (stop && stop.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
       if (i.closest('#mosaic-collect')) continue;
       const r = i.getBoundingClientRect();
@@ -105,7 +116,7 @@ export function collectPictures(origin, max) {
       main.onclick = close;
       return;
     }
-    msg.textContent = 'Found ' + found.length + (found.length === 1 ? ' picture' : ' pictures') + (found.length >= max ? ' (the most at once)' : '') + '.';
+    msg.textContent = 'Found ' + found.length + (found.length === 1 ? ' picture' : ' pictures') + (found.length >= max && !onPinterest ? ' (the most at once)' : '') + '.';
     main.textContent = 'Open in Mosaic';
     main.setAttribute('style', main.getAttribute('style').replace('background:#eee;color:#222', 'background:#e60023;color:#fff'));
     main.onclick = () => {
