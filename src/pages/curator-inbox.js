@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { suggestBlock, sparkButton, bindSuggest, forgetSuggestion } from './curator-suggest.js';
 import { esc } from '../ui.js';
+import { bookmarkletCode, MAX_COLLECT } from './collect-button.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const COLLECT_KEY = 'mosaic.collect.v1';
@@ -24,6 +25,9 @@ let pendingWhy = {};
 // dropdowns used to jump back to "No board" / "Keep each one's topic" when it did.
 let bar = { topic: '', boardId: '', newBoard: '' };
 let collected = readCollected();
+// A Pinterest username's public boards, once looked up: { user, boards: [{ id, name, path, pins, cover, pick }] }
+let pinUser = null;
+let pinName = '';
 let pollTimer = null;
 
 // The browser button opens /curator/#collect=<data>. Keep it until it's sent or dismissed.
@@ -41,7 +45,7 @@ function readCollected() {
 }
 function clean(d) {
   if (!d || !Array.isArray(d.items)) return null;
-  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, 100).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), pick: true }));
+  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, MAX_COLLECT).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), pick: true }));
   return items.length ? { page: String(d.page || ''), pageTitle: String(d.pageTitle || '').slice(0, 200), items } : null;
 }
 function dropCollected() {
@@ -52,17 +56,11 @@ export const hasCollected = () => !!collected;
 // Safari on a Mac (not Chrome, Edge or Firefox, which also say "Safari" in their user agent).
 const isSafari = () => /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|FxiOS|Edg\//.test(navigator.userAgent);
 
-// A bookmark whose address is a small script. On any web page it gathers the pictures that
-// are big enough to be tiles and opens them on this page, where nothing is sent until the
-// curator chooses.
+// A bookmark whose address is a small script (collect-button.js). On any web page it scrolls
+// through the page, gathers the pictures that are big enough to be tiles and opens them on this
+// page, where nothing is sent until the curator chooses.
 export function bookmarklet() {
-  const origin = location.origin;
-  // It also reads pictures a page hasn't finished loading (Cosmos and other modern sites load them as you
-  // scroll), unwraps resized copies (/_next/image?url=…) to the real picture, and keeps each picture's
-  // words (alt text or figure caption) so it arrives with a title. If the browser blocks the new
-  // tab (Safari can), it opens Mosaic in the same tab instead.
-  const code = `(()=>{const s=new Set(),o=[];const U=(u)=>{try{const x=new URL(u,location.href);const q=x.searchParams.get('url');if(/\\/_next\\/image\\/?$/.test(x.pathname)&&q)return new URL(q,location.href).href;return x.href}catch(e){return''}};const B=(i)=>{let b='',w=0;(i.getAttribute('srcset')||i.getAttribute('data-srcset')||'').split(/,\\s+/).forEach(p=>{const[u,d]=p.trim().split(/\\s+/);const n=parseFloat(d)||1;if(u&&n>=w){w=n;b=u}});return b||i.currentSrc||i.src||i.getAttribute('data-src')||''};const a=(u,t)=>{u=U(u);if(!u||!/^https?:/.test(u)||s.has(u))return;s.add(u);o.push({image:u,title:String(t||'').replace(/\\s+/g,' ').trim().slice(0,200)})};const m=document.querySelector('meta[property="og:image"]');if(m)a(m.content,document.title);for(const i of document.images){const r=i.getBoundingClientRect();if((i.naturalWidth||r.width)>=200&&(i.naturalHeight||r.height)>=200){const f=i.closest('figure');const c=f&&f.querySelector('figcaption');a(B(i),i.alt||(c&&c.textContent)||i.title)}}if(!o.length){alert('No big pictures found on this page. Scroll down so the pictures load, then try again.');return}const L='${origin}/curator/#collect='+encodeURIComponent(JSON.stringify({page:location.href,pageTitle:document.title,items:o.slice(0,60)}));if(!window.open(L,'_blank'))location.href=L})()`;
-  return `javascript:${encodeURIComponent(code)}`;
+  return `javascript:${encodeURIComponent(bookmarkletCode(location.origin))}`;
 }
 
 function screenBadge(it) {
@@ -140,8 +138,26 @@ export function inboxView(ctx) {
       <label class="ib-mini-i ${x.pick ? 'is-picked' : ''}"><img src="${esc(x.image)}" alt="" referrerpolicy="no-referrer" loading="lazy"><input type="checkbox" data-cpick="${i}" ${x.pick ? 'checked' : ''} aria-label="Choose picture ${i + 1}"></label>`).join('')}</div>
     <div class="ad-bar" style="margin-top:12px">
       <button class="btn btn-red" data-act="collect-send">Send ${collected.items.filter((x) => x.pick).length} to the inbox</button>
+      <button class="btn btn-gray" data-act="collect-all">${collected.items.every((x) => x.pick) ? 'Untick all' : 'Tick all'}</button>
       <button class="btn btn-gray" data-act="collect-drop">Dismiss</button>
     </div>
+  </section>` : ''}
+  ${pinUser ? `
+  <section class="ad-card ib-collect">
+    <h3>Pinterest boards from ${esc(pinUser.user)}</h3>
+    ${pinUser.boards.length ? `
+    <p class="ad-small">Untick any you don’t want. Every pin goes to the inbox to be checked, and nothing is added to Mosaic until you approve it. Pins already on Mosaic are skipped.</p>
+    <div class="ib-boards">${pinUser.boards.map((b, i) => `
+      <label class="ib-board ${b.pick ? 'is-picked' : ''}">
+        <input type="checkbox" data-bpick="${i}" ${b.pick ? 'checked' : ''}>
+        ${b.cover ? `<img src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<span class="ib-board-blank"></span>'}
+        <span><b>${esc(b.name)}</b><span class="ad-small">${plural(b.pins, 'pin')}</span></span>
+      </label>`).join('')}</div>
+    <div class="ad-bar" style="margin-top:12px">
+      <button class="btn btn-red" data-act="boards-import" ${pinUser.boards.some((b) => b.pick) ? '' : 'disabled'}>Import ${plural(pinUser.boards.filter((b) => b.pick).length, 'board')}</button>
+      <button class="btn btn-gray" data-act="boards-all">${pinUser.boards.every((b) => b.pick) ? 'Untick all' : 'Tick all'}</button>
+      <button class="btn btn-gray" data-act="boards-drop">Close</button>
+    </div>` : `<p class="ad-small">${esc(pinUser.user)} has no public boards.</p><button class="btn btn-gray" data-act="boards-drop">Close</button>`}
   </section>` : ''}
   <section class="ad-card">
     <h3>Bring pictures in</h3>
@@ -149,13 +165,19 @@ export function inboxView(ctx) {
     <div class="ib-sources">
       <form class="ib-src" id="ib-feed">
         <b>A Pinterest board</b>
-        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. Pinterest only shares a board’s newest pins (about 25), so import a big board one section at a time<span class="ib-desk-only"> or use the button below</span>.</p>
+        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. This brings in a board’s newest 25 or so pins. For every pin, use the username box below.</p>
         <input class="field" id="ib-feed-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://pin.it/… or a board address" required>
         <button class="btn btn-red" type="submit">Import board</button>
       </form>
+      <form class="ib-src" id="ib-user">
+        <b>Whole boards from a Pinterest username</b>
+        <p class="ad-small">Type the name after pinterest.com/ to see that person’s public boards, then import whole boards at once. Secret boards don’t show.</p>
+        <input class="field" id="ib-user-name" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pinterest username" value="${esc(pinName)}" required>
+        <button class="btn btn-red" type="submit">Find boards</button>
+      </form>
       <div class="ib-src ib-desk-only">
         <b>Any website: the Add to Mosaic button</b>
-        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it to pick that page’s pictures (scroll down first so they all load).</p>
+        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it and it scrolls through the page by itself, picking up every picture (up to 300). If you already had the button, drag the new one in again: the old one only saw the pictures on screen.</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
         <div class="ib-safari" ${isSafari() ? '' : 'hidden'}>
           <p class="ad-small"><b>In Safari:</b></p>
@@ -251,6 +273,44 @@ export function bindInbox(ctx) {
     });
   });
 
+  document.getElementById('ib-user').addEventListener('submit', (e) => {
+    e.preventDefault();
+    pinName = document.getElementById('ib-user-name').value.trim();
+    run('Looking up that person’s boards…', async () => {
+      const r = await api(`/api/curator/inbox/pinterest-user?name=${encodeURIComponent(pinName)}`);
+      pinUser = { user: r.user, boards: r.boards.map((b) => ({ ...b, pick: true })) };
+    });
+  });
+  if (pinUser) {
+    root.querySelectorAll('[data-bpick]').forEach((b) => b.addEventListener('change', () => { pinUser.boards[Number(b.dataset.bpick)].pick = b.checked; ctx.rerender(); }));
+    root.querySelector('[data-act="boards-all"]')?.addEventListener('click', () => { const on = !pinUser.boards.every((b) => b.pick); pinUser.boards.forEach((b) => { b.pick = on; }); ctx.rerender(); });
+    root.querySelectorAll('[data-act="boards-drop"]').forEach((x) => x.addEventListener('click', () => { pinUser = null; ctx.rerender(); }));
+    root.querySelector('[data-act="boards-import"]')?.addEventListener('click', () => {
+      const picked = pinUser.boards.filter((b) => b.pick);
+      run('Reading the boards…', async () => {
+        const done = [];
+        const problems = [];
+        let added = 0;
+        let dupes = 0;
+        for (const [i, b] of picked.entries()) {
+          if (progress) progress.textContent = `Board ${i + 1} of ${picked.length}: copying ${plural(b.pins, 'pin')} from “${b.name}”. Big boards take a few minutes, so keep this page open…`;
+          try {
+            const r = await api('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: b.id, path: b.path, name: b.name } });
+            added += r.import.added;
+            dupes += r.import.duplicates;
+            done.push(b);
+          } catch (err) { problems.push(`${b.name}: ${err.message}`); }
+        }
+        pinUser.boards = pinUser.boards.filter((b) => !done.includes(b));
+        if (!pinUser.boards.length || !problems.length) pinUser = null;
+        const parts = [`${plural(added, 'new picture')} from ${plural(done.length, 'board')} ${added === 1 ? 'is' : 'are'} waiting below`];
+        if (dupes) parts.push(`${dupes} ${dupes === 1 ? 'was' : 'were'} already on Mosaic`);
+        if (problems.length) parts.push(`these didn’t work: ${problems.join('; ')}`);
+        message = { kind: problems.length && !done.length ? 'bad' : 'good', text: `${parts.join('; ')}.` };
+      });
+    });
+  }
+
   root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
     e.preventDefault();
     message = { kind: 'good', text: isSafari()
@@ -303,15 +363,23 @@ export function bindInbox(ctx) {
 
   if (collected) {
     root.querySelectorAll('[data-cpick]').forEach((b) => b.addEventListener('change', () => { collected.items[Number(b.dataset.cpick)].pick = b.checked; ctx.rerender(); }));
+    root.querySelector('[data-act="collect-all"]').addEventListener('click', () => { const on = !collected.items.every((x) => x.pick); collected.items.forEach((x) => { x.pick = on; }); ctx.rerender(); });
     root.querySelector('[data-act="collect-drop"]').addEventListener('click', () => { dropCollected(); ctx.rerender(); });
     root.querySelector('[data-act="collect-send"]').addEventListener('click', () => {
       const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: collected.page }));
       if (!items.length) return;
       const c = collected;
       run(`Copying ${plural(items.length, 'picture')}…`, async () => {
-        const r = await api('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'button', label: c.pageTitle || new URL(c.page).hostname, url: c.page, items } });
+        // The server copies up to 100 pictures a request, so a big board goes in batches.
+        const label = c.pageTitle || new URL(c.page).hostname;
+        const all = { import: { label, added: 0, duplicates: 0, failed: 0, held: 0 }, failures: [] };
+        for (let i = 0; i < items.length; i += 50) {
+          const r = await api('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'button', label, url: c.page, items: items.slice(i, i + 50) } });
+          for (const k of Object.keys(r.import || {})) if (typeof r.import[k] === 'number') all.import[k] = (all.import[k] || 0) + r.import[k];
+          all.failures.push(...(r.failures || []));
+        }
         dropCollected();
-        message = { kind: 'good', text: summary(r) };
+        message = { kind: 'good', text: summary(all) };
       });
     });
   }
