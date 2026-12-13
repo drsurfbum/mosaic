@@ -5,11 +5,13 @@ import { startApp, steps } from './test/harness.mjs';
 import { parseFeed, pinterestFeedUrl, pinterestBoard, pickAddress, isPinterestShortLink, canonicalFromHtml, titleFrom, isCosmosUrl } from './feeds.js';
 import { followLink } from './fetch-image.js';
 import { imageSize } from './image-size.js';
+import { pinterestUsername } from './pinterest-user.js';
 
 // A tiny local site with pictures and feeds. Each /pic/N.png is a different picture.
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5e0b6c30000000049454e44ae426082', 'hex');
 const tall = Buffer.from(png); tall.writeUInt32BE(2, 16); tall.writeUInt32BE(3, 20);
 let base = '';
+const pinCalls = [];
 const feed = (title, items) => `<?xml version="1.0"?><rss version="2.0"><channel><title>${title}</title>${items.map((x) => `<item><title>${x.t}</title><link>https://www.pinterest.com/pin/${x.n}/</link><description>&lt;a href="/pin/${x.n}/"&gt;&lt;img src="${base}/pic/${x.n}.png"&gt;&lt;/a&gt;${x.d || ''}</description></item>`).join('')}</channel></rss>`;
 const site = http.createServer((req, res) => {
   const m = /^\/pic\/(\d+)\.png$/.exec(req.url);
@@ -34,6 +36,29 @@ const site = http.createServer((req, res) => {
   if (req.url === '/short') { res.writeHead(301, { Location: `${base}/short2` }); return res.end(); }
   if (req.url === '/short2') { res.writeHead(302, { Location: 'https://www.pinterest.com/morgan/rainy-day-crafts/?invite_code=abc&sender=123' }); return res.end(); }
   if (req.url === '/short-page') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head><link rel="canonical" href="https://www.pinterest.com/morgan/rainy-day-crafts/"></head></html>'); }
+  // Stand-in for the JSON Pinterest's website loads. Board 77 has 60 pins over 3 pages plus a section of 5
+  // (2 of them also on the board), a video story that isn't a pin, and a secret board that must not show.
+  const rm = /^\/resource\/(\w+)\/get\/\?(.*)$/.exec(req.url);
+  if (rm) {
+    const q = new URLSearchParams(rm[2]);
+    const o = JSON.parse(q.get('data')).options;
+    pinCalls.push(rm[1]);
+    const json = (data, bookmark = '-end-') => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ resource_response: { status: 'success', data, bookmark } })); };
+    const pin = (n) => ({ type: 'pin', id: String(5000 + n), title: n === 0 ? '' : `Pin ${n}`, description: n === 0 ? 'Bead bracelets for summer. So easy' : '', images: { orig: { url: `${base}/pic/${500 + n}.png` }, '236x': { url: `${base}/pic/${500 + n}.png` } } });
+    if (rm[1] === 'BoardsResource') {
+      if (o.username === 'nobody') { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ resource_response: { status: 'failure', error: { http_status: 404 } } })); }
+      if (!o.bookmarks) return json([{ id: '77', name: 'Summer crafts', url: '/morgan/summer-crafts/', pin_count: 63, section_count: 1, privacy: 'public', image_cover_url: 'https://i.pinimg.com/x.jpg' }, { id: '78', name: 'Secret', url: '/morgan/secret/', pin_count: 3, privacy: 'secret' }], 'b2');
+      return json([{ id: '79', name: 'Rainy days', url: '/morgan/rainy-days/', pin_count: 4, privacy: 'public' }]);
+    }
+    if (rm[1] === 'BoardFeedResource') {
+      const page = o.bookmarks ? Number(o.bookmarks[0]) : 0;
+      const list = Array.from({ length: 25 }, (_, i) => page * 25 + i).filter((n) => n < 60).map(pin);
+      if (page === 0) list.push({ type: 'story', id: 'x1' });
+      return json(list, page < 2 ? String(page + 1) : '-end-');
+    }
+    if (rm[1] === 'BoardSectionsResource') return json([{ id: '900', title: 'Beads' }]);
+    if (rm[1] === 'BoardSectionPinsResource') return json([58, 59, 60, 61, 62].map(pin));
+  }
   if (req.url === '/page.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html></html>'); }
   res.writeHead(404); res.end();
 });
@@ -50,7 +75,7 @@ const screener = {
   },
 };
 
-const app = await startApp({ imageFetchOptions: { allowPrivate: true }, screener });
+const app = await startApp({ imageFetchOptions: { allowPrivate: true, pinterestBase: base }, screener });
 const { step, report } = steps();
 const admin = app.client();
 const curator = app.client();
@@ -295,6 +320,34 @@ await step('shared tiles waiting for review get a picture check for the admin', 
   const sub = q.find((x) => x.pin.title === 'Button art');
   assert.equal(sub.screen.state, 'done');
   assert.equal(sub.screen.ok, false);
+});
+
+await step('Pinterest username: lists public boards, then imports every pin of a board into the inbox', async () => {
+  assert.equal(pinterestUsername('@morgan'), 'morgan');
+  assert.equal(pinterestUsername('https://www.pinterest.com/morgan/_saved/'), 'morgan');
+  assert.equal(pinterestUsername('no spaces please'), '');
+  assert.equal((await kid('/api/curator/inbox/pinterest-user?name=morgan')).status >= 400, true);
+  const none = await curator('/api/curator/inbox/pinterest-user?name=nobody');
+  assert.equal(none.status, 404, none.text);
+  const r = await curator('/api/curator/inbox/pinterest-user?name=%40morgan');
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.boards.map((b) => [b.name, b.pins]), [['Summer crafts', 63], ['Rainy days', 4]]);
+  const board = r.json.boards[0];
+  const bad = await curator('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: 'abc', path: '/x/' } });
+  assert.equal(bad.status, 400);
+  const imp = await curator('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: board.id, path: board.path, name: board.name } });
+  assert.equal(imp.status, 200, imp.text);
+  assert.equal(imp.json.found, 63);
+  assert.equal(imp.json.import.added, 63);
+  assert.equal(imp.json.import.kind, 'pinterest');
+  const waiting = (await curator('/api/curator/inbox')).json.items.filter((x) => x.importId === imp.json.import.id);
+  assert.equal(waiting.length, 63);
+  assert.ok(waiting.every((x) => x.status === 'waiting'), 'all wait for review');
+  assert.ok(waiting.some((x) => x.title === 'Bead bracelets for summer.'), 'a caption becomes the title');
+  // Importing the same board again adds nothing new.
+  const again = await curator('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: board.id, path: board.path, name: board.name } });
+  assert.equal(again.json.import.added, 0);
+  assert.equal(again.json.import.duplicates, 63);
 });
 
 app.server.close();

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fetchImageToUploads, fetchText, followLink } from './fetch-image.js';
 import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml, isCosmosUrl, titleFrom } from './feeds.js';
 import { imageSize } from './image-size.js';
+import { createPinterestReader, pinterestUsername, MAX_BOARD_PINS } from './pinterest-user.js';
 
 const MAX_PER_IMPORT = 100;
 const INBOX_KEEP = 5000;
@@ -24,6 +25,7 @@ const webAddress = (u) => (/^https?:\/\/[^\s]+$/i.test(String(u || '').trim()) ?
 export function createInbox({ S, db, uploadsDir, curator, screener, httpError, str, readJson, send, newId, imageFetchOptions = {}, log = () => {} }) {
   S.inbox ||= [];
   S.imports ||= [];
+  const pinterest = createPinterestReader({ base: imageFetchOptions.pinterestBase, log });
 
   const held = (it) => it.wordReasons.length > 0 || (it.screen.state === 'done' && !it.screen.ok);
   const pictureHeld = (it) => it.screen.state === 'done' && !it.screen.ok;
@@ -77,7 +79,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
     const imp = { id: newId('imp'), kind: meta.kind, label: meta.label, url: meta.url || '', by: me.id, name: curator.displayName(me), at: Date.now(), added: 0, duplicates: 0, failed: 0, held: 0 };
     const known = new Set([...S.content.pins.map((p) => p.image), ...S.inbox.filter((x) => x.status !== 'skipped').map((x) => x.image)]);
     const failures = [];
-    const list = raw.slice(0, MAX_PER_IMPORT);
+    const list = raw.slice(0, meta.max || MAX_PER_IMPORT);
     const copied = new Array(list.length);
     let next = 0;
     async function worker() {
@@ -228,6 +230,26 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const label = str(b.label, 200) || feed.title || 'Feed';
       const out = await addItems(me, feed.items, { kind: pin ? 'pinterest' : 'feed', label, url: input, topic: b.topic });
       return send(res, 200, out);
+    }
+
+    // A Pinterest username: list that person's public boards, then import whole boards.
+    if (m === 'GET' && p === '/api/curator/inbox/pinterest-user') {
+      const name = pinterestUsername(url.searchParams.get('name'));
+      if (!name) throw httpError(400, 'Type a Pinterest username (the name after pinterest.com/).');
+      const boards = await pinterest.listBoards(name);
+      return send(res, 200, { user: name, boards });
+    }
+
+    if (m === 'POST' && p === '/api/curator/inbox/pinterest-board') {
+      const b = await readJson(req);
+      const id = str(b.id, 40);
+      const boardPath = str(b.path, 400);
+      if (!/^\d{1,30}$/.test(id) || !/^\/[^\s]{1,398}$/.test(boardPath)) throw httpError(400, 'That board couldn’t be read. Look up the username again.');
+      const pins = await pinterest.boardPins({ id, path: boardPath });
+      if (!pins.length) throw httpError(400, `Pinterest didn’t share any pins from “${str(b.name, 200) || 'that board'}”.`);
+      const label = str(b.name, 200) || 'Pinterest board';
+      const out = await addItems(me, pins, { kind: 'pinterest', label, url: `https://www.pinterest.com${boardPath}`, topic: b.topic, max: MAX_BOARD_PINS });
+      return send(res, 200, { ...out, found: pins.length });
     }
 
     if (m === 'POST' && p === '/api/curator/inbox/pictures') {

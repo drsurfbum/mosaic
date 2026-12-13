@@ -25,6 +25,9 @@ let pendingWhy = {};
 // dropdowns used to jump back to "No board" / "Keep each one's topic" when it did.
 let bar = { topic: '', boardId: '', newBoard: '' };
 let collected = readCollected();
+// A Pinterest username's public boards, once looked up: { user, boards: [{ id, name, path, pins, cover, pick }] }
+let pinUser = null;
+let pinName = '';
 let pollTimer = null;
 
 // The browser button opens /curator/#collect=<data>. Keep it until it's sent or dismissed.
@@ -139,15 +142,38 @@ export function inboxView(ctx) {
       <button class="btn btn-gray" data-act="collect-drop">Dismiss</button>
     </div>
   </section>` : ''}
+  ${pinUser ? `
+  <section class="ad-card ib-collect">
+    <h3>Pinterest boards from ${esc(pinUser.user)}</h3>
+    ${pinUser.boards.length ? `
+    <p class="ad-small">Untick any you don’t want. Every pin goes to the inbox to be checked, and nothing is added to Mosaic until you approve it. Pins already on Mosaic are skipped.</p>
+    <div class="ib-boards">${pinUser.boards.map((b, i) => `
+      <label class="ib-board ${b.pick ? 'is-picked' : ''}">
+        <input type="checkbox" data-bpick="${i}" ${b.pick ? 'checked' : ''}>
+        ${b.cover ? `<img src="${esc(b.cover)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<span class="ib-board-blank"></span>'}
+        <span><b>${esc(b.name)}</b><span class="ad-small">${plural(b.pins, 'pin')}</span></span>
+      </label>`).join('')}</div>
+    <div class="ad-bar" style="margin-top:12px">
+      <button class="btn btn-red" data-act="boards-import" ${pinUser.boards.some((b) => b.pick) ? '' : 'disabled'}>Import ${plural(pinUser.boards.filter((b) => b.pick).length, 'board')}</button>
+      <button class="btn btn-gray" data-act="boards-all">${pinUser.boards.every((b) => b.pick) ? 'Untick all' : 'Tick all'}</button>
+      <button class="btn btn-gray" data-act="boards-drop">Close</button>
+    </div>` : `<p class="ad-small">${esc(pinUser.user)} has no public boards.</p><button class="btn btn-gray" data-act="boards-drop">Close</button>`}
+  </section>` : ''}
   <section class="ad-card">
     <h3>Bring pictures in</h3>
     <p class="ad-small">Pictures you bring in wait here until you approve them. Each one is copied onto Mosaic, and the word filter reads its title.${state.screening ? ' The picture check also looks at the picture itself.' : ''}</p>
     <div class="ib-sources">
       <form class="ib-src" id="ib-feed">
         <b>A Pinterest board</b>
-        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. Pinterest only shares a board’s newest pins (about 25), so import a big board one section at a time<span class="ib-desk-only"> or use the button below</span>.</p>
+        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. This brings in a board’s newest 25 or so pins. For every pin, use the username box below.</p>
         <input class="field" id="ib-feed-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://pin.it/… or a board address" required>
         <button class="btn btn-red" type="submit">Import board</button>
+      </form>
+      <form class="ib-src" id="ib-user">
+        <b>Whole boards from a Pinterest username</b>
+        <p class="ad-small">Type the name after pinterest.com/ to see that person’s public boards, then import whole boards at once. Secret boards don’t show.</p>
+        <input class="field" id="ib-user-name" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pinterest username" value="${esc(pinName)}" required>
+        <button class="btn btn-red" type="submit">Find boards</button>
       </form>
       <div class="ib-src ib-desk-only">
         <b>Any website: the Add to Mosaic button</b>
@@ -246,6 +272,44 @@ export function bindInbox(ctx) {
       message = { kind: 'good', text: summary(r) };
     });
   });
+
+  document.getElementById('ib-user').addEventListener('submit', (e) => {
+    e.preventDefault();
+    pinName = document.getElementById('ib-user-name').value.trim();
+    run('Looking up that person’s boards…', async () => {
+      const r = await api(`/api/curator/inbox/pinterest-user?name=${encodeURIComponent(pinName)}`);
+      pinUser = { user: r.user, boards: r.boards.map((b) => ({ ...b, pick: true })) };
+    });
+  });
+  if (pinUser) {
+    root.querySelectorAll('[data-bpick]').forEach((b) => b.addEventListener('change', () => { pinUser.boards[Number(b.dataset.bpick)].pick = b.checked; ctx.rerender(); }));
+    root.querySelector('[data-act="boards-all"]')?.addEventListener('click', () => { const on = !pinUser.boards.every((b) => b.pick); pinUser.boards.forEach((b) => { b.pick = on; }); ctx.rerender(); });
+    root.querySelectorAll('[data-act="boards-drop"]').forEach((x) => x.addEventListener('click', () => { pinUser = null; ctx.rerender(); }));
+    root.querySelector('[data-act="boards-import"]')?.addEventListener('click', () => {
+      const picked = pinUser.boards.filter((b) => b.pick);
+      run('Reading the boards…', async () => {
+        const done = [];
+        const problems = [];
+        let added = 0;
+        let dupes = 0;
+        for (const [i, b] of picked.entries()) {
+          if (progress) progress.textContent = `Board ${i + 1} of ${picked.length}: copying ${plural(b.pins, 'pin')} from “${b.name}”. Big boards take a few minutes, so keep this page open…`;
+          try {
+            const r = await api('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: b.id, path: b.path, name: b.name } });
+            added += r.import.added;
+            dupes += r.import.duplicates;
+            done.push(b);
+          } catch (err) { problems.push(`${b.name}: ${err.message}`); }
+        }
+        pinUser.boards = pinUser.boards.filter((b) => !done.includes(b));
+        if (!pinUser.boards.length || !problems.length) pinUser = null;
+        const parts = [`${plural(added, 'new picture')} from ${plural(done.length, 'board')} ${added === 1 ? 'is' : 'are'} waiting below`];
+        if (dupes) parts.push(`${dupes} ${dupes === 1 ? 'was' : 'were'} already on Mosaic`);
+        if (problems.length) parts.push(`these didn’t work: ${problems.join('; ')}`);
+        message = { kind: problems.length && !done.length ? 'bad' : 'good', text: `${parts.join('; ')}.` };
+      });
+    });
+  }
 
   root.querySelector('[data-act="bm-help"]').addEventListener('click', (e) => {
     e.preventDefault();
