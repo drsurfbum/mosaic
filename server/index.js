@@ -40,7 +40,7 @@ const SESSION_DAYS = 30;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 
 // ------------------------------------------------------------------ helpers
@@ -621,11 +621,11 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     createReadStream(file).pipe(res);
   }
 
-  function serveVideo(req, res, file) {
+  function serveVideo(req, res, file, cache = 'private, max-age=31536000, immutable') {
     const size = statSync(file).size;
     const head = {
       'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Cache-Control': cache,
       'Accept-Ranges': 'bytes',
       'X-Content-Type-Options': 'nosniff',
     };
@@ -682,7 +682,10 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
       }
       return send(res, 404, 'Not found');
     }
-    return serveFile(res, file, file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+    const cache = file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    // Sound and video go out in pieces when asked: Safari won't play them otherwise (the game's theme song).
+    if (/\.(mp3|mp4|webm)$/i.test(file)) return serveVideo(req, res, file, cache);
+    return serveFile(res, file, cache);
   }
 
   const server = http.createServer(async (req, res) => {

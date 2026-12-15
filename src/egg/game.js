@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 
 const SAVE_KEY = 'mosaic-egg-unlocked'; // which worlds are open, on this device only
+const MUSIC_KEY = 'mosaic-egg-music'; // 'off' when the music button was turned off
 
 const MARKUP = `
   <a class="egg-home badge" href="/homefeed/" aria-label="Back to Mosaic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg><span>Mosaic</span></a>
   <canvas id="game"></canvas>
     <div class="hud"><div class="badge"><span class="cube"></span><span id="score">0</span></div><div class="badge"><span id="wname">Stone Dungeon</span><span class="dots" id="dots">●○○</span></div></div>
-    <button id="mapBtn" class="badge" aria-label="Pick a world">Worlds</button>
+    <div id="topBtns"><button id="mapBtn" class="badge" aria-label="Pick a world">Worlds</button><button id="musicBtn" class="badge" aria-label="Music on or off" aria-pressed="true"><span class="note">♫</span><span id="musicWord">On</span></button></div>
     <div id="hint">move<br>here</div>
     <div id="stick"><div id="knobBase"><div id="knob"></div></div></div>
     <button id="sword" aria-label="Swing sword"><svg viewBox="0 0 24 24"><polyline points="5,19 9,15 7,13 11,10 9,8 13,5 12,3 19,2 18,9 16,8 13,12 15,14 11,17 13,19 9,21" fill="#9ff3ff" stroke="#000" stroke-width="1.6" stroke-linejoin="miter"/><rect x="1.5" y="18" width="5" height="3" fill="#ffd34d" stroke="#000" stroke-width="1.2" transform="rotate(-45 4 19.5)"/><rect x="1" y="21" width="3" height="2.4" fill="#8b5a2b" stroke="#000" stroke-width="1"/></svg></button>
@@ -170,6 +171,25 @@ export function mountGame(root) {
   const sfx={swing:()=>beep(900,200,.15,'sawtooth',.06),pop:()=>{beep(300,1200,.12);setTimeout(()=>beep(600,1600,.1),70)},boing:()=>beep(200,90,.2,'triangle',.15),charge:()=>{for(let k=0;k<5;k++)setTimeout(()=>beep(300+k*180,600+k*200,.18,'square',.05),k*170)},zap:()=>{beep(2400,60,.35,'sawtooth',.14);beep(1800,90,.4,'square',.08)},windup:()=>beep(120,420,.6,'sawtooth',.07),thud:()=>{beep(140,40,.35,'square',.2);beep(90,30,.4,'triangle',.25)},rumble:()=>{beep(80,160,.9,'sawtooth',.12);setTimeout(()=>beep(160,320,.5,'square',.08),500)},hot:()=>{beep(1400,250,.3,'sawtooth',.07);setTimeout(()=>beep(880,990,.09,'square',.1),280);setTimeout(()=>beep(880,990,.09,'square',.1),420)},
   yay:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,f*1.01,.22,'square',.1),i*130))};
   
+  // music: River's theme song (public/egg/). Starts on the first tap (iPad rule), loud on the world
+  // screen and quieter in the dungeon. For an instrumental in the dungeon, point MUSIC.dungeon at it.
+  const MUSIC={title:'/egg/block-dungeon.mp3',dungeon:'/egg/block-dungeon.mp3'},MUSIC_VOL={title:.7,dungeon:.3};
+  const song=new Audio();song.loop=true;song.preload='auto';let songGain=null,songMode='title',songUrl='';
+  let musicOn=true;try{musicOn=localStorage.getItem(MUSIC_KEY)!=='off'}catch(e){}
+  function wakeAudio(){if(dead)return;if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){ac=null}}
+  if(ac&&ac.state!=='running')ac.resume().catch(()=>{});
+  if(ac&&!songGain){try{const src=ac.createMediaElementSource(song);songGain=ac.createGain();songGain.gain.value=MUSIC_VOL[songMode];src.connect(songGain).connect(ac.destination)}catch(e){songGain=null}}}
+  function music(mode){if(dead)return;if(mode)songMode=mode;const v=MUSIC_VOL[songMode],url=MUSIC[songMode];
+  if(songGain){const t=ac.currentTime;songGain.gain.cancelScheduledValues(t);songGain.gain.setValueAtTime(songGain.gain.value,t);songGain.gain.linearRampToValueAtTime(v,t+.6)}else song.volume=v;
+  if(url!==songUrl){songUrl=url;song.src=url}
+  if(musicOn&&song.paused&&running)song.play().catch(()=>{})}
+  function showMusic(){$('musicBtn').classList.toggle('off',!musicOn);$('musicBtn').setAttribute('aria-pressed',musicOn);$('musicWord').textContent=musicOn?'On':'Off'}
+  $('musicBtn').addEventListener('click',()=>{musicOn=!musicOn;try{localStorage.setItem(MUSIC_KEY,musicOn?'on':'off')}catch(e){}showMusic();if(musicOn){wakeAudio();music()}else song.pause()});
+  showMusic();
+  // first tap anywhere wakes sound and starts the song
+  const firstTap=()=>{wakeAudio();if(musicOn&&song.paused)music()};
+  addEventListener('pointerdown',firstTap,{capture:true,signal});addEventListener('keydown',firstTap,{capture:true,signal});
+
   // input: joystick, sword button, keyboard
   const input={x:0,z:0},keys={};
   const stick=$('stick'),base=$('knobBase'),knob=$('knob');let stickId=null,sx=0,sy=0;const MAXR=60;
@@ -326,18 +346,18 @@ export function mountGame(root) {
   renderer.render(scene,camera);if(running)rafId=requestAnimationFrame(tick)}
   applyWorld(0);spawnWave();tick();
   $('load').textContent='Clear all 3 rooms in a world to unlock the next one.';
-  function showWorlds(){started=false;input.x=input.z=0;const box=$('worlds');box.innerHTML='';
+  function showWorlds(){started=false;music('title');$('mapBtn').style.visibility='hidden';input.x=input.z=0;const box=$('worlds');box.innerHTML='';
   WORLDS.forEach((W,i)=>{const b=document.createElement('button');b.className='world';b.style.background=W.tile;b.disabled=i>unlocked;
   const sm=document.createElement('small');sm.textContent=i>unlocked?'Locked':'World '+(i+1);b.append(sm,document.createTextNode(W.name));b.addEventListener('click',()=>startWorld(i));box.append(b)});
   $('start').style.display='grid'}
-  function startWorld(i){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){ac=null}}
+  function startWorld(i){wakeAudio();music('dungeon');$('mapBtn').style.visibility='';
   wi=i;ri=0;wave=i*3+1;cheering=false;applyWorld(i);spawnWave();started=true;$('start').style.display='none';sfx.yay();say(WORLDS[i].name+'!',1600)}
   $('mapBtn').addEventListener('click',showWorlds);showWorlds();
 
   // Pause while the page is hidden (phone locked, app switched), so nothing runs warm.
-  function pause(){if(!running)return;running=false;cancelAnimationFrame(rafId);input.x=input.z=0;for(const k in keys)keys[k]=false;if(ac&&ac.state==='running')ac.suspend().catch(()=>{})}
-  function resume(){if(running||dead)return;running=true;clock.getDelta();if(ac)ac.resume().catch(()=>{});rafId=requestAnimationFrame(tick)}
+  function pause(){if(!running)return;running=false;cancelAnimationFrame(rafId);input.x=input.z=0;for(const k in keys)keys[k]=false;song.pause();if(ac&&ac.state==='running')ac.suspend().catch(()=>{})}
+  function resume(){if(running||dead)return;running=true;clock.getDelta();if(ac)ac.resume().catch(()=>{});rafId=requestAnimationFrame(tick);if(ac)music()}
   document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),{signal});
-  function stop(){if(dead)return;dead=true;pause();started=false;ctl.abort();if(ac){ac.close().catch(()=>{});ac=null}}
+  function stop(){if(dead)return;dead=true;pause();started=false;ctl.abort();song.pause();song.removeAttribute('src');song.load();if(ac){ac.close().catch(()=>{});ac=null}}
   return { stop };
 }
