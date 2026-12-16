@@ -42,7 +42,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1622; ove
 .world:disabled{filter:grayscale(1) brightness(.55);cursor:default;transform:none}
 .world:focus-visible,#mapBtn:focus-visible{outline:4px solid #fff;outline-offset:4px}
 .dots{letter-spacing:4px;color:#ffe14d}
-#mapBtn{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:3;font:inherit;font-size:20px;color:#fff;cursor:pointer;min-height:48px}
+#topBtns{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:flex;gap:10px;align-items:flex-start}
+#musicBtn{font:inherit;font-size:20px;color:#fff;cursor:pointer;min-height:48px;min-width:64px;justify-content:center}
+#musicBtn.off{color:#ffffff88}#musicBtn.off .note{opacity:.45}
+#musicBtn:focus-visible{outline:4px solid #fff;outline-offset:4px}
+#mapBtn{font:inherit;font-size:20px;color:#fff;cursor:pointer;min-height:48px}
 #start{overflow-y:auto}
 @media(max-width:600px){.world{min-height:96px;font-size:19px}#sword{width:120px;height:120px}#sword svg{width:76px;height:76px}#hint{width:120px;height:120px;font-size:15px}}
 #hot{position:fixed;left:0;top:0;z-index:4;pointer-events:none;font-family:"Press Start 2P",monospace;font-size:clamp(16px,3vw,26px);color:#ff7a1a;text-shadow:3px 3px 0 #000;white-space:nowrap;display:none;transform:translate(-50%,-100%)}
@@ -59,7 +63,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1622; ove
 /* ---- Mosaic's timer (signed-in kids) sits top right, clear of the sword button */
 .egg-body .stc { top: max(12px, env(safe-area-inset-top)); bottom: auto; right: max(12px, env(safe-area-inset-right)); height: 48px; }
 .egg-body .stc-note, .egg-body .stp { top: calc(max(12px, env(safe-area-inset-top)) + 58px); bottom: auto; }
-.egg.has-timer #mapBtn { right: calc(max(12px, env(safe-area-inset-right)) + 140px); }
+.egg.has-timer #topBtns { right: calc(max(12px, env(safe-area-inset-right)) + 140px); }
 /* buttons on the lock screen and PIN sheet */
 .egg-body .stl .btn, .egg-body .sts .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 18px; border: 0; border-radius: 16px; font: 700 16px/1 var(--font); cursor: pointer; }
 .egg-body .stl .btn, .egg-body .sts .btn-red { background: var(--red); color: #fff; }
@@ -71,7 +75,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1622; ove
   .egg .hud { left: calc(max(12px, env(safe-area-inset-left)) + 60px); right: 110px; }
   /* with a timer, Worlds moves under it so the score and world name keep their room */
   .egg.has-timer .hud { right: 150px; }
-  .egg.has-timer #mapBtn { right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  .egg.has-timer #topBtns { right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  /* Worlds and the music button stack, so the score keeps its room */
+  #topBtns { flex-direction: column; align-items: flex-end; gap: 8px; }
+  #musicBtn { font-size: 16px; min-height: 44px; }
   .egg-home { min-height: 48px; }
   .egg-home span { display: none; } /* just the arrow on phones */
   #mapBtn { font-size: 16px; }

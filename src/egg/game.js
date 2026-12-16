@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 
 const SAVE_KEY = 'mosaic-egg-unlocked'; // which worlds are open, on this device only
+const MUSIC_KEY = 'mosaic-egg-music'; // 'off' when the music button was turned off
 
 const MARKUP = `
   <a class="egg-home badge" href="/homefeed/" aria-label="Back to Mosaic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/></svg><span>Mosaic</span></a>
   <canvas id="game"></canvas>
     <div class="hud"><div class="badge"><span class="cube"></span><span id="score">0</span></div><div class="badge"><span id="wname">Stone Dungeon</span><span class="dots" id="dots">●○○</span></div></div>
-    <button id="mapBtn" class="badge" aria-label="Pick a world">Worlds</button>
+    <div id="topBtns"><button id="mapBtn" class="badge" aria-label="Pick a world">Worlds</button><button id="musicBtn" class="badge" aria-label="Music on or off" aria-pressed="true"><span class="note">♫</span><span id="musicWord">On</span></button></div>
     <div id="hint">move<br>here</div>
     <div id="stick"><div id="knobBase"><div id="knob"></div></div></div>
     <button id="sword" aria-label="Swing sword"><svg viewBox="0 0 24 24"><polyline points="5,19 9,15 7,13 11,10 9,8 13,5 12,3 19,2 18,9 16,8 13,12 15,14 11,17 13,19 9,21" fill="#9ff3ff" stroke="#000" stroke-width="1.6" stroke-linejoin="miter"/><rect x="1.5" y="18" width="5" height="3" fill="#ffd34d" stroke="#000" stroke-width="1.2" transform="rotate(-45 4 19.5)"/><rect x="1" y="21" width="3" height="2.4" fill="#8b5a2b" stroke="#000" stroke-width="1"/></svg></button>
@@ -122,7 +123,7 @@ export function mountGame(root) {
   const core=new THREE.Mesh(box,lam(new THREE.Color(color).multiplyScalar(.6)));core.scale.setScalar(s*.45);core.position.y=s*.4;
   const face=new THREE.Mesh(new THREE.PlaneGeometry(s*.8,s*.8),new THREE.MeshBasicMaterial({map:slimeFace,transparent:true}));face.position.set(0,s*.55,s/2+.01);
   g.add(core,outer,face);g.userData={s,color,hop:Math.random()*6,vx:0,vz:0,turn:0,hurt:0};return g}
-  function clearRoom(){slimes.forEach(x=>scene.remove(x));slimes.length=0;goo.forEach(m=>{scene.remove(m);m.material.dispose()});goo.length=0;if(boss){scene.remove(boss.g);boss=null}
+  function clearRoom(){slimes.forEach(x=>scene.remove(x));slimes.length=0;goo.forEach(m=>{scene.remove(m);m.material.dispose()});goo.length=0;if(boss){scene.remove(boss.g);boss=null}beat(false);
   zaps.forEach(m=>scene.remove(m));zaps.length=0;hero.position.set(0,0,2);camTarget.set(0,0,2);bump.set(0,0,0);stun=0;hotT=0}
   function spawnWave(){clearRoom();makeLayout();makeLava();const count=Math.min(3+wave,9);const color=roomColor();
   for(let i=0;i<count;i++){const s=makeSlime(color);let x,z,k=0;do{x=(Math.random()*2-1)*(R-1.5);z=(Math.random()*2-1)*(R-1.5)}while(k++<200&&(Math.hypot(x-hero.position.x,z-hero.position.z)<4||blocked(x,z,.8)));
@@ -170,6 +171,42 @@ export function mountGame(root) {
   const sfx={swing:()=>beep(900,200,.15,'sawtooth',.06),pop:()=>{beep(300,1200,.12);setTimeout(()=>beep(600,1600,.1),70)},boing:()=>beep(200,90,.2,'triangle',.15),charge:()=>{for(let k=0;k<5;k++)setTimeout(()=>beep(300+k*180,600+k*200,.18,'square',.05),k*170)},zap:()=>{beep(2400,60,.35,'sawtooth',.14);beep(1800,90,.4,'square',.08)},windup:()=>beep(120,420,.6,'sawtooth',.07),thud:()=>{beep(140,40,.35,'square',.2);beep(90,30,.4,'triangle',.25)},rumble:()=>{beep(80,160,.9,'sawtooth',.12);setTimeout(()=>beep(160,320,.5,'square',.08),500)},hot:()=>{beep(1400,250,.3,'sawtooth',.07);setTimeout(()=>beep(880,990,.09,'square',.1),280);setTimeout(()=>beep(880,990,.09,'square',.1),420)},
   yay:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,f*1.01,.22,'square',.1),i*130))};
   
+  // music: River's theme song (public/egg/). The full song (with vocals) plays on the world screen. In the
+  // dungeon the song's own stems take over: a calm bed (bass, keys, synths) loops, and the drums kick in
+  // when the Slime Man shows up. Everything starts on the first tap (iPad rule); ♫ turns it all off.
+  const SONG='/egg/block-dungeon.mp3',STEMS=['/egg/dungeon-bed.mp3','/egg/dungeon-drums.mp3'];
+  const MUSIC_VOL={title:.7,dungeon:.4},FADE=.6;
+  const song=new Audio();song.loop=true;song.preload='auto';let songGain=null,songMode='title',songUrl='',songFadeT=0;
+  let musicOn=true;try{musicOn=localStorage.getItem(MUSIC_KEY)!=='off'}catch(e){}
+  let stems=null,stemBus=null,drumGain=null,stemSrc=[],bossBeat=false;
+  function wakeAudio(){if(dead)return;if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){ac=null}}
+  if(ac&&ac.state!=='running')ac.resume().catch(()=>{});
+  if(ac&&!songGain){try{const src=ac.createMediaElementSource(song);songGain=ac.createGain();songGain.gain.value=0;src.connect(songGain).connect(ac.destination)}catch(e){songGain=null}}
+  if(ac&&stems===null){stems=false;Promise.all(STEMS.map(u=>fetch(u).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no)))))
+  .then(b=>{if(dead)return;stems=b;music()}).catch(()=>{})}}
+  function ramp(g,v,d=FADE){const t=ac.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(v,t+d)}
+  function startStems(){if(stemSrc.length)return;stemBus=ac.createGain();stemBus.gain.value=0;stemBus.connect(ac.destination);
+  drumGain=ac.createGain();drumGain.gain.value=bossBeat?1:0;drumGain.connect(stemBus);const t=ac.currentTime+.05;
+  stemSrc=stems.map((b,i)=>{const s=ac.createBufferSource();s.buffer=b;s.loop=true;s.connect(i?drumGain:stemBus);s.start(t);return s});ramp(stemBus,MUSIC_VOL.dungeon,1.2)}
+  function stopStems(){if(!stemSrc.length)return;ramp(stemBus,0);const t=ac.currentTime+FADE+.05;stemSrc.forEach(s=>s.stop(t));stemSrc=[];stemBus=drumGain=null}
+  // Slime Man here: drums in. Gone: drums out.
+  function beat(on){bossBeat=on;if(drumGain)ramp(drumGain,on?1:0,on?.8:2)}
+  function music(mode){if(dead)return;if(mode)songMode=mode;
+  const useStems=musicOn&&songMode==='dungeon'&&!!stems&&!!ac,songVol=useStems?0:MUSIC_VOL[songMode];
+  if(useStems)startStems();else stopStems();
+  if(SONG!==songUrl){songUrl=SONG;song.src=SONG}
+  clearTimeout(songFadeT);
+  if(!musicOn||!running){song.pause();return}
+  if(songGain){ramp(songGain,songVol);if(!songVol){songFadeT=setTimeout(()=>song.pause(),FADE*1000+50);return}}
+  else{song.volume=songVol;if(!songVol){song.pause();return}}
+  if(song.paused)song.play().catch(()=>{})}
+  function showMusic(){$('musicBtn').classList.toggle('off',!musicOn);$('musicBtn').setAttribute('aria-pressed',musicOn);$('musicWord').textContent=musicOn?'On':'Off'}
+  $('musicBtn').addEventListener('click',()=>{musicOn=!musicOn;try{localStorage.setItem(MUSIC_KEY,musicOn?'on':'off')}catch(e){}showMusic();wakeAudio();music()});
+  showMusic();
+  // first tap anywhere wakes sound and starts the music
+  const firstTap=()=>{const was=ac&&ac.state==='running';wakeAudio();if(!was||song.paused)music()};
+  addEventListener('pointerdown',firstTap,{capture:true,signal});addEventListener('keydown',firstTap,{capture:true,signal});
+
   // input: joystick, sword button, keyboard
   const input={x:0,z:0},keys={};
   const stick=$('stick'),base=$('knobBase'),knob=$('knob');let stickId=null,sx=0,sy=0;const MAXR=60;
@@ -199,7 +236,7 @@ export function mountGame(root) {
   if(d<REACH+1.1*boss.size&&(dx*fx+dz*fz)/Math.max(d,.01)>-.5)hitBoss(dx/d,dz/d)}
   if(!slimes.length&&!cheering&&!boss)startBuild()}
   function say(text,ms){const c=$('cheer');c.textContent=text;c.classList.add('show');setTimeout(()=>c.classList.remove('show'),ms)}
-  function finishRoom(){cheering=true;sfx.yay();ri++;let msg='Hooray!',newWorld=false;
+  function finishRoom(){cheering=true;beat(false);sfx.yay();ri++;let msg='Hooray!',newWorld=false;
   if(ri>=3){newWorld=true;ri=0;const done=wi;wi=(wi+1)%WORLDS.length;unlocked=Math.max(unlocked,wi);saveProgress();msg=done===WORLDS.length-1?'You beat every world!':'World '+(done+2)+' unlocked!'}
   say(msg,2200);setTimeout(()=>{wave++;if(newWorld)applyWorld(wi);spawnWave();if(newWorld)say(WORLDS[wi].name+'!',1800);cheering=false},2300)}
   let cheering=false;
@@ -223,7 +260,7 @@ export function mountGame(root) {
   m.castShadow=true;m.userData={to:sl.p,from:starts[i%starts.length].clone().sub(g.position).divideScalar(size),delay:i*.035,head:sl.head};m.position.copy(m.userData.from);g.add(m);return m});
   goo.forEach(m=>{scene.remove(m);m.material.dispose()});goo.length=0;
   const face=new THREE.Mesh(new THREE.PlaneGeometry(.92,.92),new THREE.MeshBasicMaterial({map:slimeFace,transparent:true}));face.position.set(0,7*.46+.46,.47);face.visible=false;g.add(face);
-  boss={g,cubes,face,state:'build',t:0,hp:Math.min(4+wave,8),hurt:0,color,size,lvl:wave,atk:1.5,wind:0,lean:0,re:0,path:null,zapCD:3,cast:0};say(size>=2?'GIANT SLIME MAN!':size>1.4?'BIG SLIME MAN!':'SLIME MAN!',1600);sfx.rumble()}
+  boss={g,cubes,face,state:'build',t:0,hp:Math.min(4+wave,8),hurt:0,color,size,lvl:wave,atk:1.5,wind:0,lean:0,re:0,path:null,zapCD:3,cast:0};say(size>=2?'GIANT SLIME MAN!':size>1.4?'BIG SLIME MAN!':'SLIME MAN!',1600);sfx.rumble();beat(true)}
   function hitBoss(nx,nz){if(boss.hurt>0)return;boss.hp--;boss.hurt=.35;score++;$('score').textContent=score;sfx.pop();
   boss.g.position.x=THREE.MathUtils.clamp(boss.g.position.x+nx*1.4,-R+1,R-1);boss.g.position.z=THREE.MathUtils.clamp(boss.g.position.z+nz*1.4,-R+1,R-1);
   const body=boss.cubes.filter(c=>!c.userData.head);const lose=boss.hp<=0?boss.cubes.length:Math.ceil(body.length/(boss.hp+1));
@@ -326,18 +363,18 @@ export function mountGame(root) {
   renderer.render(scene,camera);if(running)rafId=requestAnimationFrame(tick)}
   applyWorld(0);spawnWave();tick();
   $('load').textContent='Clear all 3 rooms in a world to unlock the next one.';
-  function showWorlds(){started=false;input.x=input.z=0;const box=$('worlds');box.innerHTML='';
+  function showWorlds(){started=false;music('title');$('mapBtn').style.visibility='hidden';input.x=input.z=0;const box=$('worlds');box.innerHTML='';
   WORLDS.forEach((W,i)=>{const b=document.createElement('button');b.className='world';b.style.background=W.tile;b.disabled=i>unlocked;
   const sm=document.createElement('small');sm.textContent=i>unlocked?'Locked':'World '+(i+1);b.append(sm,document.createTextNode(W.name));b.addEventListener('click',()=>startWorld(i));box.append(b)});
   $('start').style.display='grid'}
-  function startWorld(i){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){ac=null}}
+  function startWorld(i){wakeAudio();music('dungeon');$('mapBtn').style.visibility='';
   wi=i;ri=0;wave=i*3+1;cheering=false;applyWorld(i);spawnWave();started=true;$('start').style.display='none';sfx.yay();say(WORLDS[i].name+'!',1600)}
   $('mapBtn').addEventListener('click',showWorlds);showWorlds();
 
   // Pause while the page is hidden (phone locked, app switched), so nothing runs warm.
-  function pause(){if(!running)return;running=false;cancelAnimationFrame(rafId);input.x=input.z=0;for(const k in keys)keys[k]=false;if(ac&&ac.state==='running')ac.suspend().catch(()=>{})}
-  function resume(){if(running||dead)return;running=true;clock.getDelta();if(ac)ac.resume().catch(()=>{});rafId=requestAnimationFrame(tick)}
+  function pause(){if(!running)return;running=false;cancelAnimationFrame(rafId);input.x=input.z=0;for(const k in keys)keys[k]=false;song.pause();if(ac&&ac.state==='running')ac.suspend().catch(()=>{})}
+  function resume(){if(running||dead)return;running=true;clock.getDelta();if(ac)ac.resume().catch(()=>{});rafId=requestAnimationFrame(tick);if(ac)music()}
   document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),{signal});
-  function stop(){if(dead)return;dead=true;pause();started=false;ctl.abort();if(ac){ac.close().catch(()=>{});ac=null}}
+  function stop(){if(dead)return;dead=true;pause();started=false;ctl.abort();clearTimeout(songFadeT);stemSrc=[];song.pause();song.removeAttribute('src');song.load();if(ac){ac.close().catch(()=>{});ac=null}}
   return { stop };
 }
