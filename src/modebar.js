@@ -16,6 +16,7 @@ const ICON = {
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5h16v11H9l-5 4z"/></svg>',
   key: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/></g></svg>',
   room: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8.5 12 3l9 5.5v9.5L12 22l-9-4z"/><path d="M3 8.5 12 14l9-5.5M12 14v8"/></g></svg>',
+  swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></g></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></g></svg>',
 };
 
@@ -85,6 +86,7 @@ export function switcher({ user, mode, extra = [] }) {
       <a class="mb-mi is-sm" role="menuitem" href="${help}"><i>${ICON.help}</i><span><b>Help</b></span></a>
       ${extra.map((x) => `<button class="mb-mi is-sm" role="menuitem" type="button" data-mb-act="${esc(x.act)}"><i>${ICON[x.icon] || ''}</i><span><b>${esc(x.label)}</b></span></button>`).join('')}
       <button class="mb-mi is-sm" role="menuitem" type="button" data-feedback><i>${ICON.chat}</i><span><b>Tell us what you think</b></span></button>
+      <button class="mb-mi is-sm" role="menuitem" type="button" data-switch-account><i>${ICON.swap}</i><span><b>Switch account</b></span></button>
       <button class="mb-mi is-sm" role="menuitem" type="button" data-logout><i>${ICON.out}</i><span><b>Log out</b></span></button>
     </div>
   </div>`;
@@ -114,7 +116,7 @@ export function bindModeBar(onAct) {
     }
     const act = e.target.closest('[data-mb-act]');
     if (act) { closeAll(); onAction?.(act.dataset.mbAct); return; }
-    if (e.target.closest('.mb-menu a, .mb-menu [data-feedback]') || !e.target.closest('.mb-me')) closeAll();
+    if (e.target.closest('.mb-menu a, .mb-menu [data-feedback], .mb-menu [data-switch-account]') || !e.target.closest('.mb-me')) closeAll();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 }

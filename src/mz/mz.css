@@ -212,6 +212,9 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-me-head { display: flex; align-items: center; gap: 14px; padding: 8px 6px 18px; }
 .mz-me-head b { display: block; font-size: 22px; }
 .mz-me-head span { color: var(--mz-ink-2); font-size: 14px; }
+.mz-me-name { display: flex; align-items: center; gap: 6px; width: fit-content; margin: 0 0 2px -6px; padding: 2px 8px 2px 6px; border: 0; border-radius: 12px; background: none; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mz-me-name:active, .mz-me-name:hover { background: var(--mz-soft); }
+.mz-me-caret { font-style: normal; font-size: 14px; color: var(--mz-ink-2); }
 .mz-av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--mz-v-soft); color: var(--mz-v); font-size: 28px; font-weight: 700; }
 .mz-time { margin: 0 6px 12px; padding: 14px 16px; border-radius: 18px; background: var(--mz-soft); }
 .mz-time b { font-size: 17px; }

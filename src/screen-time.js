@@ -142,6 +142,7 @@ function showLock() {
     <p>${done ? `You finished with ${label(mins(time.leftWhenDone || 0))} to spare. Nice job!` : byParent ? 'A grown-up paused Mosaic for now.' : 'You used all your Mosaic time. Nice job!'} Your boards and tiles will be right here next time.</p>
     <p class="stl-ideas">Maybe draw something, go outside, or tell someone about a tile you liked.</p>
     <button type="button" class="btn stl-adult">Grown-ups: unlock</button>
+    <button type="button" class="stl-out stl-switch">Switch account</button>
     <button type="button" class="stl-out">Log out</button>`;
   if (!lockEl) {
     lockEl = document.createElement('div');
@@ -152,7 +153,8 @@ function showLock() {
     lockEl.innerHTML = `<div class="stl-in">${html}</div>`;
     document.body.appendChild(lockEl);
     lockEl.querySelector('.stl-adult').addEventListener('click', () => openSheet('unlock'));
-    lockEl.querySelector('.stl-out').addEventListener('click', async () => {
+    lockEl.querySelector('.stl-switch').addEventListener('click', () => import('./account-switch.js').then((m) => m.openAccountSwitcher()));
+    lockEl.querySelector('.stl-out:not(.stl-switch)').addEventListener('click', async () => {
       try { await api('/api/logout', { method: 'POST' }); } catch (_) { /* fine */ }
       location.href = '/';
     });
