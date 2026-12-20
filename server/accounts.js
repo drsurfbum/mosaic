@@ -44,12 +44,12 @@ export const canParent = (u) => !!u && (u.role === 'parent' || u.role === 'admin
 export const parentIdsOf = (kid) => [...new Set([kid.parentId, ...(kid.coParentIds || [])].filter(Boolean))];
 export const isParentOf = (kid, user) => !!user && kid?.role === 'kid' && parentIdsOf(kid).includes(user.id);
 // Things a parent does to a kid's account; the log names which parent did each one.
-const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left', 'filters changed by parent', 'tile hidden by parent', 'tile shown again by parent', 'room goal given by parent', 'room goal not yet', 'room turned on by parent', 'room turned off by parent']);
+const PARENT_ACTIONS = new Set(['password changed by parent', 'paused by parent', 'unpaused by parent', 'locked by parent', 'unlocked by parent', 'unlocked with parent PIN', 'time limit set by parent', 'time limit set with parent PIN', 'time limit changed by parent', 'parent added', 'parent removed', 'parent left', 'filters changed by parent', 'tile hidden by parent', 'tile shown again by parent', 'room goal given by parent', 'room goal not yet', 'room turned on by parent', 'room turned off by parent', 'switched in by parent', 'switched out with a grown-up']);
 
 export const displayName = (u) => (u ? u.displayName || u.name || u.username || (u.email ? u.email.split('@')[0] : 'Someone') : 'Someone');
 
 export function createAccounts(ctx) {
-  const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin } = ctx;
+  const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, sessionUser, parkCurrent } = ctx;
   S.invites ||= [];
   S.activity ||= [];
 
@@ -169,7 +169,9 @@ export function createAccounts(ctx) {
       if (user.disabled) throw httpError(403, user.role === 'kid' ? 'Your account is paused. Ask your parent.' : 'This account is paused. Contact the site admin.');
       user.lastLogin = Date.now();
       logActivity(user, 'login');
-      startSession(res, req, user);
+      // "Add account": keep the account already signed in here, to switch back to later.
+      const keepOthers = b.keep && sessionUser?.(req) && sessionUser(req).id !== user.id;
+      startSession(res, req, user, keepOthers ? { others: parkCurrent(req) } : {});
       return send(res, 200, { user: userView(user) });
     }
 

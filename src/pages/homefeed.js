@@ -597,7 +597,15 @@ function mePage() {
   const top = h('div', 'mz-me-head');
   const av = h('div', 'mz-av', name[0].toUpperCase());
   const who = h('div');
-  who.append(h('b', null, name), h('span', null, isKid ? 'Kid account · set up by your grown-up' : user?.role === 'parent' ? 'Parent account' : user?.role === 'admin' ? 'Runs this Mosaic' : user?.alsoParent ? 'Curator and parent' : 'Curator'));
+  // Tapping your name opens the account list, like a phone app's account switcher.
+  const nameEl = user ? h('button', 'mz-me-name', null) : h('b', null, name);
+  if (user) {
+    nameEl.type = 'button';
+    nameEl.setAttribute('data-switch-account', '');
+    nameEl.setAttribute('aria-label', `${name}. Switch account`);
+    nameEl.append(h('b', null, name), h('i', 'mz-me-caret', '▾'));
+  }
+  who.append(nameEl, h('span', null, isKid ? 'Kid account · set up by your grown-up' : user?.role === 'parent' ? 'Parent account' : user?.role === 'admin' ? 'Runs this Mosaic' : user?.alsoParent ? 'Curator and parent' : 'Curator'));
   top.append(av, who);
   box.append(top);
   if (isKid) {
@@ -639,7 +647,8 @@ function mePage() {
   }
   const fb = row({ name: 'Tell us what you think', icon: '✉' }, () => {}); fb.setAttribute('data-feedback', '');
   const out = row({ name: 'Log out', icon: '→' }, () => {}); out.setAttribute('data-logout', '');
-  box.append(row({ name: 'Help', small: 'How Mosaic works', icon: '?' }, () => { location.href = '/guide/'; }), fb, out);
+  const swap = row({ name: 'Switch account', small: isKid ? 'A grown-up’s PIN is needed' : 'Hand Mosaic to your kid, or use another login', icon: '⇄' }, () => {}); swap.setAttribute('data-switch-account', '');
+  box.append(row({ name: 'Help', small: 'How Mosaic works', icon: '?' }, () => { location.href = '/guide/'; }), fb, swap, out);
   if (isKid) box.append(h('p', 'mz-sheet-note', 'Your grown-up looks after your password and your time limit.'));
   sc.append(pageBar({ title: 'Me' }), box);
   pg.append(sc);

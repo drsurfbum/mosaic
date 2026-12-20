@@ -32,6 +32,7 @@ import { createSuggester } from './suggest.js';
 import { createMailer } from './mailer.js';
 import { createPasswordReset } from './password-reset.js';
 import { cleanMedia, cleanTags, tileText, LOCAL_IMAGE, LOCAL_VIDEO, MAX_PICTURES } from './tile-media.js';
+import { createSwitcher } from './switch.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -273,13 +274,24 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     const t = parseCookies(req).sid;
     if (!t) return null;
     const s = S.sessions[tokenHash(t)];
-    if (!s || s.expires < Date.now()) return null;
+    // A parked session (another account kept on this device) only opens through a switch.
+    if (!s || s.parked || s.expires < Date.now()) return null;
     const u = S.users.find((x) => x.id === s.userId);
     return u && !u.disabled ? u : null;
   }
-  function startSession(res, req, user) {
+  // The session record behind this request's cookie (parked or not), for account switching.
+  function currentSession(req) {
+    const t = parseCookies(req).sid;
+    if (!t) return null;
+    const hash = tokenHash(t);
+    const rec = S.sessions[hash];
+    if (!rec || rec.parked || rec.expires < Date.now()) return null;
+    return { hash, rec };
+  }
+  // `others`: sessions of other accounts kept on this device (see switch.js).
+  function startSession(res, req, user, { others } = {}) {
     const token = crypto.randomBytes(32).toString('hex');
-    S.sessions[tokenHash(token)] = { userId: user.id, expires: Date.now() + SESSION_DAYS * 864e5 };
+    S.sessions[tokenHash(token)] = { userId: user.id, expires: Date.now() + SESSION_DAYS * 864e5, ...(others?.length ? { others } : {}) };
     // drop expired sessions now and then
     for (const [k, v] of Object.entries(S.sessions)) if (v.expires < Date.now()) delete S.sessions[k];
     db.save();
@@ -325,6 +337,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
 
   const accounts = createAccounts({
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, startSession, throttleLogin, failedLogin, newId,
+    sessionUser, parkCurrent: (req) => switcher.parkCurrent(req),
   });
   const mailer = mailerOpt || createMailer({ log });
   const passwordReset = createPasswordReset({
@@ -351,6 +364,10 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity: (...a) => accounts.logActivity(...a),
     finishedEarly: (kid, msLeft) => room.finishedEarly(kid, msLeft),
   });
+  const switcher = createSwitcher({
+    S, db, str, httpError, checkPassword, readJson, send, currentSession, startSession, throttleLogin, failedLogin, screenTime,
+    logActivity: (...a) => accounts.logActivity(...a),
+  });
   const kidLocked = (req) => {
     const u = sessionUser(req);
     if (u?.role !== 'kid') return false;
@@ -370,10 +387,17 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (m === 'GET' && p === '/api/me') return send(res, 200, { user: userView(sessionUser(req)) });
     if (m === 'POST' && p === '/api/logout') {
       const t = parseCookies(req).sid;
-      if (t) { delete S.sessions[tokenHash(t)]; db.save(); }
+      if (t) {
+        // Logging out also forgets the other accounts kept on this device.
+        const rec = S.sessions[tokenHash(t)];
+        for (const h of rec?.others || []) if (S.sessions[h]?.parked) delete S.sessions[h];
+        delete S.sessions[tokenHash(t)];
+        db.save();
+      }
       res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
       return send(res, 200, { ok: true });
     }
+    if ((await switcher.route(req, res, url)) !== false) return;
     if ((await accounts.route(req, res, url)) !== false) return;
     if ((await coParents.route(req, res, url)) !== false) return;
     if ((await passwordReset.route(req, res, url)) !== false) return;

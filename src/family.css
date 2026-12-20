@@ -9,6 +9,7 @@
 .fam-kid:nth-child(4n+4) .fam-avatar { background: #f25f9c; }
 .fam-kid-b { flex: 1; min-width: 0; }
 .fam-kid-b h3 { font-size: 17px; }
+.fam-kid-acts { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .fam-user { font-weight: 500; color: var(--text-2); font-size: 14px; }
 .fam-meta { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 .fam-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: end; }
@@ -27,7 +28,8 @@
 @media (max-width: 767px) {
   .fam-form { grid-template-columns: 1fr; }
   .fam-kid { flex-wrap: wrap; }
-  .fam-kid .btn { width: 100%; }
+  .fam-kid-acts { width: 100%; }
+  .fam-kid .btn { flex: 1; }
   .fam-log li { flex-direction: column; gap: 0; }
   .fam-pw { flex-direction: column; align-items: stretch; }
 }

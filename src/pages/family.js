@@ -123,7 +123,10 @@ function kidRow(k) {
       ${otherParents(k).length ? `<p class="fam-meta">Shared with ${esc(otherParents(k).map((p) => p.displayName).join(', '))}</p>` : ''}
       <p class="fam-meta">${k.band ? `Age band: ${esc(k.band)} · ` : ''}Screen time: ${esc(dur(time.kids[k.id]?.maxMin || 60))} at a time · Last log-in: ${esc(when(k.lastLogin))} · ${k.saved} saved · ${k.tiles.approved} approved, ${k.tiles.pending} waiting, ${k.tiles.rejected} not approved</p>
     </div>
-    <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
+    <div class="fam-kid-acts">
+      ${k.paused ? '' : `<button class="btn btn-gray" type="button" data-switch-account="${esc(k.id)}" title="Hand this device to ${esc(k.displayName)}">Switch to ${esc(k.displayName)}</button>`}
+      <button class="btn ${openKid === k.id ? 'btn-red' : 'btn-gray'}" data-open-kid="${esc(k.id)}">${openKid === k.id ? 'Hide' : 'See everything'}</button>
+    </div>
   </article>`;
 }
 

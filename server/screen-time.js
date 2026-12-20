@@ -26,7 +26,7 @@ const PIN_WAIT_MS = 5 * 60e3;
 export const validMinutes = (m) => Number.isInteger(m) && m >= MIN_MIN && m <= MAX_MIN && m % STEP_MIN === 0;
 
 // What a locked kid's device may still ask for: who am I, the timer itself, and logging out.
-const OPEN_WHILE_LOCKED = new Set(['/api/me', '/api/logout', '/api/login', '/api/time', '/api/time/beat', '/api/time/start']);
+const OPEN_WHILE_LOCKED = new Set(['/api/me', '/api/logout', '/api/login', '/api/time', '/api/time/beat', '/api/time/start', '/api/accounts', '/api/accounts/switch']);
 
 export function createScreenTime(ctx) {
   const { S, db, str, httpError, hashPassword, checkPassword, readJson, send, needUser, logActivity, finishedEarly } = ctx;
@@ -38,6 +38,7 @@ export function createScreenTime(ctx) {
     touch,
     status,
     checkPin,
+    startSitting,
   };
 
   // All of a kid's parents (two parents can share a kid). Each has their own PIN; any of them unlocks.
@@ -48,6 +49,13 @@ export function createScreenTime(ctx) {
 
   function newSitting(kid, minutes, { handoff = false } = {}) {
     kid.timer = { used: 0, limitMin: minutes, handoff, lastSeen: st.now(), locked: false, started: st.now() };
+  }
+  // A parent switching into their kid's account on this device picks how long this sitting is.
+  function startSitting(kid, minutes, parent) {
+    if (!validMinutes(minutes) || minutes > maxOf(kid)) throw httpError(400, `Pick ${MIN_MIN} minutes to ${maxOf(kid)} minutes, in ${STEP_MIN}-minute steps.`);
+    const wasLocked = !!timer(kid).locked;
+    newSitting(kid, minutes, { handoff: minutes < maxOf(kid) });
+    logActivity(kid, wasLocked ? 'unlocked by parent' : 'time limit set by parent', { minutes, byId: parent.id });
   }
   function lock(kid, why, byId) {
     const t = timer(kid);

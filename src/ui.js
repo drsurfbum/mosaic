@@ -228,6 +228,12 @@ export function bindForms(root = document, { after } = {}) {
 }
 
 document.addEventListener('click', (e) => {
+  const sw = e.target.closest('[data-switch-account]');
+  if (sw) {
+    e.preventDefault();
+    import('./account-switch.js').then((m) => m.openAccountSwitcher({ to: sw.dataset.switchAccount || null }));
+    return;
+  }
   if (e.target.closest('[data-logout]')) {
     e.preventDefault();
     Promise.resolve(logOut()).finally(() => location.reload());
