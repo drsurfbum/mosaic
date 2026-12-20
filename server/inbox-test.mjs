@@ -227,7 +227,7 @@ await step('a held picture isn’t approved by the plain Approve button', async 
 
 await step('held words must be changed, and the new words are checked', async () => {
   const id = byTitle('Wine cork reindeer').id;
-  let r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], overrides: { [id]: 'Fine for kids' } } });
+  let r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id] } });
   assert.equal(r.json.approved, 0);
   assert.match(r.json.results[0].reasons[0], /never allows/);
   r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [id], edits: { [id]: { title: 'Cork reindeer', description: 'Save your corks' } } } });
@@ -449,6 +449,35 @@ await step('a pasted board link brings in the whole board, not just the newest 2
   assert.equal(s.status, 200, s.text);
   assert.equal(s.json.found, 5);
   assert.equal(s.json.import.label, 'Summer crafts: Beads');
+});
+
+await step('a curator can approve words the filter held anyway, with the reason kept', async () => {
+  const imp = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'addresses', items: [{ image: `${base}/pic/820.png`, title: 'Beer can robot' }] } });
+  await app.inbox.whenIdle();
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === imp.json.import.id);
+  assert.equal(it.held, true);
+  const r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [it.id], topic: 'Crafts', overrides: { [it.id]: 'Recycling craft, no drinking' } } });
+  assert.equal(r.json.approved, 1, r.text);
+  const done = (await curator('/api/curator/inbox?status=approved')).json.items.find((x) => x.id === it.id);
+  assert.equal(done.override.why, 'Recycling craft, no drinking');
+  assert.ok((await admin('/api/content')).json.pins.some((p) => p.title === 'Beer can robot'));
+});
+
+await step('approving more than 100 at once is allowed', async () => {
+  const ids = Array.from({ length: 150 }, (_, i) => `nope${i}`);
+  const r = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.results.length, 150);
+});
+
+await step('everyday phrases aren’t held by the word filter', async () => {
+  const imp = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'addresses', items: [
+    { image: `${base}/pic/830.png`, title: 'Hot cocoa bombs' }, { image: `${base}/pic/831.png`, title: 'Glue gun flowers' },
+    { image: `${base}/pic/832.png`, title: 'Root beer floats' }, { image: `${base}/pic/833.png`, title: 'Naked cake with berries' },
+    { image: `${base}/pic/834.png`, title: 'Beer pong' }] } });
+  await app.inbox.whenIdle();
+  const got = (await curator('/api/curator/inbox')).json.items.filter((x) => x.importId === imp.json.import.id);
+  assert.deepEqual(got.filter((x) => x.wordReasons.length).map((x) => x.title), ['Beer pong']);
 });
 
 app.server.close();

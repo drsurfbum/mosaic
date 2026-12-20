@@ -17,7 +17,7 @@ let barMessage = null; // { kind, text }: what Approve/Skip said, shown in the b
 let needs = {}; // id -> ['title' | 'topic']: chosen pictures that can't be approved yet
 let overriding = null; // the held picture whose "Why is it OK?" choices are open
 // Quick reasons for approving a picture the check held back. One tap approves it.
-const WHY = ['It’s fine for kids', 'The check misread the picture'];
+const WHY = ['It’s fine for kids', 'The check misread it'];
 // Reasons already given for held pictures that still need a title or topic, so pressing
 // Approve once those are filled in finishes the job.
 let pendingWhy = {};
@@ -67,7 +67,7 @@ function screenBadge(it) {
   if (it.wordReasons.length || (it.screen.state === 'done' && !it.screen.ok)) {
     const reasons = [...it.wordReasons, ...(it.screen.reasons || [])];
     const by = it.wordReasons.length && it.pictureHeld ? 'the word filter and the picture check' : it.pictureHeld ? 'the picture check' : 'the word filter';
-    const fix = it.status === 'waiting' && it.wordReasons.length ? ' Change the words above, then approve it.' : '';
+    const fix = it.status === 'waiting' && it.wordReasons.length ? ' Change the words above, or if it’s fine as it is, press Approve anyway.' : '';
     return `<p class="cu-why"><b>Held back by ${by}.</b> ${reasons.map(esc).join(' ')}${fix}</p>`;
   }
   if (it.screen.state === 'pending') return '<p class="ib-badge">Checking the picture…</p>';
@@ -78,9 +78,9 @@ function screenBadge(it) {
 
 const NEED_TEXT = { title: 'Add a title', topic: 'Choose a topic' };
 
-// A trusted person can overrule the picture check: look, then say why it's fine.
+// A trusted person can overrule the picture check or the word filter: look, then say why it's fine.
 function overrideBox(it) {
-  if (it.status !== 'waiting' || !it.pictureHeld) return '';
+  if (it.status !== 'waiting' || !it.held) return '';
   const id = esc(it.id);
   if (pendingWhy[it.id]) return `<p class="ib-badge ib-ok">Approving anyway: “${esc(pendingWhy[it.id])}”. Press Approve once it has a title and topic.</p>`;
   if (overriding !== it.id) return `<button class="btn ib-anyway" data-anyway="${id}">Approve anyway</button>`;
@@ -522,7 +522,18 @@ export function bindInbox(ctx) {
     const boardId = bar.newBoard ? '' : bar.boardId;
     const newBoard = bar.newBoard;
     run(`Approving ${plural(ids.length, 'picture')}…`, async () => {
-      const r = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids, topic, boardId, newBoard, overrides, edits: Object.fromEntries(ids.map((id) => [id, edits[id] || {}])) } });
+      // Any number at once: they go to the server 100 at a time (videos take a while to copy).
+      const r = { approved: 0, videos: 0, notes: [], results: [], boardId: '' };
+      let board = boardId;
+      let fresh = newBoard;
+      for (let n = 0; n < ids.length; n += 100) {
+        const part = ids.slice(n, n + 100);
+        if (ids.length > 100) busy(`Approving ${Math.min(n + 100, ids.length)} of ${ids.length}…`);
+        const got = await api('/api/curator/inbox/approve', { method: 'POST', body: { ids: part, topic, boardId: board, newBoard: fresh, overrides, edits: Object.fromEntries(part.map((id) => [id, edits[id] || {}])) } });
+        r.approved += got.approved; r.videos += got.videos || 0; r.notes.push(...(got.notes || [])); r.results.push(...got.results);
+        // A new board is made with the first part; the rest go onto it.
+        if (got.boardId) { r.boardId = got.boardId; board = got.boardId; fresh = ''; }
+      }
       const failed = r.results.filter((x) => !x.ok);
       for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; forgetSuggestion(`i${x.id}`); if (overriding === x.id) overriding = null; delete pendingWhy[x.id]; }
       barMessage = failed.length

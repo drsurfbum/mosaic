@@ -144,8 +144,6 @@ export function bindSuggest(scope, hooks) {
       sheet.body(`<p class="sg-note">${esc(err.message)}</p><div class="sg-btns"><button type="button" class="btn btn-gray" data-close>OK</button></div>`);
       return;
     }
-    // The helper's worry about a picture is a heads-up above the ideas, never a block.
-    const warn = r.ok === false && r.concern ? `<div class="sg-warn"><b>Take a closer look at this picture.</b><p>${esc(r.concern)}</p></div>` : '';
     const now = hooks.read();
     const topic = r.topic && (hooks.topics?.() || []).includes(r.topic) ? r.topic : '';
     const ideas = { title: r.title, caption: r.caption, topic };
@@ -167,11 +165,11 @@ export function bindSuggest(scope, hooks) {
     const left = r.left?.length ? `<p class="ad-small">An idea for the ${esc(r.left.join(' and '))} was left out because it used words Mosaic doesn’t allow.</p>` : '';
     const note = r.note || (r.off ? 'Title and caption ideas need the picture helper, which isn’t switched on. These tag ideas come from the words on the tile.' : '');
     if (!rows.length) {
-      sheet.body(`${warn}<p class="sg-note">${esc(note || 'No new ideas for this one. It already has what the helper would suggest.')}</p>${left}<div class="sg-btns"><button type="button" class="btn btn-gray" data-close>OK</button></div>`);
+      sheet.body(`<p class="sg-note">${esc(note || 'No new ideas for this one. It already has what the helper would suggest.')}</p>${left}<div class="sg-btns"><button type="button" class="btn btn-gray" data-close>OK</button></div>`);
       return;
     }
     sheet.body(`
-      ${warn}${rows.join('')}
+      ${rows.join('')}
       ${note ? `<p class="sg-note">${esc(note)}</p>` : ''}${left}
       <div class="sg-btns"><button type="button" class="btn btn-gray" data-close>Not now</button><button type="button" class="btn btn-red sg-use">Use these</button></div>`);
     const useBtn = sheet.el.querySelector('.sg-use');

@@ -13,7 +13,7 @@ export const BAN_CATEGORIES = {
     label: 'drugs or smoking',
     words: [
       'drug', 'drugs', 'cocaine', 'heroin', 'meth', 'methamphetamine', 'fentanyl', 'opioid', 'opioids',
-      'mdma', 'ecstasy pill', 'lsd', 'molly', 'xanax', 'oxy', 'oxycodone', 'percocet', 'ketamine',
+      'mdma', 'ecstasy pill', 'lsd', 'xanax', 'oxy', 'oxycodone', 'percocet', 'ketamine',
       'marijuana', 'cannabis', 'thc', 'cbd gummies', 'edibles', 'stoner', 'blunt', 'bong', 'joint rolling',
       '420', 'getting high', 'get high', 'stoned', 'tripping', 'shrooms', 'magic mushrooms', 'psychedelic',
       'vape', 'vapes', 'vaping', 'juul', 'cigarette', 'cigarettes', 'cigar', 'cigars', 'smoking', 'tobacco', 'nicotine',
@@ -24,8 +24,8 @@ export const BAN_CATEGORIES = {
     label: 'alcohol',
     words: [
       'alcohol', 'alcoholic', 'beer', 'beers', 'wine', 'wines', 'rosé', 'vodka', 'whiskey', 'whisky', 'bourbon',
-      'tequila', 'rum', 'gin', 'champagne', 'prosecco', 'margarita', 'margaritas', 'mojito', 'sangria',
-      'cocktail', 'cocktails', 'booze', 'boozy', 'liquor', 'hangover', 'drunk', 'tipsy', 'shots', 'jello shots',
+      'tequila', 'rum', 'gin', 'prosecco', 'margarita', 'margaritas', 'mojito', 'sangria',
+      'cocktail', 'cocktails', 'booze', 'boozy', 'liquor', 'hangover', 'drunk', 'tipsy', 'jello shots', 'tequila shots', 'vodka shots',
       'keg', 'kegger', 'beer pong', 'drinking game', 'drinking games', 'happy hour', 'bar crawl', 'pub crawl',
       'mimosa', 'mimosas', 'spiked', 'hard seltzer', 'white claw', 'brewery', 'winery',
     ],
@@ -35,8 +35,8 @@ export const BAN_CATEGORIES = {
     words: [
       'anorexia', 'anorexic', 'bulimia', 'bulimic', 'proana', 'pro-ana', 'pro ana', 'promia', 'pro-mia', 'pro mia',
       'thinspo', 'thinspiration', 'bonespo', 'meanspo', 'fitspo', 'skinny goals', 'thigh gap', 'bikini bridge',
-      'collarbone goals', 'purging', 'purge', 'binge and purge', 'fasting challenge', 'water fast', 'starving',
-      'starve', 'diet pills', 'weight loss', 'lose weight', 'calorie counting', 'calorie deficit', 'laxative',
+      'collarbone goals', 'purging', 'purge', 'binge and purge', 'fasting challenge', 'water fast',
+      'diet pills', 'weight loss', 'lose weight', 'calorie counting', 'calorie deficit', 'laxative',
       'laxatives', 'appetite suppressant', 'flat tummy tea', 'waist trainer', 'body check', 'ed twitter',
     ],
   },
@@ -68,13 +68,46 @@ export const BAN_CATEGORIES = {
   },
   gambling: {
     label: 'gambling',
-    words: ['gambling', 'casino', 'casinos', 'betting', 'sports betting', 'poker', 'slot machine', 'slots', 'lottery'],
+    words: ['gambling', 'casino', 'casinos', 'betting', 'sports betting', 'poker', 'slot machine', 'slot machines', 'lottery'],
   },
   hate: {
     label: 'hate or bullying',
     words: ['nazi', 'nazis', 'swastika', 'kkk', 'white power', 'hate speech', 'retard', 'retarded', 'kill yourself'],
   },
 };
+
+// Everyday phrases that contain a banned word but aren't about it ("bath bomb", "glue gun",
+// "root beer", "nude nails"). They're taken out of the text before the bans are checked, so the
+// rest of the text is still checked as usual. Austin asked (Dec 20) for the filter to stop
+// holding back things it doesn't need to; curators can also approve anything held anyway.
+export const INNOCENT_PHRASES = [
+  // bomb
+  'bath bomb', 'bath bombs', 'cocoa bomb', 'cocoa bombs', 'hot cocoa bomb', 'hot cocoa bombs', 'hot chocolate bomb',
+  'hot chocolate bombs', 'chocolate bomb', 'chocolate bombs', 'seed bomb', 'seed bombs', 'glitter bomb', 'glitter bombs',
+  'confetti bomb', 'confetti bombs', 'photo bomb', 'photo bombs', 'flavor bomb', 'flavour bomb',
+  'bomb pop', 'bomb pops', 'yarn bomb', 'yarn bombing', 'bomb diggity', 'water balloon bomb',
+  // gun, weapon, shooting, kill, blood
+  'glue gun', 'glue guns', 'hot glue gun', 'water gun', 'water guns', 'squirt gun', 'squirt guns', 'nerf gun', 'nerf guns',
+  'bubble gun', 'bubble guns', 'confetti gun', 'heat gun', 'staple gun', 'paint gun', 'top gun', 'finger gun', 'finger guns',
+  'secret weapon', 'shooting star', 'shooting stars', 'photo shooting', 'killer whale', 'killer whales', 'kill time',
+  'blood orange', 'blood oranges', 'blood moon', 'blood cell', 'blood cells', 'blood type', 'blood donation', 'blood drive',
+  'blunt scissors', 'blunt cut', 'blunt bob', 'blunt bangs', 'blunt fringe', 'dead sea', 'dead end',
+  // drinks that aren't alcohol
+  'root beer', 'root beer float', 'root beer floats', 'ginger beer', 'butterbeer', 'butter beer', 'birch beer',
+  'virgin mojito', 'virgin mojitos', 'virgin margarita', 'virgin margaritas', 'virgin pina colada', 'virgin sangria',
+  'fruit cocktail', 'shrimp cocktail', 'cocktail dress', 'cocktail dresses', 'cocktail sauce', 'cocktail weenies',
+  'cocktail sausages', 'cocktail party dress', 'drunken noodles', 'rum raisin ice cream',
+  'wine red', 'wine colored', 'wine coloured', 'wine color', 'wine colour', 'grape juice', 'gin gin mints',
+  // colours and cake styles
+  'nude nails', 'nude nail', 'nude nail polish', 'nude color', 'nude colour', 'nude colored', 'nude coloured',
+  'nude tone', 'nude shade', 'nude pink', 'nude heels', 'nude shoes', 'nude lip', 'nude lipstick', 'nude makeup',
+  'nude palette', 'nude manicure', 'naked cake', 'naked cakes', 'naked eye', 'naked mole rat', 'naked mole rats',
+  // other everyday uses
+  'spiked hair', 'spiked collar', 'spiked bracelet', 'drug store', 'drugstore makeup', 'drug store makeup',
+  'hook up the', 'fire poker',
+];
+const INNOCENT_RE = new RegExp(`(^|[^\\p{L}\\p{N}])(${[...INNOCENT_PHRASES].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s_-]*')).join('|')})(?=$|[^\\p{L}\\p{N}])`, 'giu');
+export const withoutInnocent = (text) => String(text || '').replace(INNOCENT_RE, '$1 ');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Spaces and hyphens in a phrase also match the other ("self harm" = "self-harm").
@@ -90,8 +123,9 @@ export function checkContentBans(item = {}) {
     : [item.title, item.description, item.category, item.link].filter(Boolean).join(' \n ');
   const reasons = [];
   const seen = new Set();
+  const clean = withoutInnocent(text);
   for (const r of RULES) {
-    if (r.re.test(text) && !seen.has(`${r.key}:${r.word}`)) {
+    if (r.re.test(clean) && !seen.has(`${r.key}:${r.word}`)) {
       seen.add(`${r.key}:${r.word}`);
       reasons.push({ category: r.key, label: r.label, word: r.word });
     }

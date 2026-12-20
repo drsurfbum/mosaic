@@ -17,7 +17,7 @@ Your job is to catch the few that clearly are not. Look only at the picture (and
 
 Hold the picture back (ok: false) only when one of these is clearly shown, not just possible:
 - alcohol, drinking, smoking, vaping, drugs or drug gear
-- nudity, lingerie or swimwear modelling, sexual or suggestive poses, adult romance, or a picture whose focus is someone's underwear or body
+- nudity, lingerie or swimwear modelling, sexual or suggestive poses, kissing or making out as the subject, or a picture whose focus is someone's underwear or body
 - real violence, blood, injury, real weapons aimed or used, or gory or frightening horror
 - self-harm, dieting, weight loss, body measuring, "before and after" bodies, or rating and comparing looks
 - gambling, hate symbols, rude gestures, swear words written in the picture
@@ -29,7 +29,11 @@ These are fine and must not be held back:
 - ordinary family, party or dance photos where a skirt or dress moves or twirls, as long as the picture isn't about that
 - kitchen knives and tools used for cooking or crafts, toy or cardboard swords, cute or silly Halloween crafts
 - nail art, hair styles, friendship bracelets, outfits and room decor
-- everyday brand names that just happen to appear, such as on a cereal box or a pair of shoes
+- everyday brand names and logos that just happen to appear, such as on a cereal box, a pair of shoes or a T-shirt (even a drink brand's T-shirt), as long as the picture isn't selling alcohol or tobacco
+- couples, families and friends in ordinary photos: holding hands, hugging, engagement, wedding, prom or homecoming photos
+- fashion, outfit and hairstyle photos of teens or adults in everyday clothes, including crop tops, shorts and dresses
+- memes, jokes and quotes that are silly rather than cruel or grown-up
+- soda, coffee, tea and other drinks that aren't alcohol
 - cartoons, drawings, animals, food, nature, rooms, science projects and printables
 
 If you are unsure, decide whether a careful parent would mind their 10-year-old seeing it. Hold it back only if they would.
