@@ -105,6 +105,66 @@ export function createPinterestReader({ base = BASE, fetchImpl = fetch, log = ()
     return s && /^https?:\/\//.test(s.url) ? s.url : '';
   };
 
+  // A video pin's clip as a plain MP4 (Pinterest also offers HLS streams, which Mosaic can't store).
+  // Idea pins keep their clip inside their first page.
+  const pinVideo = (p) => {
+    const lists = [p.videos && p.videos.video_list];
+    for (const pg of (p.story_pin_data && p.story_pin_data.pages) || []) {
+      for (const bl of (pg && pg.blocks) || []) if (bl && bl.video && bl.video.video_list) lists.push(bl.video.video_list);
+    }
+    for (const list of lists) {
+      if (!list || typeof list !== 'object') continue;
+      const mp4 = Object.entries(list)
+        .map(([k, v]) => ({ k, url: v && v.url, w: Number(v && v.width) || 0 }))
+        .filter((v) => /^https?:\/\/[^\s]+\.mp4(\?|$)/i.test(v.url || ''));
+      if (!mp4.length) continue;
+      // The 720p copy is plenty for a phone and much smaller than the original.
+      mp4.sort((a, b) => Math.abs(a.w - 720) - Math.abs(b.w - 720));
+      return mp4[0].url;
+    }
+    return '';
+  };
+  const isVideoPin = (p) => !!(pinVideo(p) || (p.videos && p.videos.video_list) || p.is_video || (p.story_pin_data && JSON.stringify(p.story_pin_data.pages || []).includes('"video"')));
+
+  function pinItem(p) {
+    const image = pinImage(p) || (() => {
+      // Idea pins sometimes keep their picture on the first page only.
+      const pg = p.story_pin_data && p.story_pin_data.pages && p.story_pin_data.pages[0];
+      const bl = pg && (pg.blocks || []).find((b) => b && (b.image || (b.video && b.video.video_list)));
+      const im = bl && bl.image && bl.image.images;
+      const pick = im && (im.originals || im['736x'] || im['474x']);
+      return pick && /^https?:\/\//.test(pick.url) ? pick.url : '';
+    })();
+    if (!image) return null;
+    const fallback = smaller(p);
+    const out = {
+      title: String(p.title || p.grid_title || '').trim().slice(0, 200),
+      description: String(p.description || p.closeup_unified_description || '').trim().slice(0, 2000),
+      image,
+      fallback: fallback && fallback !== image ? fallback : '',
+      source: `https://www.pinterest.com/pin/${encodeURIComponent(p.id)}/`,
+    };
+    const video = pinVideo(p);
+    if (video) out.video = video;
+    else if (isVideoPin(p)) out.videoPin = String(p.id);
+    return out;
+  }
+
+  // Every pin from a list of resources, each once, in order.
+  function toItems(raw, max) {
+    const seen = new Set();
+    const out = [];
+    for (const p of raw) {
+      if (!p || p.type !== 'pin' || !p.id || seen.has(p.id)) continue;
+      seen.add(p.id);
+      const it = pinItem(p);
+      if (!it) continue;
+      out.push(it);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
   // Every pin on a board, including the ones filed in its sections, each once.
   async function boardPins({ id, path: boardPath }, max = MAX_BOARD_PINS) {
     const src = String(boardPath || '/');
@@ -115,25 +175,40 @@ export function createPinterestReader({ base = BASE, fetchImpl = fetch, log = ()
       if (raw.length >= max || !s || !s.id) continue;
       try { raw.push(...((await pages('BoardSectionPinsResource', src, { section_id: String(s.id), page_size: 25 }, max - raw.length)) || [])); } catch { /* keep the rest */ }
     }
-    const seen = new Set();
-    const out = [];
-    for (const p of raw) {
-      if (!p || p.type !== 'pin' || !p.id || seen.has(p.id)) continue;
-      seen.add(p.id);
-      const image = pinImage(p);
-      if (!image) continue;
-      const fallback = smaller(p);
-      out.push({
-        title: String(p.title || p.grid_title || '').trim().slice(0, 200),
-        description: String(p.description || p.closeup_unified_description || '').trim().slice(0, 2000),
-        image,
-        fallback: fallback !== image ? fallback : '',
-        source: `https://www.pinterest.com/pin/${encodeURIComponent(p.id)}/`,
-      });
-      if (out.length >= max) break;
-    }
-    return out;
+    return toItems(raw, max);
   }
 
-  return { listBoards, boardPins };
+  // A board from its address (pinterest.com/<user>/<board>/), so a pasted link brings in the
+  // whole board instead of the 25 newest pins its RSS feed holds. Returns null if there's no such board.
+  async function boardByAddress(user, slug) {
+    const src = `/${user}/${slug}/`;
+    const r = await resource('BoardResource', src, { username: user, slug, field_set_key: 'detailed' });
+    const b = r && r.data;
+    if (!b || !b.id) return null;
+    if (b.privacy && b.privacy !== 'public') return null;
+    return { id: String(b.id), name: String(b.name || slug).slice(0, 200), path: String(b.url || src), pins: Number(b.pin_count) || 0 };
+  }
+
+  // Just one section of a board, found by the name in its address.
+  async function sectionPins(board, sectionSlug, max = MAX_BOARD_PINS) {
+    const src = board.path;
+    const list = (await pages('BoardSectionsResource', src, { board_id: board.id, page_size: 25 }, 200)) || [];
+    const want = String(sectionSlug).toLowerCase();
+    const s = list.find((x) => x && x.id && (String(x.slug || '').toLowerCase() === want || String(x.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') === want));
+    if (!s) return null;
+    const raw = (await pages('BoardSectionPinsResource', src, { section_id: String(s.id), page_size: 25 }, max)) || [];
+    return { name: String(s.title || sectionSlug).slice(0, 200), pins: toItems(raw, max) };
+  }
+
+  // One pin, from a pin's address (what Pinterest's Share > Copy link gives for a single pin).
+  async function onePin(pinId) {
+    const id = String(pinId || '');
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
+    const r = await resource('PinResource', `/pin/${id}/`, { id, field_set_key: 'detailed' });
+    const p = r && r.data;
+    if (!p || !p.id) return null;
+    return pinItem({ ...p, type: 'pin' });
+  }
+
+  return { listBoards, boardPins, boardByAddress, sectionPins, onePin };
 }

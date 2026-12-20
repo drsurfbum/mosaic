@@ -39,23 +39,27 @@ export function collectPictures(origin, max) {
     }
     return null;
   };
-  const add = (u, t, key) => {
+  const add = (u, t, key, extra) => {
     u = unwrap(u);
     if (!u || !/^https?:/.test(u)) return;
     key = key || u;
     if (seen.has(key) || seen.has(u)) return;
     seen.add(key); seen.add(u);
-    found.push({ image: u, title: String(t || '').replace(/\s+/g, ' ').trim().slice(0, 140) });
+    found.push(Object.assign({ image: u, title: String(t || '').replace(/\s+/g, ' ').trim().slice(0, 140) }, extra || {}));
   };
   // On Pinterest, keep only pictures that are pins (not section covers, avatars or ads), and stop at
   // the board's own pin count, shown near the top ("75 Pins"), in case "More ideas" has no heading.
+  // A board with sections also shows each section's count ("25 pins") under its cover, and those can
+  // come first on the page, so use the biggest count: the board's own includes its sections.
   const onPinterest = /(^|\.)pinterest\.[a-z.]+$/i.test(location.hostname);
   if (onPinterest) {
+    let most = 0;
     for (const el of document.querySelectorAll('div,span,h2,h3')) {
       if (el.children.length > 2) continue;
-      const m = /^\s*([\d,]+)\s+pins?\s*$/i.exec(el.textContent || '');
-      if (m) { const n = parseInt(m[1].replace(/,/g, ''), 10); if (n > 0) max = Math.min(max, n); break; }
+      const m = /^\s*([\d,.]+)\s*(k)?\s+pins?\b/i.exec(el.textContent || '');
+      if (m) { const n = m[2] ? Math.round(parseFloat(m[1].replace(/,/g, '')) * 1000) : parseInt(m[1].replace(/[,.]/g, ''), 10); if (n > most) most = n; }
     }
+    if (most > 0) max = Math.min(max, most);
   }
   const grab = () => {
     const stop = moreIdeas();
@@ -70,7 +74,10 @@ export function collectPictures(origin, max) {
       const c = f && f.querySelector('figcaption');
       const pin = i.closest('a[href*="/pin/"]');
       const id = pin && /\/pin\/([^/?#]+)/.exec(pin.getAttribute('href') || '');
-      add(best(i), i.alt || (c && c.textContent) || i.title, id ? 'pin:' + id[1] : '');
+      // A video pin: Mosaic fetches its clip from Pinterest when a curator approves it.
+      const card = pin && (pin.closest('[data-test-id="pin"],[data-grid-item]') || pin.parentElement);
+      const isVideo = !!(card && (card.querySelector('video') || /\b\d{1,2}:\d{2}\b/.test((card.querySelector('[data-test-id*="duration"],[data-test-id*="video"]') || {}).textContent || '')));
+      add(best(i), i.alt || (c && c.textContent) || i.title, id ? 'pin:' + id[1] : '', id ? { source: 'https://www.pinterest.com/pin/' + id[1] + '/', video: isVideo } : null);
     }
   };
 
