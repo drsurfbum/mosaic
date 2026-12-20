@@ -47,6 +47,7 @@ app.innerHTML = `
   <nav class="mz-nav" aria-label="Mosaic">
     <button type="button" data-go="home" class="is-on"><i aria-hidden="true">${mark(20)}</i>Home</button>
     <button type="button" data-go="search"><i aria-hidden="true">⌕</i>Search</button>
+    ${user ? '<button type="button" data-go="add" class="mz-nav-add" aria-label="Add a tile"><i aria-hidden="true">+</i>Add</button>' : ''}
     <button type="button" data-go="mosaics"><i aria-hidden="true">▤</i>Mosaics</button>
     ${isKid && currentUser()?.room !== false ? `<button type="button" data-go="room"><i aria-hidden="true">${placeIcon('room')}</i>My room</button>` : ''}
     <button type="button" data-go="me"><i aria-hidden="true" class="mz-av-s">${esc((user?.displayName || user?.username || 'M')[0].toUpperCase())}</i>Me</button>
@@ -68,6 +69,7 @@ nav.addEventListener('click', (e) => {
   if (go === 'home') { homeTab = 'for'; drawHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   if (go === 'search') goTo('#search');
   if (go === 'mosaics') mosaicsSheet();
+  if (go === 'add') addSheet();
   if (go === 'me') goTo('#me');
   if (go === 'room') location.href = '/room/';
 });
@@ -272,6 +274,15 @@ function mosaicTools(b) {
       h('p', 'mz-sheet-note', 'Your grown-up can already see all your mosaics, any time.'),
       row({ name: 'Send to a friend', small: 'Coming after the beta, only to friends your grown-up says yes to', icon: '›' }, () => { closeSheet(); toast('Sharing with friends is coming after the beta'); })])),
   ];
+}
+// The + in the bottom bar. Everyone's own tiles are checked by a person before anyone else sees
+// them; curators can also add straight from Curator tools, where their tiles go live.
+function addSheet() {
+  const curatorish = user && (user.role === 'curator' || user.role === 'admin');
+  openSheet([h('h2', null, 'Add a tile'),
+    row({ name: 'Add your own picture', small: 'Only you can see it until a grown-up checks it', icon: '+' }, () => { location.href = '/create/'; }),
+    ...(curatorish ? [row({ name: 'Add in Curator tools', small: 'Pictures, videos and how-tos that go live for kids', icon: '✎' }, () => { location.href = '/curator/'; })] : []),
+    row({ name: 'Save a tile you found', small: 'Search, then press Save on a tile', icon: '⌕' }, () => { closeSheet(); goTo('#search'); })]);
 }
 function mosaicMenu(b, page) {
   openSheet([h('h2', null, b.title),

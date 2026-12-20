@@ -67,7 +67,7 @@ export function pinterestBoard(input) {
   try { u = new URL(String(input || '').trim()); } catch { return null; }
   if (!PIN_HOST.test(u.hostname)) return null;
   const parts = u.pathname.split('/').filter(Boolean).map(part);
-  if (parts[0] === 'pin') return { pin: true };
+  if (parts[0] === 'pin') return { pin: true, id: /^[A-Za-z0-9_-]{1,40}$/.test(parts[1] || '') ? parts[1] : '' };
   if (parts.length < 2 || NOT_PEOPLE.has(parts[0].toLowerCase())) return null;
   let [user, board, section] = parts;
   if (board.endsWith('.rss')) board = board.slice(0, -4);

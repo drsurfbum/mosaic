@@ -13,7 +13,17 @@ const tall = Buffer.from(png); tall.writeUInt32BE(2, 16); tall.writeUInt32BE(3, 
 let base = '';
 const pinCalls = [];
 const feed = (title, items) => `<?xml version="1.0"?><rss version="2.0"><channel><title>${title}</title>${items.map((x) => `<item><title>${x.t}</title><link>https://www.pinterest.com/pin/${x.n}/</link><description>&lt;a href="/pin/${x.n}/"&gt;&lt;img src="${base}/pic/${x.n}.png"&gt;&lt;/a&gt;${x.d || ''}</description></item>`).join('')}</channel></rss>`;
+// A minimal MP4 (ftyp, then moov > mvhd with its length), like a Pinterest video pin's clip.
+function mp4(seconds, pad = 2000) {
+  const box = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32BE(8 + body.length); h.write(type, 4, 'ascii'); return Buffer.concat([h, body]); };
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12);
+  mvhd.writeUInt32BE(seconds * 1000, 16);
+  return Buffer.concat([box('ftyp', Buffer.from('isom\0\0\x02\0isomiso2', 'binary')), box('moov', box('mvhd', mvhd)), box('mdat', Buffer.alloc(pad, 7))]);
+}
 const site = http.createServer((req, res) => {
+  if (req.url === '/vid/short.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end(mp4(12)); }
+  if (req.url === '/vid/long.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end(mp4(400)); }
   const m = /^\/pic\/(\d+)\.png$/.exec(req.url);
   if (m) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.concat([m[1] === '9' ? tall : png, Buffer.from(`#${m[1]}`)])); }
   if (req.url === '/crafts.rss') {
@@ -56,7 +66,19 @@ const site = http.createServer((req, res) => {
       if (page === 0) list.push({ type: 'story', id: 'x1' });
       return json(list, page < 2 ? String(page + 1) : '-end-');
     }
-    if (rm[1] === 'BoardSectionsResource') return json([{ id: '900', title: 'Beads' }]);
+    if (rm[1] === 'BoardSectionsResource') return json([{ id: '900', title: 'Beads', slug: 'beads' }]);
+    if (rm[1] === 'BoardResource') {
+      if (o.username === 'morgan' && o.slug === 'summer-crafts') return json({ id: '77', name: 'Summer crafts', url: '/morgan/summer-crafts/', pin_count: 63, privacy: 'public' });
+      res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ resource_response: { status: 'failure', error: { http_status: 404 } } }));
+    }
+    if (rm[1] === 'PinResource') {
+      const vid = (n, url) => ({ id: String(n), title: `Video pin ${n}`, images: { orig: { url: `${base}/pic/${n}.png` } }, videos: { video_list: { V_HLSV4: { url: `${base}/vid/x.m3u8`, width: 720 }, V_720P: { url, width: 720 } } } });
+      if (o.id === '7001') return json({ id: '7001', title: 'Clay snails', description: 'Tiny snails', images: { orig: { url: `${base}/pic/701.png` } } });
+      if (o.id === '7002') return json(vid(702, `${base}/vid/short.mp4`));
+      if (o.id === '7003') return json(vid(703, `${base}/vid/long.mp4`));
+      if (o.id === '7004') return json({ id: '7004', title: 'Idea pin clip', images: { orig: { url: `${base}/pic/704.png` } }, story_pin_data: { pages: [{ blocks: [{ video: { video_list: { V_EXP7: { url: `${base}/vid/short.mp4?x=1`, width: 720 } } } }] }] } });
+      res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ resource_response: { status: 'failure', error: { http_status: 404 } } }));
+    }
     if (rm[1] === 'BoardSectionPinsResource') return json([58, 59, 60, 61, 62].map(pin));
   }
   if (req.url === '/page.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html></html>'); }
@@ -112,7 +134,7 @@ await step('feeds: links pasted from the Pinterest phone app', async () => {
   assert.equal(pinterestFeedUrl('https://www.pinterest.com/morgan/modern-organic-design/kitchen/'), 'https://www.pinterest.com/morgan/modern-organic-design.rss');
   assert.equal(pinterestBoard('https://www.pinterest.com/morgan/modern-organic-design/more_ideas/').section, '');
   // not boards
-  assert.deepEqual(pinterestBoard('https://www.pinterest.com/pin/12345/'), { pin: true });
+  assert.deepEqual(pinterestBoard('https://www.pinterest.com/pin/12345/'), { pin: true, id: '12345' });
   assert.equal(pinterestBoard('https://www.pinterest.com/morgan/'), null);
   assert.equal(pinterestBoard('https://www.pinterest.com/morgan/_saved/'), null);
   assert.equal(pinterestBoard('https://api.pinterest.com/url_shortener/6lESzBMc3/redirect/'), null);
@@ -304,10 +326,71 @@ await step('edits re-run the word filter', async () => {
   assert.equal(r.json.item.held, true);
 });
 
-await step('Pinterest addresses that aren’t boards get a helpful message', async () => {
-  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/pin/123/' } });
+await step('Pinterest addresses that aren’t boards or pins get a helpful message', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/morgan/' } });
   assert.equal(r.status, 400);
-  assert.match(r.json.error, /not a board/);
+  assert.match(r.json.error, /not a board or a pin/);
+  const gone = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/pin/123/' } });
+  assert.equal(gone.status, 400);
+  assert.match(gone.json.error, /didn’t share that pin/);
+});
+
+await step('one pin from its share link comes into the inbox on its own', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'Look at this pin https://www.pinterest.com/pin/7001/?invite_code=x' } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.import.added, 1);
+  assert.equal(r.json.import.label, 'Clay snails');
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === r.json.import.id);
+  assert.equal(it.title, 'Clay snails');
+  assert.equal(it.source, 'https://www.pinterest.com/pin/7001/');
+  assert.ok(!it.video && !it.videoPin);
+});
+
+await step('a video pin brings its MP4: approving sends it to the admin to watch first', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/pin/7002/' } });
+  assert.equal(r.status, 200, r.text);
+  await app.inbox.whenIdle();
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === r.json.import.id);
+  assert.match(it.video, /short\.mp4$/, 'the MP4, not the HLS stream');
+  const ok = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [it.id], topic: 'Crafts' } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.approved, 1);
+  assert.equal(ok.json.videos, 1);
+  const c = (await admin('/api/content')).json;
+  assert.ok(!c.pins.some((p) => p.title === 'Video pin 702'), 'not live before the admin watches it');
+  const sub = (await admin('/api/admin/submissions?status=pending')).json.submissions.find((s) => s.pin.title === 'Video pin 702');
+  assert.ok(sub && sub.curator, 'waits in the review queue as a curator video');
+  assert.match(sub.pin.video, /^\/uploads\/[a-f0-9]{32}\.mp4$/);
+  const file = await curator(sub.pin.video, { headers: { Range: 'bytes=0-15' } });
+  assert.equal(file.status, 206);
+  assert.equal(file.headers.get('content-type'), 'video/mp4');
+});
+
+await step('a video too long to keep goes in as a picture, and says why', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/pin/7003/' } });
+  await app.inbox.whenIdle();
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === r.json.import.id);
+  const ok = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [it.id], topic: 'Crafts' } });
+  assert.equal(ok.json.approved, 1);
+  assert.equal(ok.json.videos, 0);
+  assert.match(ok.json.notes[0], /seconds long/);
+  assert.ok((await admin('/api/content')).json.pins.some((p) => p.title === 'Video pin 703' && !p.video));
+});
+
+await step('idea pins and pins from the browser button find their video too', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/pin/7004/' } });
+  await app.inbox.whenIdle();
+  const it = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === r.json.import.id);
+  assert.match(it.video, /short\.mp4\?x=1$/);
+  // The button only knows the pin is a video; the clip is looked up when it's approved.
+  const b = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'button', label: 'Board', items: [{ image: `${base}/pic/710.png`, title: 'Button video', source: 'https://www.pinterest.com/pin/7002/', video: true }, { image: `${base}/pic/711.png`, title: 'Button still', source: 'https://www.pinterest.com/pin/7001/' }] } });
+  assert.equal(b.status, 200, b.text);
+  await app.inbox.whenIdle();
+  const got = (await curator('/api/curator/inbox')).json.items.filter((x) => x.importId === b.json.import.id);
+  assert.equal(got.find((x) => x.title === 'Button video').videoPin, '7002');
+  assert.ok(!got.find((x) => x.title === 'Button still').videoPin);
+  const ok = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [got.find((x) => x.title === 'Button video').id], topic: 'Crafts' } });
+  assert.equal(ok.json.videos, 1, ok.text);
 });
 
 await step('shared tiles waiting for review get a picture check for the admin', async () => {
@@ -348,6 +431,20 @@ await step('Pinterest username: lists public boards, then imports every pin of a
   const again = await curator('/api/curator/inbox/pinterest-board', { method: 'POST', body: { id: board.id, path: board.path, name: board.name } });
   assert.equal(again.json.import.added, 0);
   assert.equal(again.json.import.duplicates, 63);
+});
+
+await step('a pasted board link brings in the whole board, not just the newest 25', async () => {
+  const r = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://pinterest.com/morgan/summer-crafts/?invite_code=abc' } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.found, 63);
+  assert.equal(r.json.import.added + r.json.import.duplicates, 63);
+  assert.equal(r.json.import.label, 'Summer crafts');
+  assert.ok(!r.json.partial);
+  // A section link brings just that section.
+  const s = await curator('/api/curator/inbox/feed', { method: 'POST', body: { url: 'https://www.pinterest.com/morgan/summer-crafts/beads/' } });
+  assert.equal(s.status, 200, s.text);
+  assert.equal(s.json.found, 5);
+  assert.equal(s.json.import.label, 'Summer crafts: Beads');
 });
 
 app.server.close();

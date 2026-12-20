@@ -11,7 +11,8 @@ import dns from 'node:dns';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync, unlinkSync } from 'node:fs';
+import { sniffVideo, videoSeconds, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from './tile-media.js';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
@@ -113,6 +114,23 @@ async function safeGet(address, allowPrivate, opts) {
 export async function fetchImageToUploads(address, uploadsDir, { allowPrivate = false } = {}) {
   const body = await safeGet(address, allowPrivate, { what: 'picture' });
   return storeImage(body, uploadsDir);
+}
+
+// Copies a short video (such as a Pinterest video pin's MP4) onto this server, with the same
+// network rules. It must really be an MP4 or MOV and no longer than a curator's own uploads.
+export async function fetchVideoToUploads(address, uploadsDir, { allowPrivate = false } = {}) {
+  const body = await safeGet(address, allowPrivate, { what: 'video', accept: 'video/mp4,video/*;q=0.9,*/*;q=0.5', maxBytes: MAX_VIDEO_BYTES });
+  const ext = sniffVideo(body.subarray(0, 16));
+  if (ext !== 'mp4' && ext !== 'mov') throw fail(415, 'That video isn’t an MP4.');
+  const name = `${crypto.createHash('sha256').update(body).digest('hex').slice(0, 32)}.mp4`;
+  const file = path.join(uploadsDir, name);
+  if (!existsSync(file)) writeFileSync(file, body);
+  const secs = videoSeconds(file);
+  if (secs != null && secs > MAX_VIDEO_SECONDS + 0.5) {
+    try { unlinkSync(file); } catch { /* gone */ }
+    throw fail(422, `That video is ${Math.round(secs)} seconds long. Videos can be up to ${MAX_VIDEO_SECONDS} seconds.`);
+  }
+  return { url: `/uploads/${name}`, seconds: secs };
 }
 
 // Reads a small text document (such as a board's RSS feed) with the same network rules.

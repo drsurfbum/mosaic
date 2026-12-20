@@ -11,7 +11,7 @@
 //      records who decided and why (curators and the admin are the trusted people here)
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fetchImageToUploads, fetchText, followLink } from './fetch-image.js';
+import { fetchImageToUploads, fetchVideoToUploads, fetchText, followLink } from './fetch-image.js';
 import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml, isCosmosUrl, titleFrom } from './feeds.js';
 import { imageSize } from './image-size.js';
 import { createPinterestReader, pinterestUsername, MAX_BOARD_PINS } from './pinterest-user.js';
@@ -117,6 +117,12 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
         wordReasons: curator.problems({ title, description, category: topic }),
         screen: screener?.enabled ? { state: 'pending' } : { state: 'off' },
       };
+      // A Pinterest video pin keeps where its clip is, so approving it can bring the video too.
+      const video = /^https?:\/\/[^\s]+\.mp4(\?[^\s]*)?$/i.test(String(r.video || '')) ? String(r.video).slice(0, 2000) : '';
+      const pinId = /^[A-Za-z0-9_-]{1,40}$/.test(String(r.videoPin || '')) ? String(r.videoPin)
+        : (r.isVideo && pinterestBoard(it.source)?.id) || '';
+      if (video) it.video = video;
+      else if (pinId) it.videoPin = pinId;
       if (held(it)) imp.held += 1;
       added.push(it);
     });
@@ -159,8 +165,24 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       const edits = (b.edits && b.edits[id]) || {};
       const title = str(edits.title ?? it.title, 200);
       const category = str(b.topic, 60) || str(edits.topic ?? it.topic, 60);
-      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId, tags: Array.isArray(edits.tags) ? edits.tags : it.tags }, i++);
+      // A video pin brings its clip along. Like every video, it waits for the admin to watch it
+      // with the sound on before kids can see it. If the clip can't be copied, the still goes in.
+      let video;
+      let note = '';
+      if (it.video || it.videoPin) {
+        try {
+          let src = it.video;
+          if (!src) src = (await pinterest.onePin(it.videoPin))?.video || '';
+          if (!src) throw new Error('Pinterest didn’t share the clip.');
+          video = (await fetchVideoToUploads(src, uploadsDir, imageFetchOptions)).url;
+        } catch (e) {
+          log(`inbox video ${it.id}: ${e.message}`);
+          note = `The video couldn’t be copied (${e.message.replace(/\.$/, '')}), so this went in as a picture.`;
+        }
+      }
+      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId, tags: Array.isArray(edits.tags) ? edits.tags : it.tags, ...(video ? { video, frames: [it.image] } : {}) }, i++);
       if (r.ok) {
+        if (r.held) it.heldForAdmin = true;
         const reasons = it.screen.reasons || [];
         Object.assign(it, { status: 'approved', title, topic: category, decidedBy: me.id, decidedAt: Date.now(), tileId: r.tile.id });
         if (why) {
@@ -168,11 +190,11 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
           curator.log(me, 'approved held', { tileId: r.tile.id, title, reasons, why });
         }
       }
-      results.push({ id, ok: r.ok, reasons: r.reasons });
+      results.push({ id, ok: r.ok, reasons: r.reasons, ...(r.held ? { held: true } : {}), ...(note ? { note } : {}) });
     }
     if (results.some((r) => r.ok)) S.rev += 1;
     db.save();
-    return { approved: results.filter((r) => r.ok).length, results, boardId, rev: S.rev };
+    return { approved: results.filter((r) => r.ok).length, videos: results.filter((r) => r.held).length, notes: results.filter((r) => r.note).map((r) => r.note), results, boardId, rev: S.rev };
   }
 
   async function handle(req, res, url) {
@@ -210,8 +232,33 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       let feedUrls = [input];
       if (pin) {
         const board = pinterestBoard(input);
-        if (board?.pin) throw httpError(400, 'That’s a link to one pin, not a board. Open the board, press Share, then Copy link, and paste that here.');
-        if (!board) throw httpError(400, 'That’s a Pinterest address, but not a board. Open the board, press Share, then Copy link, and paste that here.');
+        // One pin (Share > Copy link on a single pin): bring in just that pin.
+        if (board?.pin) {
+          let one = null;
+          try { one = board.id ? await pinterest.onePin(board.id) : null; } catch (e) { log(`pinterest pin ${board.id}: ${e.message}`); }
+          if (!one) throw httpError(400, board.id ? 'Pinterest didn’t share that pin. Check that it’s public, or try again in a minute.' : 'That pin link couldn’t be read. Open the pin, press Share, then Copy link, and paste that here.');
+          const out = await addItems(me, [one], { kind: 'pinterest', label: str(b.label, 200) || one.title || 'Pinterest pin', url: one.source, topic: b.topic });
+          return send(res, 200, { ...out, found: 1 });
+        }
+        if (!board) throw httpError(400, 'That’s a Pinterest address, but not a board or a pin. Open the board or pin, press Share, then Copy link, and paste that here.');
+        // The whole board (or section), every pin, the way the username import reads it. The RSS
+        // feed below only ever holds the newest 25, so it's just the fallback.
+        try {
+          const whole = await pinterest.boardByAddress(board.user, board.board);
+          if (whole) {
+            let pins;
+            let label = whole.name;
+            if (board.section) {
+              const sec = await pinterest.sectionPins(whole, board.section);
+              if (sec) { pins = sec.pins; label = `${whole.name}: ${sec.name}`; }
+            }
+            if (!pins) pins = await pinterest.boardPins(whole);
+            if (pins.length) {
+              const out = await addItems(me, pins, { kind: 'pinterest', label: str(b.label, 200) || label, url: input, topic: b.topic, max: MAX_BOARD_PINS });
+              return send(res, 200, { ...out, found: pins.length });
+            }
+          }
+        } catch (e) { log(`pinterest board ${board.user}/${board.board}: ${e.message}`); }
         // A section has its own feed; if Pinterest doesn't share one, fall back to the whole board.
         feedUrls = [...new Set([pinterestFeedUrl(input, { section: true }), pinterestFeedUrl(input)])];
       }
@@ -229,7 +276,8 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       if (!feed.items.length) throw httpError(400, 'That feed has no pictures in it.');
       const label = str(b.label, 200) || feed.title || 'Feed';
       const out = await addItems(me, feed.items, { kind: pin ? 'pinterest' : 'feed', label, url: input, topic: b.topic });
-      return send(res, 200, out);
+      // Pinterest's feed stops at 25: say so, so nobody thinks that's the whole board.
+      return send(res, 200, pin ? { ...out, partial: feed.items.length >= 25 } : out);
     }
 
     // A Pinterest username: list that person's public boards, then import whole boards.
@@ -259,7 +307,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       if (items.length > MAX_PER_IMPORT) throw httpError(400, `Add up to ${MAX_PER_IMPORT} pictures at a time.`);
       const kind = ['button', 'files', 'addresses'].includes(b.kind) ? b.kind : 'addresses';
       const label = str(b.label, 200) || { button: 'Add to Mosaic button', files: 'Picture files', addresses: 'Picture addresses' }[kind];
-      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source })), { kind, label, url: str(b.url, 2000), topic: b.topic });
+      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source, isVideo: !!x.video })), { kind, label, url: str(b.url, 2000), topic: b.topic });
       return send(res, 200, out);
     }
 

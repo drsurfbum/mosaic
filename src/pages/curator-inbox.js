@@ -45,7 +45,7 @@ function readCollected() {
 }
 function clean(d) {
   if (!d || !Array.isArray(d.items)) return null;
-  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, MAX_COLLECT).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), pick: true }));
+  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, MAX_COLLECT).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), source: /^https:\/\/[^\s]+$/.test(x.source || '') ? String(x.source).slice(0, 500) : '', video: !!x.video, pick: true }));
   return items.length ? { page: String(d.page || ''), pageTitle: String(d.pageTitle || '').slice(0, 200), items } : null;
 }
 function dropCollected() {
@@ -102,7 +102,7 @@ function card(it, ctx) {
   return `
   <article class="cu-draft ib-card ${it.held ? 'is-bad' : ''} ${selected.has(it.id) ? 'is-picked' : ''} ${need.length ? 'is-needs' : ''}" data-id="${esc(it.id)}">
     <label class="ib-pick">
-      <div class="cu-draft-img"><img src="${esc(it.image)}" alt="" loading="lazy"></div>
+      <div class="cu-draft-img"><img src="${esc(it.image)}" alt="" loading="lazy">${it.video || it.videoPin ? `<span class="cu-badge">▶ Video${waiting ? ' · admin watches first' : ''}</span>` : ''}</div>
       ${waiting ? `<input type="checkbox" class="ib-check" data-pick="${esc(it.id)}" ${selected.has(it.id) ? 'checked' : ''} aria-label="Choose ${esc(it.title || 'this picture')}">` : ''}
     </label>
     ${waiting ? sparkButton(`i${it.id}`, { enabled: ctx.suggestOn?.() }) : ''}
@@ -164,10 +164,10 @@ export function inboxView(ctx) {
     <p class="ad-small">Pictures you bring in wait here until you approve them. Each one is copied onto Mosaic, and the word filter reads its title.${state.screening ? ' The picture check also looks at the picture itself.' : ''}</p>
     <div class="ib-sources">
       <form class="ib-src" id="ib-feed">
-        <b>A Pinterest board</b>
-        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. This brings in a board’s newest 25 or so pins. For every pin, use the username box below.</p>
-        <input class="field" id="ib-feed-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://pin.it/… or a board address" required>
-        <button class="btn btn-red" type="submit">Import board</button>
+        <b>A Pinterest board or pin</b>
+        <p class="ad-small">In the Pinterest app, open a public board (or one of its sections, or a single pin), press Share, then Copy link, and paste it here. On a computer you can paste the address from the top of the browser instead. A board comes in whole (up to 1,000 pins). Video pins bring their video.</p>
+        <input class="field" id="ib-feed-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://pin.it/… or a board or pin address" required>
+        <button class="btn btn-red" type="submit">Import</button>
       </form>
       <form class="ib-src" id="ib-user">
         <b>Whole boards from a Pinterest username</b>
@@ -238,9 +238,20 @@ async function load(ctx) {
   if (state.items.some((x) => x.screen.state === 'pending')) pollTimer = setTimeout(() => { if (ctx.isActive()) load(ctx); }, 4000);
 }
 
+// Video pins wait for the admin to watch them; the rest go live at once.
+function approvedText(r) {
+  const v = r.videos || 0;
+  const live = r.approved - v;
+  const parts = [];
+  if (live) parts.push(`${plural(live, 'tile')} added to Mosaic. Kids can see ${live === 1 ? 'it' : 'them'} now.`);
+  if (v) parts.push(`${plural(v, 'video tile')} went to the admin to watch with the sound on before kids can see ${v === 1 ? 'it' : 'them'}.`);
+  return parts.join(' ') || `${plural(r.approved, 'tile')} added to Mosaic.`;
+}
+
 function summary(r) {
   const i = r.import;
   const parts = [i.added ? `${plural(i.added, 'new picture')} from ${i.label} ${i.added === 1 ? 'is' : 'are'} waiting below` : `Nothing new from ${i.label}`];
+  if (r.partial) parts.push('Pinterest only shared its newest 25 pins this time, so try again in a minute or use the username box below for the whole board');
   if (i.duplicates) parts.push(`${i.duplicates} ${i.duplicates === 1 ? 'was' : 'were'} already on Mosaic`);
   if (i.failed) parts.push(`${i.failed} couldn’t be copied`);
   if (i.held) parts.push(`${i.held} ${i.held === 1 ? 'was' : 'were'} held back by the word filter`);
@@ -267,7 +278,7 @@ export function bindInbox(ctx) {
   document.getElementById('ib-feed').addEventListener('submit', (e) => {
     e.preventDefault();
     const url = document.getElementById('ib-feed-url').value.trim();
-    run('Reading the board and copying its pictures. This can take a minute…', async () => {
+    run('Reading Pinterest and copying the pictures. A big board can take a few minutes…', async () => {
       const r = await api('/api/curator/inbox/feed', { method: 'POST', body: { url } });
       message = { kind: 'good', text: summary(r) };
     });
@@ -366,7 +377,7 @@ export function bindInbox(ctx) {
     root.querySelector('[data-act="collect-all"]').addEventListener('click', () => { const on = !collected.items.every((x) => x.pick); collected.items.forEach((x) => { x.pick = on; }); ctx.rerender(); });
     root.querySelector('[data-act="collect-drop"]').addEventListener('click', () => { dropCollected(); ctx.rerender(); });
     root.querySelector('[data-act="collect-send"]').addEventListener('click', () => {
-      const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: collected.page }));
+      const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: x.source || collected.page, video: !!x.video }));
       if (!items.length) return;
       const c = collected;
       run(`Copying ${plural(items.length, 'picture')}…`, async () => {
@@ -504,7 +515,8 @@ export function bindInbox(ctx) {
       for (const x of r.results) if (x.ok) { selected.delete(x.id); delete edits[x.id]; forgetSuggestion(`i${x.id}`); if (overriding === x.id) overriding = null; delete pendingWhy[x.id]; }
       barMessage = failed.length
         ? { kind: 'bad', text: `${plural(r.approved, 'tile')} added to Mosaic. ${plural(failed.length, 'picture')} weren’t: ${[...new Set(failed.flatMap((x) => x.reasons || []))].join(' ')}` }
-        : { kind: 'good', text: `${plural(r.approved, 'tile')} added to Mosaic. Kids can see ${r.approved === 1 ? 'it' : 'them'} now.` };
+        : { kind: 'good', text: approvedText(r) };
+      if (r.notes?.length) barMessage = { ...barMessage, text: `${barMessage.text} ${[...new Set(r.notes)].join(' ')}` };
       if (newBoard) {
         await ctx.refreshInfo();
         // Keep adding to the board just made, not make a second one with the same name.

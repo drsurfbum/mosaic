@@ -648,7 +648,9 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   function serveVideo(req, res, file, cache = 'private, max-age=31536000, immutable') {
     const size = statSync(file).size;
     const head = {
-      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      // iPhone videos are .mov files, but they're the same H.264 inside as an MP4. Calling them
+      // MP4 lets Chrome, Android and Firefox play them too (they refuse "video/quicktime").
+      'Content-Type': path.extname(file).toLowerCase() === '.mov' ? 'video/mp4' : MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': cache,
       'Accept-Ranges': 'bytes',
       'X-Content-Type-Options': 'nosniff',

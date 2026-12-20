@@ -79,6 +79,14 @@ html.mz-paged .mz-nav, html.mz-paged .mz-mbar { display: none; }
 .mz-nav button i { font-style: normal; font-size: 20px; line-height: 22px; height: 22px; display: grid; place-items: center; }
 .mz-nav button i svg { width: 20px; height: 20px; }
 .mz-nav button.is-on { color: var(--mz-ink); background: var(--mz-soft); }
+/* The Add button: a violet + in the middle of the bar, easy to find with a thumb. */
+.mz-nav button.mz-nav-add { color: var(--mz-v); }
+.mz-nav button.mz-nav-add i {
+  width: 30px; height: 30px; margin-top: -4px; border-radius: 50%; background: var(--mz-v); color: #fff;
+  font-size: 24px; font-weight: 500; line-height: 30px; box-shadow: 0 3px 10px rgba(98, 70, 234, 0.35);
+}
+.mz-nav button.mz-nav-add:active i { background: var(--mz-v-dark); transform: scale(0.94); }
+@media (max-width: 420px) { .mz-nav button { min-width: 0; flex: 1 1 0; padding-inline: 4px; } .mz-nav { width: calc(100vw - 24px); justify-content: space-between; } }
 .mz-av-s { width: 22px; border-radius: 50%; background: var(--mz-v-soft); color: var(--mz-v); font-size: 12px !important; font-weight: 700; }
 .mz-pb {
   height: 42px; padding: 0 14px; border-radius: 21px; font-size: 14px; font-weight: 600; white-space: nowrap;
