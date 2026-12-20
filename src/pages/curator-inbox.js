@@ -45,7 +45,7 @@ function readCollected() {
 }
 function clean(d) {
   if (!d || !Array.isArray(d.items)) return null;
-  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, MAX_COLLECT).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), source: /^https:\/\/[^\s]+$/.test(x.source || '') ? String(x.source).slice(0, 500) : '', video: !!x.video, pick: true }));
+  const items = d.items.filter((x) => x && /^https?:\/\//.test(x.image)).slice(0, MAX_COLLECT).map((x) => ({ image: String(x.image), title: String(x.title || '').slice(0, 200), source: /^https:\/\/[^\s]+$/.test(x.source || '') ? String(x.source).slice(0, 500) : '', video: typeof x.video === 'string' && /^https:\/\/[^\s]+\.mp4(\?[^\s]*)?$/i.test(x.video) ? x.video.slice(0, 2000) : !!x.video, pick: true }));
   return items.length ? { page: String(d.page || ''), pageTitle: String(d.pageTitle || '').slice(0, 200), items } : null;
 }
 function dropCollected() {
@@ -175,9 +175,19 @@ export function inboxView(ctx) {
         <input class="field" id="ib-user-name" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pinterest username" value="${esc(pinName)}" required>
         <button class="btn btn-red" type="submit">Find boards</button>
       </form>
-      <div class="ib-src ib-desk-only">
+      <div class="ib-src">
         <b>Any website: the Add to Mosaic button</b>
-        <p class="ad-small">Drag this button to your browser’s bookmarks bar. On a craft blog, a Cosmos collection or any site, press it and it scrolls through the page by itself, picking up every picture (up to 300). If you already had the button, drag the new one in again: the old one only saw the pictures on screen.</p>
+        <p class="ad-small">A button for your browser’s bookmarks. On a Pinterest board, press it and it reads the whole board (up to 1,000 pins, sections and videos too) from your own browser. On a craft blog, a Cosmos collection or any other site, it scrolls through the page and picks up every picture. If you already had the button, add the new one again.</p>
+        <div class="ib-touch-only">
+          <ol class="ad-small ib-steps">
+            <li>Press <button class="btn btn-gray btn-sm" type="button" data-act="bm-copy">Copy the button</button>.</li>
+            <li>In Safari, press Share (the square with the arrow), then <b>Add Bookmark</b>, choose <b>Favorites</b> and Save.</li>
+            <li>Open Bookmarks (the book icon), press <b>Edit</b>, tap that bookmark, name it <b>Add to Mosaic</b>, then clear its address and paste.</li>
+            <li>On a Pinterest board in Safari (not the Pinterest app), tap the address bar and choose <b>Add to Mosaic</b> from Favorites.</li>
+          </ol>
+        </div>
+        <div class="ib-desk-only">
+        <p class="ad-small">Drag this button to your browser’s bookmarks bar.</p>
         <a class="btn btn-gray ib-bm" href="${esc(bookmarklet())}" data-act="bm-help">＋ Add to Mosaic</a>
         <div class="ib-safari" ${isSafari() ? '' : 'hidden'}>
           <p class="ad-small"><b>In Safari:</b></p>
@@ -188,6 +198,7 @@ export function inboxView(ctx) {
           <details><summary class="ad-small">Didn’t stick?</summary>
             <p class="ad-small">Press <button class="btn btn-gray btn-sm" type="button" data-act="bm-copy">Copy the button</button>, bookmark this page with <kbd>⌘</kbd> <kbd>D</kbd> into Favorites, then right-click that bookmark in the Favorites bar, choose <b>Edit Address</b>, and paste.</p>
           </details>
+        </div>
         </div>
       </div>
       <div class="ib-src">
@@ -251,7 +262,7 @@ function approvedText(r) {
 function summary(r) {
   const i = r.import;
   const parts = [i.added ? `${plural(i.added, 'new picture')} from ${i.label} ${i.added === 1 ? 'is' : 'are'} waiting below` : `Nothing new from ${i.label}`];
-  if (r.partial) parts.push('Pinterest only shared its newest 25 pins this time, so try again in a minute or use the username box below for the whole board');
+  if (r.partial) parts.push('Pinterest only let Mosaic’s server see the newest 25 pins. For the whole board, open it on Pinterest and press the Add to Mosaic button there');
   if (i.duplicates) parts.push(`${i.duplicates} ${i.duplicates === 1 ? 'was' : 'were'} already on Mosaic`);
   if (i.failed) parts.push(`${i.failed} couldn’t be copied`);
   if (i.held) parts.push(`${i.held} ${i.held === 1 ? 'was' : 'were'} held back by the word filter`);
@@ -329,7 +340,7 @@ export function bindInbox(ctx) {
       : 'Drag the “Add to Mosaic” button up to your bookmarks bar (pressing it here does nothing).' };
     ctx.rerender();
   });
-  root.querySelector('[data-act="bm-copy"]')?.addEventListener('click', async (e) => {
+  root.querySelectorAll('[data-act="bm-copy"]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
     const code = bookmarklet();
     let ok = false;
@@ -340,11 +351,12 @@ export function bindInbox(ctx) {
       try { ok = document.execCommand('copy'); } catch { /* fine */ }
       t.remove();
     }
+    const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
     message = ok
-      ? { kind: 'good', text: 'Copied. Now bookmark this page into Favorites, right-click the bookmark, choose Edit Address, and paste.' }
-      : { kind: 'bad', text: 'Your browser wouldn’t copy it. Right-click the “Add to Mosaic” button and choose Copy Link instead.' };
+      ? { kind: 'good', text: touch ? 'Copied. Now add a bookmark to Favorites, edit it, and paste this as its address (steps 2 and 3).' : 'Copied. Now bookmark this page into Favorites, right-click the bookmark, choose Edit Address, and paste.' }
+      : { kind: 'bad', text: 'Your browser wouldn’t copy it. Try again, or set it up on a computer.' };
     ctx.rerender();
-  });
+  }));
 
   document.getElementById('ib-files').addEventListener('change', (e) => {
     const files = [...e.target.files];
@@ -377,7 +389,7 @@ export function bindInbox(ctx) {
     root.querySelector('[data-act="collect-all"]').addEventListener('click', () => { const on = !collected.items.every((x) => x.pick); collected.items.forEach((x) => { x.pick = on; }); ctx.rerender(); });
     root.querySelector('[data-act="collect-drop"]').addEventListener('click', () => { dropCollected(); ctx.rerender(); });
     root.querySelector('[data-act="collect-send"]').addEventListener('click', () => {
-      const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: x.source || collected.page, video: !!x.video }));
+      const items = collected.items.filter((x) => x.pick).map((x) => ({ image: x.image, title: x.title, source: x.source || collected.page, video: x.video }));
       if (!items.length) return;
       const c = collected;
       run(`Copying ${plural(items.length, 'picture')}…`, async () => {

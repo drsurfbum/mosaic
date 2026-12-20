@@ -7,10 +7,16 @@
 // different 30 or 40 of a 75-pin board every time. The button now scrolls the page from top to
 // bottom itself, picks up pictures as they appear, counts each pin once, and then waits for the
 // curator to press "Open in Mosaic" (a real tap, so the browser doesn't block the new tab).
-export const MAX_COLLECT = 300;
+export const MAX_COLLECT = 1000;
+// Scrolling is slow, so it stops sooner than reading a Pinterest board directly.
+export const MAX_SCROLL = 300;
 
 /* eslint-disable */
-export function collectPictures(origin, max) {
+export function collectPictures(origin, max, scrollMax) {
+  scrollMax = scrollMax || max;
+  // Off Pinterest the button scrolls, which is slow, so it stops sooner.
+  if (!/(^|\.)pinterest\.[a-z.]+$/i.test(location.hostname)) max = Math.min(max, scrollMax);
+  const limit = max;
   if (window.__mosaicCollect) return;
   window.__mosaicCollect = true;
   const seen = new Set(), found = [];
@@ -123,7 +129,7 @@ export function collectPictures(origin, max) {
       main.onclick = close;
       return;
     }
-    msg.textContent = 'Found ' + found.length + (found.length === 1 ? ' picture' : ' pictures') + (found.length >= max && !onPinterest ? ' (the most at once)' : '') + '.';
+    msg.textContent = 'Found ' + found.length + (found.length === 1 ? ' picture' : ' pictures') + (found.length >= limit ? ' (the most at once)' : '') + '.';
     main.textContent = 'Open in Mosaic';
     main.setAttribute('style', main.getAttribute('style').replace('background:#eee;color:#222', 'background:#e60023;color:#fff'));
     main.onclick = () => {
@@ -134,7 +140,77 @@ export function collectPictures(origin, max) {
   };
   main.onclick = () => { stopped = true; };
 
+  // On a Pinterest board, ask Pinterest for the board's pins the way its own page does, from this
+  // browser and this person's own Pinterest visit: every pin, sections too, without scrolling.
+  // Returns false (and the button scrolls instead) if anything about that doesn't work.
+  const readBoard = async () => {
+    const parts = location.pathname.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    if (parts.length < 2 || /^(pin|search|ideas|today|_)/.test(parts[0]) || /^_|^(boards|pins)$/.test(parts[1])) return false;
+    const user = parts[0], slug = parts[1];
+    const section = parts[2] && !/^_|^(more_ideas|more-ideas|shop|organize|organise|pins)$/i.test(parts[2]) ? parts[2] : '';
+    const src = '/' + user + '/' + slug + '/';
+    const call = async (name, options) => {
+      const u = '/resource/' + name + '/get/?source_url=' + encodeURIComponent(src) + '&data=' + encodeURIComponent(JSON.stringify({ options: options, context: {} }));
+      const r = await fetch(u, { credentials: 'include', headers: { Accept: 'application/json, text/javascript, */*; q=0.01', 'X-Requested-With': 'XMLHttpRequest', 'X-Pinterest-AppState': 'active', 'X-Pinterest-Source-Url': src } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const rr = j.resource_response || {};
+      let bm = rr.bookmark || (j.resource && j.resource.options && j.resource.options.bookmarks && j.resource.options.bookmarks[0]) || '';
+      if (/^Y2JOb25lO/.test(bm)) bm = '-end-';
+      return { data: rr.data && rr.data.results ? rr.data.results : rr.data, bookmark: bm };
+    };
+    const pages = async (name, options, cap) => {
+      const out = [];
+      let bm = '';
+      for (let i = 0; i < 80 && out.length < cap; i++) {
+        const r = await call(name, bm ? Object.assign({}, options, { bookmarks: [bm] }) : options);
+        if (Array.isArray(r.data)) out.push.apply(out, r.data);
+        msg.textContent = 'Reading the whole board… ' + out.length + ' pins';
+        bm = r.bookmark;
+        if (stopped || !bm || bm === '-end-' || !Array.isArray(r.data) || !r.data.length) break;
+      }
+      return out;
+    };
+    const board = (await call('BoardResource', { username: user, slug: slug, field_set_key: 'detailed' })).data;
+    if (!board || !board.id) return false;
+    let raw = [];
+    if (section) {
+      const secs = await pages('BoardSectionsResource', { board_id: board.id, page_size: 25 }, 300);
+      const want = section.toLowerCase();
+      const sec = secs.find((x) => x && (String(x.slug || '').toLowerCase() === want || String(x.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') === want));
+      if (sec) raw = await pages('BoardSectionPinsResource', { section_id: String(sec.id), page_size: 25 }, max);
+    }
+    if (!raw.length) {
+      raw = await pages('BoardFeedResource', { board_id: board.id, board_url: src, page_size: 25, field_set_key: 'react_grid_pin', filter_section_pins: false, layout: 'default', add_vase: true }, max);
+      if (!section) {
+        for (const sec of await pages('BoardSectionsResource', { board_id: board.id, page_size: 25 }, 300).catch(() => [])) {
+          if (stopped || raw.length >= max || !sec || !sec.id) continue;
+          raw.push.apply(raw, await pages('BoardSectionPinsResource', { section_id: String(sec.id), page_size: 25 }, max - raw.length).catch(() => []));
+        }
+      }
+    }
+    for (const p of raw) {
+      if (found.length >= max) break;
+      if (!p || p.type !== 'pin' || !p.id) continue;
+      const im = p.images || {};
+      const pick = im.orig || im['736x'] || im['564x'] || im['474x'];
+      if (!pick || !pick.url) continue;
+      let video = '';
+      const lists = [p.videos && p.videos.video_list];
+      ((p.story_pin_data && p.story_pin_data.pages) || []).forEach((pg) => ((pg && pg.blocks) || []).forEach((bl) => { if (bl && bl.video) lists.push(bl.video.video_list); }));
+      lists.forEach((l) => { if (!video && l) Object.keys(l).forEach((k) => { const v = l[k]; if (!video && v && /\.mp4(\?|$)/.test(v.url || '')) video = v.url; }); });
+      const isVideo = !!(video || (p.videos && p.videos.video_list) || (p.story_pin_data && JSON.stringify(p.story_pin_data.pages || []).indexOf('"video"') >= 0));
+      add(pick.url, p.title || p.grid_title || p.description || '', 'pin:' + p.id, { source: 'https://www.pinterest.com/pin/' + p.id + '/', video: video || isVideo });
+    }
+    return found.length > 0;
+  };
+
   (async () => {
+    if (onPinterest) {
+      msg.textContent = 'Reading the whole board…';
+      try { if (await readBoard()) { finish(); return; } } catch (e) { /* scroll instead */ }
+      max = Math.min(max, scrollMax);
+    }
     const og = document.querySelector('meta[property="og:image"]');
     if (og && !/pinterest\./.test(location.hostname)) add(og.content, document.title);
     box.scrollTop = 0;
@@ -161,5 +237,5 @@ export function collectPictures(origin, max) {
 /* eslint-enable */
 
 export function bookmarkletCode(origin, max = MAX_COLLECT) {
-  return `(${collectPictures.toString()})(${JSON.stringify(origin)},${max})`;
+  return `(${collectPictures.toString()})(${JSON.stringify(origin)},${max},${MAX_SCROLL})`;
 }

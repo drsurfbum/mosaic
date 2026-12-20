@@ -307,7 +307,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       if (items.length > MAX_PER_IMPORT) throw httpError(400, `Add up to ${MAX_PER_IMPORT} pictures at a time.`);
       const kind = ['button', 'files', 'addresses'].includes(b.kind) ? b.kind : 'addresses';
       const label = str(b.label, 200) || { button: 'Add to Mosaic button', files: 'Picture files', addresses: 'Picture addresses' }[kind];
-      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source, isVideo: !!x.video })), { kind, label, url: str(b.url, 2000), topic: b.topic });
+      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source, video: typeof x.video === 'string' ? x.video : '', isVideo: !!x.video })), { kind, label, url: str(b.url, 2000), topic: b.topic });
       return send(res, 200, out);
     }
 

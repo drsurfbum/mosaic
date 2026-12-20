@@ -391,6 +391,10 @@ await step('idea pins and pins from the browser button find their video too', as
   assert.ok(!got.find((x) => x.title === 'Button still').videoPin);
   const ok = await curator('/api/curator/inbox/approve', { method: 'POST', body: { ids: [got.find((x) => x.title === 'Button video').id], topic: 'Crafts' } });
   assert.equal(ok.json.videos, 1, ok.text);
+  // When the button read the board itself, it already has the clip's address.
+  const c = await curator('/api/curator/inbox/pictures', { method: 'POST', body: { kind: 'button', label: 'Board', items: [{ image: `${base}/pic/712.png`, title: 'Button clip', source: 'https://www.pinterest.com/pin/7999/', video: `${base}/vid/short.mp4?b=1` }] } });
+  const clip = (await curator('/api/curator/inbox')).json.items.find((x) => x.importId === c.json.import.id);
+  assert.match(clip.video, /short\.mp4\?b=1$/);
 });
 
 await step('shared tiles waiting for review get a picture check for the admin', async () => {

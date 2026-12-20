@@ -347,7 +347,8 @@ export function createCurator(ctx) {
       const r = await suggester.suggest(image, { title, description, topics: topics(), knownTags: vocab });
       const out = { ...base, ai: r.checked, image: image !== b.image ? image : undefined };
       if (!r.checked) return send(res, 200, { ...out, note: 'The idea helper couldn’t look at this picture just now. Try again in a moment.' });
-      if (!r.ok) return send(res, 200, { ...out, ok: false, concern: r.concern, tags: [] });
+      // A concern is shown with the ideas; it never stops them.
+      if (!r.ok) Object.assign(out, { ok: false, concern: r.concern });
       // Each idea goes through the same word checks a tile does.
       const left = [];
       const okText = (field, v) => { if (!v) return ''; if (problems({ title: v }).length) { left.push(field); return ''; } return v; };

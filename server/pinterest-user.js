@@ -11,7 +11,7 @@ const MAX_PAGES = 60; // 25 pins a page
 export const MAX_BOARD_PINS = 1000;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const BLOCKED = 'Pinterest didn’t answer the way Mosaic expects (it may have changed how its site works). Use the Add to Mosaic button on a computer instead, and tell Austin.';
+const BLOCKED = 'Pinterest wouldn’t let Mosaic’s server read that. Open the board on Pinterest and press the Add to Mosaic button there instead: it reads the whole board from your own browser.';
 
 // "@name", "name", or a profile address (pinterest.com/name/, /name/_saved/, pin.it profile pages).
 export function pinterestUsername(input) {
@@ -46,11 +46,13 @@ export function createPinterestReader({ base = BASE, fetchImpl = fetch, log = ()
       throw fail(502, 'Mosaic couldn’t reach Pinterest. Try again in a minute.');
     }
     if (r.status === 404) return null;
+    let raw = '';
+    try { raw = await r.text(); } catch { /* empty */ }
     let body;
-    try { body = await r.json(); } catch { body = null; }
+    try { body = JSON.parse(raw); } catch { body = null; }
     const rr = body && body.resource_response;
     if (!r.ok || !rr) {
-      log(`pinterest ${name}: HTTP ${r.status}`);
+      log(`pinterest ${name}: HTTP ${r.status} ${raw.replace(/\s+/g, ' ').slice(0, 200)}`);
       if (r.status === 404 || (rr && rr.status === 'failure' && /not found|404/i.test(JSON.stringify(rr.error || '')))) return null;
       throw fail(502, BLOCKED);
     }
