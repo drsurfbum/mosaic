@@ -60,25 +60,27 @@ await step('nothing is saved: the tile only changes when the curator adds it', a
   assert.equal((await admin('/api/curator/tiles?who=all')).json.tiles.length, before);
 });
 
-await step('ideas that break the word rules are left out', async () => {
-  answer = reply({ title: 'Wine glass candle', caption: 'A cozy candle in a wine glass.', tags: ['candles', 'beer', 'cozy'] });
+await step('the word filter doesn’t touch ideas: they come back as written', async () => {
+  answer = reply({ title: 'Wine glass candle', caption: 'A cozy candle in a wine glass.', tags: ['candles', 'cozy'] });
   const r = await admin('/api/curator/suggest', { method: 'POST', body: { image } });
-  assert.equal(r.json.title, '');
-  assert.equal(r.json.caption, '');
+  assert.equal(r.json.title, 'Wine glass candle');
+  assert.equal(r.json.caption, 'A cozy candle in a wine glass.');
   assert.deepEqual(r.json.tags.map((t) => t.tag), ['candles', 'cozy']);
-  assert.ok(r.json.left.includes('title') && r.json.left.includes('caption') && r.json.left.includes('a tag'));
+  assert.deepEqual(r.json.left, []);
 });
 
-await step('a picture the helper thinks isn’t for kids gets a warning and no ideas', async () => {
-  answer = reply({ ok: false, concern: 'Shows a glass of wine.', title: 'Party', caption: 'Cheers', tags: ['party'] });
+await step('every picture gets ideas, with no warning note', async () => {
+  answer = reply({ title: 'Party table', caption: 'A party table all set', tags: ['party'] });
   const r = await admin('/api/curator/suggest', { method: 'POST', body: { image } });
-  assert.equal(r.json.ok, false);
-  assert.equal(r.json.concern, 'Shows a glass of wine.');
-  assert.equal(r.json.title, '');
-  assert.deepEqual(r.json.tags, []);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.concern, '');
+  assert.equal(r.json.title, 'Party table');
+  assert.equal(r.json.caption, 'A party table all set');
+  assert.ok(r.json.tags.some((t) => t.tag === 'party'));
   answer = { stop_reason: 'refusal', content: [] };
   const r2 = await admin('/api/curator/suggest', { method: 'POST', body: { image } });
-  assert.equal(r2.json.ok, false);
+  assert.equal(r2.json.ai, false, 'a refusal is treated like the helper not running');
+  assert.match(r2.json.note, /try again/i);
 });
 
 await step('if the helper fails, the curator is told and tag ideas still come from the words', async () => {

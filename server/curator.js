@@ -160,7 +160,9 @@ export function createCurator(ctx) {
   }
 
   // Adds one tile. Returns { ok, tile } or { ok: false, reasons }.
-  async function addTile(me, raw, i) {
+  // overrule: a curator looked at a tile the word filter held and approved it anyway
+  // (Import inbox, with their reason logged). The words are then not refused here.
+  async function addTile(me, raw, i, { overrule = false } = {}) {
     const title = str(raw?.title, 200);
     if (!title) return { ok: false, reasons: ['Give the tile a title.'] };
     const category = str(raw.category, 60);
@@ -168,7 +170,7 @@ export function createCurator(ctx) {
     const text = { title, description: str(raw.description, 2000), category, link: str(raw.link, 2000), ...cleanTags(raw.tags) };
     const stepsText = Array.isArray(raw.steps) ? raw.steps.map((s) => ({ text: str(s?.text, 600) })) : [];
     const why = problems({ ...text, steps: stepsText, credit: str(raw.credit, 120) });
-    if (why.length) {
+    if (why.length && !overrule) {
       log(me, 'refused', { title, reasons: why });
       return { ok: false, reasons: why };
     }
@@ -347,22 +349,19 @@ export function createCurator(ctx) {
       const r = await suggester.suggest(image, { title, description, topics: topics(), knownTags: vocab });
       const out = { ...base, ai: r.checked, image: image !== b.image ? image : undefined };
       if (!r.checked) return send(res, 200, { ...out, note: 'The idea helper couldn’t look at this picture just now. Try again in a moment.' });
-      if (!r.ok) return send(res, 200, { ...out, ok: false, concern: r.concern, tags: [] });
-      // Each idea goes through the same word checks a tile does.
-      const left = [];
-      const okText = (field, v) => { if (!v) return ''; if (problems({ title: v }).length) { left.push(field); return ''; } return v; };
-      out.title = okText('title', r.title);
-      out.caption = okText('caption', r.caption);
+      // Ideas come back as the helper wrote them (Austin, Dec 20: the filter doesn't touch
+      // captions). The tile's words are still checked when it's added, like any tile.
+      out.title = r.title;
+      out.caption = r.caption;
       out.topic = r.topic;
       const known = new Set(vocab.map((t) => normTag(t)));
       const tags = [];
       for (const t of [...r.tags, ...fromWords]) {
         if (tags.some((x) => x.tag === t)) continue;
-        if (problems({ title: t }).length) { if (!left.includes('a tag')) left.push('a tag'); continue; }
         tags.push({ tag: t, known: known.has(t) });
       }
       out.tags = tags.slice(0, 8);
-      out.left = left;
+      out.left = [];
       return send(res, 200, out);
     }
 

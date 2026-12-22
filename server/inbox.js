@@ -17,6 +17,7 @@ import { imageSize } from './image-size.js';
 import { createPinterestReader, pinterestUsername, MAX_BOARD_PINS } from './pinterest-user.js';
 
 const MAX_PER_IMPORT = 100;
+const MAX_APPROVE = 1000;
 const INBOX_KEEP = 5000;
 const COPY_AT_ONCE = 4;
 
@@ -141,7 +142,8 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
   async function approve(me, b) {
     const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
     if (!ids.length) throw httpError(400, 'Choose some pictures first.');
-    if (ids.length > 100) throw httpError(400, 'Approve up to 100 at a time.');
+    // Austin (Dec 20): curators approve 200 to 300 at a time. The page sends them in parts.
+    if (ids.length > MAX_APPROVE) throw httpError(400, `Approve up to ${MAX_APPROVE} at a time.`);
     let boardId = b.boardId ? String(b.boardId) : '';
     if (boardId && !curator.findBoard(boardId)) throw httpError(400, 'That board no longer exists.');
     const newBoard = str(b.newBoard, 200);
@@ -155,8 +157,9 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
     for (const id of ids) {
       const it = S.inbox.find((x) => x.id === id);
       if (!it || it.status !== 'waiting') { results.push({ id, ok: false, reasons: ['Already decided.'] }); continue; }
-      // A picture the check held back goes live only with a reason from the person approving it.
-      const why = pictureHeld(it) ? str(b.overrides && typeof b.overrides === 'object' ? b.overrides[id] : '', OVERRIDE_WHY) : '';
+      // Anything held back (by the picture check or the word filter) goes live only with a
+      // reason from the curator approving it. Curators are trusted to make that call.
+      const why = held(it) ? str(b.overrides && typeof b.overrides === 'object' ? b.overrides[id] : '', OVERRIDE_WHY) : '';
       if (pictureHeld(it) && !why) {
         results.push({ id, ok: false, reasons: ['The picture check held this one back. If it’s fine for kids, press “Approve anyway” on it.'] });
         continue;
@@ -180,13 +183,13 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
           note = `The video couldn’t be copied (${e.message.replace(/\.$/, '')}), so this went in as a picture.`;
         }
       }
-      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId, tags: Array.isArray(edits.tags) ? edits.tags : it.tags, ...(video ? { video, frames: [it.image] } : {}) }, i++);
+      const r = await curator.addTile(me, { title, description: str(edits.description ?? it.description, 2000), category, image: it.image, ratio: it.ratio, boardId, tags: Array.isArray(edits.tags) ? edits.tags : it.tags, ...(video ? { video, frames: [it.image] } : {}) }, i++, { overrule: !!why });
       if (r.ok) {
         if (r.held) it.heldForAdmin = true;
         const reasons = it.screen.reasons || [];
         Object.assign(it, { status: 'approved', title, topic: category, decidedBy: me.id, decidedAt: Date.now(), tileId: r.tile.id });
         if (why) {
-          it.override = { by: me.id, name: curator.displayName(me), why, reasons, at: Date.now() };
+          it.override = { by: me.id, name: curator.displayName(me), why, reasons: [...it.wordReasons, ...reasons], at: Date.now() };
           curator.log(me, 'approved held', { tileId: r.tile.id, title, reasons, why });
         }
       }
@@ -307,7 +310,7 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
       if (items.length > MAX_PER_IMPORT) throw httpError(400, `Add up to ${MAX_PER_IMPORT} pictures at a time.`);
       const kind = ['button', 'files', 'addresses'].includes(b.kind) ? b.kind : 'addresses';
       const label = str(b.label, 200) || { button: 'Add to Mosaic button', files: 'Picture files', addresses: 'Picture addresses' }[kind];
-      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source, isVideo: !!x.video })), { kind, label, url: str(b.url, 2000), topic: b.topic });
+      const out = await addItems(me, items.map((x) => ({ image: x.image, title: x.title, description: x.description, source: x.source, video: typeof x.video === 'string' ? x.video : '', isVideo: !!x.video })), { kind, label, url: str(b.url, 2000), topic: b.topic });
       return send(res, 200, out);
     }
 

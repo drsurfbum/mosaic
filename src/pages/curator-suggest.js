@@ -144,10 +144,6 @@ export function bindSuggest(scope, hooks) {
       sheet.body(`<p class="sg-note">${esc(err.message)}</p><div class="sg-btns"><button type="button" class="btn btn-gray" data-close>OK</button></div>`);
       return;
     }
-    if (r.ok === false) {
-      sheet.body(`<div class="sg-warn"><b>Take a closer look at this picture.</b><p>${esc(r.concern)}</p><p class="ad-small">No ideas for this one. If it’s fine for kids, you can still add it with your own words.</p></div><div class="sg-btns"><button type="button" class="btn btn-gray" data-close>OK</button></div>`);
-      return;
-    }
     const now = hooks.read();
     const topic = r.topic && (hooks.topics?.() || []).includes(r.topic) ? r.topic : '';
     const ideas = { title: r.title, caption: r.caption, topic };
