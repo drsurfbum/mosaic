@@ -74,6 +74,9 @@ marked secure automatically when the host says the visit is HTTPS.
 
 - **Families**: invite parents, see every family, pause an account.
 - **Pins / Boards**: show or hide anything, edit it, upload pictures, delete.
+- **Tile totals** (top of the Tiles tab): how many tiles are live, waiting for review, and held
+  by the word filter or picture check. The server also logs a `Tile counts:` line when it
+  starts and once a day.
 - **Add many**: upload many pictures at once (each becomes a pin), or paste a list
   (`Title | picture address | topic | link | description`, one per line).
 - **Review queue**: approve (optionally fixing the title or topic) or decline tiles shared

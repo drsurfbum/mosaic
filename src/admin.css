@@ -23,6 +23,13 @@ a.ad-small { text-decoration: underline; }
 .ad-head p { font-size: 15px; color: var(--text-2); margin-top: 6px; max-width: 640px; }
 .ad-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
 .ad-filter { flex: 1; min-width: 200px; height: 48px; }
+/* tile totals */
+.ad-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 20px; max-width: 760px; }
+.ad-count { background: #fff; border: 1px solid #ecece8; border-radius: var(--r); padding: 14px 16px; min-width: 0; }
+.ad-count dt { font-size: 14px; font-weight: 500; }
+.ad-count dd { margin: 0; }
+.ad-count b { display: block; font-size: 28px; line-height: 36px; letter-spacing: -0.6px; }
+.ad-count a { text-decoration: underline; }
 .ad-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
 .ad-pin { background: #fff; border-radius: var(--r); overflow: hidden; border: 1px solid #ecece8; }
 .ad-pin img { width: 100%; height: 160px; object-fit: cover; background: var(--tile); }

@@ -20,6 +20,7 @@ let data = structuredClone(published);
 const app = document.getElementById('app');
 let queueCounts = { pending: 0 };
 let queueStatus = 'pending';
+let tileCounts = null;
 
 const PLACES = [
   ['home', 'Start page'],
@@ -60,6 +61,7 @@ async function pushToServer(note) {
     data.rev = fresh.rev;
     published = structuredClone(fresh);
     status(`${note || 'Saved'}: live for everyone`);
+    loadTileCounts();
   } catch (err) {
     if (err.status === 409) {
       await reloadFromServer();
@@ -73,6 +75,23 @@ async function pushToServer(note) {
 async function reloadFromServer() {
   data = await api('/api/admin/content');
   published = structuredClone(data);
+  loadTileCounts();
+}
+// Live, waiting and held totals at the top of the Tiles tab. Filled in without redrawing the
+// page, so it never interrupts someone typing in the tile filter.
+async function loadTileCounts() {
+  try { tileCounts = await api('/api/admin/tile-counts'); } catch (_) { return; }
+  const el = document.getElementById('tile-counts');
+  if (el) el.innerHTML = tileCountsCards();
+}
+function tileCountsCards() {
+  const n = (x) => (tileCounts ? x(tileCounts).toLocaleString() : '…');
+  const where = (k) => (tileCounts ? `<a href="/curator/">Import inbox</a>: ${n((c) => c[k].inbox)}<br>Review queue: ${n((c) => c[k].queue)}` : '');
+  return [
+    ['Live', n((c) => c.live), tileCounts ? `${n((c) => c.hidden)} more hidden` : ''],
+    ['Waiting for review', n((c) => c.waiting.total), where('waiting')],
+    ['Held by the filter', n((c) => c.held.total), where('held')],
+  ].map(([label, num, note]) => `<div class="ad-count"><dt>${label}</dt><dd><b>${num}</b><span class="ad-small">${note}</span></dd></div>`).join('');
 }
 function status(text) {
   const el = document.getElementById('ad-status');
@@ -155,10 +174,10 @@ const views = {
   pins() {
     const f = pinFilter.toLowerCase();
     const list = data.pins.filter((p) => !f || `${p.title} ${p.category}`.toLowerCase().includes(f));
-    const shown = data.pins.filter((p) => p.visible !== false).length;
     return `
-    <div class="ad-head"><div><h2>Tiles</h2><p>${shown} of ${data.pins.length} tiles are shown to visitors. Hidden tiles disappear everywhere: the home feed, boards, search and page pictures.</p></div>
+    <div class="ad-head"><div><h2>Tiles</h2><p>Hidden tiles disappear everywhere: the home feed, boards, search and page pictures.</p></div>
       <button class="btn btn-red" data-act="add-pin">Add tile</button></div>
+    <dl class="ad-counts" id="tile-counts">${tileCountsCards()}</dl>
     <div class="ad-bar">
       <input class="field ad-filter" id="pin-filter" placeholder="Filter tiles by title or topic" value="${esc(pinFilter)}" aria-label="Filter tiles">
       <button class="btn btn-gray" data-act="show-all">Show all</button>
@@ -601,7 +620,7 @@ const titleFromFile = (name) => name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+
 // ------------------------------------------------------------ events
 function bind() {
   bindModeBar();
-  app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
+  app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); if (tab === 'pins') loadTileCounts(); }));
   app.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.act]?.()));
   const filter = document.getElementById('pin-filter');
   filter?.addEventListener('input', () => {

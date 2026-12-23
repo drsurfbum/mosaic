@@ -33,6 +33,7 @@ import { createMailer } from './mailer.js';
 import { createPasswordReset } from './password-reset.js';
 import { cleanMedia, cleanTags, tileText, LOCAL_IMAGE, LOCAL_VIDEO, MAX_PICTURES } from './tile-media.js';
 import { createSwitcher } from './switch.js';
+import { tileCounts, tileCountsLine } from './tile-counts.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -493,6 +494,7 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
     if (p.startsWith('/api/admin/')) {
       needAdmin(req);
       if (m === 'GET' && p === '/api/admin/content') return send(res, 200, { ...S.content, rev: S.rev });
+      if (m === 'GET' && p === '/api/admin/tile-counts') return send(res, 200, tileCounts(S));
       if (m === 'PUT' && p === '/api/admin/content') {
         const b = await readJson(req);
         if (Number(b.rev) !== S.rev) throw httpError(409, 'The content changed somewhere else (for example an approved idea). Reloading the latest version.');
@@ -738,7 +740,12 @@ export function createApp({ dataDir = path.join(here, '..', 'data'), distDir = p
   const backupTimer = autoBackup ? setInterval(() => { try { beta.backup(); } catch (e) { log(e); } }, 3600e3) : null;
   backupTimer?.unref();
   if (autoBackup) setImmediate(() => { try { beta.backup(); } catch (e) { log(e); } });
-  server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); });
+  // Tile totals in the log when the server starts and once a day after that.
+  const logTileCounts = () => { try { log(tileCountsLine(tileCounts(S))); } catch (e) { log(e); } };
+  const countsTimer = setInterval(logTileCounts, 864e5);
+  countsTimer.unref();
+  setImmediate(logTileCounts);
+  server.on('close', () => { clearInterval(timer); clearInterval(backupTimer); clearInterval(countsTimer); });
   setImmediate(copyPictures);
   return { server, db, localizer, beta, inbox, screenTime };
 }

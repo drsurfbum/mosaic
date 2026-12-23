@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fetchImageToUploads, fetchVideoToUploads, fetchText, followLink } from './fetch-image.js';
 import { parseFeed, pinterestFeedUrl, pinterestBoard, isPinterestUrl, isPinterestShortLink, pickAddress, canonicalFromHtml, isCosmosUrl, titleFrom } from './feeds.js';
 import { imageSize } from './image-size.js';
+import { inboxHeld as held, pictureHeld } from './tile-counts.js';
 import { createPinterestReader, pinterestUsername, MAX_BOARD_PINS } from './pinterest-user.js';
 
 const MAX_PER_IMPORT = 100;
@@ -28,8 +29,6 @@ export function createInbox({ S, db, uploadsDir, curator, screener, httpError, s
   S.imports ||= [];
   const pinterest = createPinterestReader({ base: imageFetchOptions.pinterestBase, log });
 
-  const held = (it) => it.wordReasons.length > 0 || (it.screen.state === 'done' && !it.screen.ok);
-  const pictureHeld = (it) => it.screen.state === 'done' && !it.screen.ok;
   const view = (it) => ({ ...it, held: held(it), pictureHeld: pictureHeld(it) });
   const OVERRIDE_WHY = 300;
 
